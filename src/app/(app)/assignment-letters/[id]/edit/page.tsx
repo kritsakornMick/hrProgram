@@ -1,0 +1,50 @@
+import type { Metadata } from "next"
+import { notFound } from "next/navigation"
+import { getInterviewOptions, getReferralParties, getStaffOptions } from "@/app/(app)/interview-referrals/data"
+import { auditView } from "@/lib/audit"
+import { db } from "@/lib/db"
+import { requirePageRole } from "@/lib/session"
+import { AssignmentForm } from "../../assignment-form"
+import { toAssignmentInput } from "../../data"
+import { AssignmentFormHeader } from "../../form-header"
+import { ASSIGNMENT_EDITORS } from "../../permissions"
+
+export const metadata: Metadata = { title: "แก้ไขหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
+
+export default async function EditAssignmentPage({ params }: PageProps<"/assignment-letters/[id]/edit">) {
+  const user = await requirePageRole(ASSIGNMENT_EDITORS)
+  const { id } = await params
+  const recordId = Number(id)
+  if (!Number.isInteger(recordId) || recordId <= 0 || recordId > 2_147_483_647) notFound()
+
+  const record = await db.assignmentLetter.findUnique({ where: { id: recordId } })
+  if (!record) notFound()
+
+  const [parties, interviewOptions, staffOptions] = await Promise.all([
+    getReferralParties(record.interviewId),
+    // เฉพาะผล "ผ่าน" + การสัมภาษณ์ของหนังสือนี้ (เผื่อผลถูกเปลี่ยนภายหลัง)
+    getInterviewOptions({ passedOnly: true, includeId: record.interviewId }),
+    getStaffOptions(),
+  ])
+
+  // หนังสือมีเลขบัตรและที่อยู่ของผู้สมัคร ต้องบันทึกประวัติการเปิดดู (PDPA)
+  await auditView(user, "assignment_letter", record.id)
+
+  return (
+    <>
+      <AssignmentFormHeader
+        crumb={`ลำดับที่ ${record.id}`}
+        title={`หนังสือส่งตัวเข้าปฏิบัติงาน ลำดับที่ ${record.id}`}
+        description={parties?.employee.fullName}
+      />
+      <AssignmentForm
+        key={record.id}
+        recordId={record.id}
+        defaultValues={toAssignmentInput(record)}
+        interviewOptions={interviewOptions}
+        staffOptions={staffOptions}
+        initialParties={parties}
+      />
+    </>
+  )
+}
