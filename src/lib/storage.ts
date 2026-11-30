@@ -48,7 +48,9 @@ function resolveUploadPath(relativePath: string): string | null {
   return absolute.startsWith(UPLOAD_ROOT + path.sep) ? absolute : null
 }
 
-export type SaveImageResult = { ok: true; path: string } | { ok: false; error: string }
+export type SaveImageResult =
+  | { ok: true; path: string; mimeType: string; sizeBytes: number }
+  | { ok: false; error: string }
 
 /**
  * บันทึกรูปลง disk แล้วคืน path สัมพัทธ์ไว้เก็บในฐานข้อมูล
@@ -69,7 +71,7 @@ export async function saveImage(file: File, folder: string): Promise<SaveImageRe
 
   await mkdir(path.dirname(absolute), { recursive: true })
   await writeFile(absolute, bytes)
-  return { ok: true, path: relativePath }
+  return { ok: true, path: relativePath, mimeType: type.mime, sizeBytes: bytes.byteLength }
 }
 
 /** ลบไฟล์ (ไม่มีไฟล์อยู่แล้ว = ไม่ error) */

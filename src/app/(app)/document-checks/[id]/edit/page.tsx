@@ -6,6 +6,7 @@ import { auditView } from "@/lib/audit"
 import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
 import { DocumentCheckForm } from "../../document-check-form"
 import { DOCUMENT_CHECK_EDITORS } from "../../permissions"
 
@@ -20,7 +21,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
   const record = await db.documentCheck.findUnique({ where: { id: documentCheckId } })
   if (!record) notFound()
 
-  const [applicants, staffList] = await Promise.all([
+  const [applicants, staffList, photo] = await Promise.all([
     db.applicant.findMany({
       where: { OR: [{ isDraft: false }, { id: record.applicantId }] },
       orderBy: { id: "desc" },
@@ -29,6 +30,12 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
     db.staff.findMany({
       orderBy: [{ code: "asc" }, { name: "asc" }],
       select: { id: true, code: true, name: true, position: true },
+    }),
+    // รูปถ่ายผู้สมัคร (หัวข้อที่ 1) เก็บไว้ 1 รูปต่อแบบตรวจ
+    db.documentAttachment.findFirst({
+      where: { documentCheckId: record.id, kind: "PHOTO" },
+      orderBy: { uploadedAt: "desc" },
+      select: { filePath: true, originalName: true },
     }),
   ])
 
@@ -67,8 +74,8 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
           appliedAtLabel: formatThaiDate(a.appliedAt),
         }))}
         staffList={staffList}
-        existingPhotoUrl={null}
-        existingPhotoName={null}
+        existingPhotoUrl={uploadUrl(photo?.filePath)}
+        existingPhotoName={photo?.originalName ?? null}
       />
     </>
   )

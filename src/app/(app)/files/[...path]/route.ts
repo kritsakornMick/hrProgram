@@ -1,25 +1,40 @@
+import { auditView } from "@/lib/audit"
+import { db } from "@/lib/db"
+import { hasRole, type Role } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 
 /**
  * เปิดไฟล์อัปโหลด เช่น /files/staff/12/3f9a….jpg (ต้องล็อกอินก่อนเสมอ ไฟล์ไม่ได้อยู่ใน public/)
- * เปิดได้เฉพาะโฟลเดอร์ใน ALLOWED_FOLDERS
- *
- * TODO(Tech Lead): ไฟล์แนบของผู้สมัคร (บัตร ปชช ทะเบียนบ้าน ฯลฯ) ต้องจำกัด admin/hr และบันทึก audit "view"
- *   ก่อนเพิ่มโฟลเดอร์นั้นในรายการนี้
+ * เปิดได้เฉพาะโฟลเดอร์ใน FOLDER_RULES
+ * - staff: รูปพนักงาน/ลายเซ็น ทุกคนที่ล็อกอินดูได้
+ * - document-checks: ไฟล์แนบของผู้สมัคร (ข้อมูลส่วนบุคคล) เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง
+ *   document_attachment และบันทึก audit "view" ทุกครั้ง (PDPA)
  */
-const ALLOWED_FOLDERS = new Set(["staff"])
+const FOLDER_RULES: Record<string, { roles: readonly Role[]; attachment: boolean }> = {
+  staff: { roles: ["admin", "hr", "viewer"], attachment: false },
+  "document-checks": { roles: ["admin", "hr"], attachment: true },
+}
 
 function notFoundResponse() {
   return new Response("ไม่พบไฟล์", { status: 404, headers: { "Cache-Control": "no-store" } })
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/files/[...path]">) {
-  await requireUser()
+  const user = await requireUser()
   const { path: segments } = await params
-  if (!segments?.length || !ALLOWED_FOLDERS.has(segments[0])) return notFoundResponse()
+  const rule = segments?.length ? FOLDER_RULES[segments[0]] : undefined
+  // ไม่มีสิทธิ์ตอบ 404 เหมือนไม่มีไฟล์ จะได้ไม่บอกว่าไฟล์มีอยู่จริง
+  if (!rule || !hasRole(user.role, rule.roles)) return notFoundResponse()
 
-  const file = await readUpload(segments.join("/"))
+  const relativePath = segments.join("/")
+  if (rule.attachment) {
+    const attachment = await db.documentAttachment.findFirst({ where: { filePath: relativePath }, select: { id: true } })
+    if (!attachment) return notFoundResponse()
+    await auditView(user, "document_attachment", attachment.id)
+  }
+
+  const file = await readUpload(relativePath)
   if (!file) return notFoundResponse()
 
   return new Response(new Uint8Array(file.data), {

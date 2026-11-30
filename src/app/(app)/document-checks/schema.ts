@@ -9,19 +9,6 @@ export const CAR_LICENSE_TYPES = [
   "ตลอดชีพ",
 ] as const
 
-export const PHOTO_ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
-export const PHOTO_MAX_SIZE_BYTES = 5 * 1024 * 1024
-
-export function validatePhotoFile(file: File): string | null {
-  if (!PHOTO_ALLOWED_MIME_TYPES.includes(file.type as (typeof PHOTO_ALLOWED_MIME_TYPES)[number])) {
-    return "รองรับเฉพาะไฟล์รูปภาพ JPG, PNG หรือ WebP เท่านั้น"
-  }
-  if (file.size > PHOTO_MAX_SIZE_BYTES) {
-    return "ขนาดไฟล์รูปถ่ายต้องไม่เกิน 5 MB"
-  }
-  return null
-}
-
 const positiveIntString = z
   .string()
   .trim()
