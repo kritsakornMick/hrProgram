@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Briefcase, Landmark, PhoneCall, Save, UserRound, UsersRound, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -34,7 +34,30 @@ type Props = {
 export function StaffForm({ staffId, defaultValues }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const form = useForm<StaffInput>({ resolver: zodResolver(staffSchema), defaultValues })
+
+  useEffect(() => {
+    if (!photoPreviewUrl) return
+    return () => URL.revokeObjectURL(photoPreviewUrl)
+  }, [photoPreviewUrl])
+
+  function onPhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("กรุณาเลือกไฟล์รูปภาพ")
+      event.currentTarget.value = ""
+      return
+    }
+
+    setPhotoPreviewUrl(URL.createObjectURL(file))
+    setPhotoError(null)
+    event.currentTarget.value = ""
+  }
 
   function onSubmit(values: StaffInput) {
     startTransition(async () => {
@@ -62,15 +85,42 @@ export function StaffForm({ staffId, defaultValues }: Props) {
 
         <CardContent className="pt-6">
           <div className="grid gap-6 lg:grid-cols-[200px_1fr]">
-            {/* กรอบรูปพนักงานด้านซ้าย (รอ module อัปโหลดไฟล์ขั้น 2 ของ Tech Lead) */}
+            {/* รูปพนักงานแสดงตัวอย่างในหน้านี้เท่านั้น ยังไม่บันทึกลงระบบ */}
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/50 p-4 text-center">
-              <div className="flex size-24 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <UsersRound className="size-10" />
-              </div>
-              <span className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
-                รูปพนักงาน / ลายเซ็น
-              </span>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">รองรับอัปโหลดในขั้นถัดไป</p>
+              {photoPreviewUrl ? (
+                <div
+                  role="img"
+                  aria-label="ภาพตัวอย่างรูปพนักงาน"
+                  className="size-24 rounded-xl bg-cover bg-center"
+                  style={{ backgroundImage: `url("${photoPreviewUrl}")` }}
+                />
+              ) : (
+                <div className="flex size-24 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <UsersRound className="size-10" />
+                </div>
+              )}
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                aria-label="เลือกรูปพนักงาน"
+                onChange={onPhotoChange}
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="mt-3"
+                onClick={() => photoInputRef.current?.click()}
+              >
+                {photoPreviewUrl ? "เปลี่ยนรูป" : "เลือกรูปพนักงาน"}
+              </Button>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">ภาพตัวอย่างเท่านั้น ยังไม่บันทึกลงระบบ</p>
+              {photoError && (
+                <p role="alert" className="mt-1 text-[11px] text-destructive">
+                  {photoError}
+                </p>
+              )}
             </div>
 
             {/* ฟิลด์ข้อมูลหลักด้านขวา */}
@@ -87,7 +137,6 @@ export function StaffForm({ staffId, defaultValues }: Props) {
               />
             </FieldGroup>
           </div>
-          {/* TODO (Tech Lead, ขั้น 2): อัปโหลดรูปพนักงานและลายเซ็น หลังทำ module เก็บไฟล์ */}
         </CardContent>
       </Card>
 
