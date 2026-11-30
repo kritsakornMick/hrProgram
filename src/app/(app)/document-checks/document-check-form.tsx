@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { CheckCircle2, FileCheck2, Paperclip, Save, UserCheck, UserRound, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useTransition } from "react"
+import { useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -14,7 +14,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { createDocumentCheck, updateDocumentCheck } from "./actions"
+import { createDocumentCheck, saveDocumentCheckPhoto, updateDocumentCheck } from "./actions"
+import { DocumentPhotoAttachment, hasPhotoChange, NO_PHOTO_CHANGE, type PhotoChange } from "./photo-attachment"
 import { CAR_LICENSE_TYPES, documentCheckSchema, type DocumentCheckInput } from "./schema"
 
 export type ApplicantOption = {
@@ -37,6 +38,9 @@ type Props = {
   defaultValues: DocumentCheckInput
   applicants: ApplicantOption[]
   staffList: StaffOption[]
+  /** รูปถ่ายที่บันทึกไว้แล้ว (URL ผ่าน /files เฉพาะ admin/hr) */
+  existingPhotoUrl?: string | null
+  existingPhotoName?: string | null
 }
 
 const CHECKLIST_ITEMS = [
@@ -51,9 +55,18 @@ const CHECKLIST_ITEMS = [
   { no: 9, name: "hasOther", label: "อื่นๆ", attachmentLabel: "เอกสารเพิ่มเติม" },
 ] as const
 
-export function DocumentCheckForm({ documentCheckId, defaultValues, applicants, staffList }: Props) {
+export function DocumentCheckForm({
+  documentCheckId,
+  defaultValues,
+  applicants,
+  staffList,
+  existingPhotoUrl = null,
+  existingPhotoName = null,
+}: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const [photo, setPhoto] = useState<PhotoChange>(NO_PHOTO_CHANGE)
+
   const form = useForm<DocumentCheckInput>({
     resolver: zodResolver(documentCheckSchema),
     defaultValues,
@@ -65,6 +78,13 @@ export function DocumentCheckForm({ documentCheckId, defaultValues, applicants, 
 
   const selectedApplicant = applicants.find((a) => String(a.id) === selectedApplicantId)
   const selectedStaff = staffList.find((s) => String(s.id) === selectedStaffId)
+
+  /** เลือกรูปใหม่ = ติ๊ก "รูปถ่าย" ให้ / ยกเลิกรูปที่เลือก = คืนค่าเดิม */
+  function onPhotoChange(next: PhotoChange) {
+    setPhoto(next)
+    if (next.file) form.setValue("hasPhoto", true, { shouldDirty: true })
+    else if (!next.removed) form.setValue("hasPhoto", defaultValues.hasPhoto, { shouldDirty: true })
+  }
 
   function onSubmit(values: DocumentCheckInput) {
     startTransition(async () => {
@@ -78,6 +98,22 @@ export function DocumentCheckForm({ documentCheckId, defaultValues, applicants, 
         }
         return
       }
+
+      // บันทึกรูปถ่ายหลังบันทึกแบบตรวจสำเร็จ (แบบตรวจใหม่ต้องมี id ก่อนจึงเก็บไฟล์ได้)
+      const id = documentCheckId ?? (result.data && "id" in result.data ? result.data.id : undefined)
+      if (id && hasPhotoChange(photo)) {
+        const photoData = new FormData()
+        if (photo.file) photoData.set("photo", photo.file)
+        if (photo.removed) photoData.set("removePhoto", "1")
+        const photoResult = await saveDocumentCheckPhoto(id, photoData)
+        if (!photoResult.ok) {
+          // ข้อมูลแบบตรวจบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อแนบรูปใหม่
+          toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกรูปถ่ายไม่สำเร็จ: ${photoResult.error}`)
+          if (!documentCheckId) router.replace(`/document-checks/${id}/edit`)
+          return
+        }
+      }
+
       toast.success(result.message)
       router.push("/document-checks")
     })
@@ -207,41 +243,52 @@ export function DocumentCheckForm({ documentCheckId, defaultValues, applicants, 
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pl-9 sm:pl-0">
-                  {item.name === "hasCarLicense" && (
-                    <Controller
-                      control={form.control}
-                      name="carLicenseType"
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid} className="w-full sm:w-56">
-                          <Select
-                            value={field.value || ""}
-                            onValueChange={field.onChange}
-                            disabled={!hasCarLicense}
-                          >
-                            <SelectTrigger aria-invalid={fieldState.invalid} className="w-full">
-                              <SelectValue placeholder="เลือกชนิดใบขับขี่" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {CAR_LICENSE_TYPES.map((type) => (
-                                <SelectItem key={type} value={type}>
-                                  {type}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
-                    />
-                  )}
+                {item.no === 1 ? (
+                  <DocumentPhotoAttachment
+                    label={item.attachmentLabel}
+                    existingUrl={existingPhotoUrl}
+                    existingName={existingPhotoName}
+                    value={photo}
+                    onChange={onPhotoChange}
+                    disabled={pending}
+                  />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3 pl-9 sm:pl-0">
+                    {item.name === "hasCarLicense" && (
+                      <Controller
+                        control={form.control}
+                        name="carLicenseType"
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid} className="w-full sm:w-56">
+                            <Select
+                              value={field.value || ""}
+                              onValueChange={field.onChange}
+                              disabled={!hasCarLicense}
+                            >
+                              <SelectTrigger aria-invalid={fieldState.invalid} className="w-full">
+                                <SelectValue placeholder="เลือกชนิดใบขับขี่" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {CAR_LICENSE_TYPES.map((type) => (
+                                  <SelectItem key={type} value={type}>
+                                    {type}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                    )}
 
-                  {/* TODO (Tech Lead, ขั้น 2): อัปโหลดไฟล์แนบ 8 ช่อง (DocumentAttachment) หลังทำ module เก็บไฟล์ */}
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground">
-                    <Paperclip className="size-3.5" />
-                    {item.attachmentLabel} (รองรับในขั้นถัดไป)
-                  </span>
-                </div>
+                    {/* TODO (Tech Lead, ขั้น 2): อัปโหลดไฟล์แนบข้อ 2–9 (DocumentAttachment) แบบเดียวกับรูปถ่าย */}
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground">
+                      <Paperclip className="size-3.5" />
+                      {item.attachmentLabel} (รองรับในขั้นถัดไป)
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
