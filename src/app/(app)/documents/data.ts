@@ -1,4 +1,5 @@
 import "server-only"
+import { toAssignmentInput } from "@/app/(app)/assignment-letters/data"
 import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/schema"
@@ -176,7 +177,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                 assignmentLetters: {
                   orderBy: { id: "desc" },
                   take: 1,
-                  include: { issuedBy: { select: { name: true } } },
+                  include: { issuedBy: { select: { name: true, position: true } } },
                 },
                 guaranteeContracts: { orderBy: { id: "desc" }, take: 1 },
               },
@@ -207,6 +208,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
 
   const bgRow = interview?.backgroundChecks[0] ?? null
   const refRow = interview?.interviewReferrals[0] ?? null
+  const asgRow = interview?.assignmentLetters[0] ?? null
   const gcRow = interview?.guaranteeContracts[0] ?? null
 
   return {
@@ -347,15 +349,28 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                   issuer: null,
                 }
               : null,
-          assignmentLetter: interview.assignmentLetters[0]
+          // หนังสือส่งตัวเข้าปฏิบัติงานใช้ข้อมูลพนักงานชุดเดียวกับหนังสือเข้าสัมภาษณ์ (refParties มี startDate)
+          assignmentLetterDoc: asgRow
             ? {
-                id: interview.assignmentLetters[0].id,
-                letterNo: interview.assignmentLetters[0].letterNo,
-                documentDate: interview.assignmentLetters[0].documentDate,
-                addressedTo: interview.assignmentLetters[0].addressedTo,
-                issuedByName: interview.assignmentLetters[0].issuedBy?.name ?? null,
+                no: asgRow.id,
+                values: toAssignmentInput(asgRow),
+                parties: refParties,
+                issuer: asgRow.issuedBy ? { name: asgRow.issuedBy.name, position: asgRow.issuedBy.position ?? "" } : null,
               }
-            : null,
+            : refParties
+              ? {
+                  no: null,
+                  values: {
+                    interviewId: String(interview.id),
+                    letterNo: "",
+                    documentDate: "",
+                    addressedTo: "",
+                    issuedById: "",
+                  },
+                  parties: refParties,
+                  issuer: null,
+                }
+              : null,
           guaranteeContractDoc: gcRow
             ? { no: gcRow.id, values: toGuaranteeContractInput(gcRow), parties: gcParties }
             : gcParties

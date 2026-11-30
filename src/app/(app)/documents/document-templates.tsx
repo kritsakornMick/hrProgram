@@ -1,3 +1,5 @@
+import { AssignmentDocument } from "@/app/(app)/assignment-letters/assignment-document"
+import type { AssignmentInput } from "@/app/(app)/assignment-letters/schema"
 import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
 import type { BackgroundCheckInput } from "@/app/(app)/background-checks/schema"
 import type { DocumentParties } from "@/app/(app)/background-checks/types"
@@ -108,12 +110,11 @@ export type FullApplicantDocumentData = {
       parties: ReferralParties | null
       issuer: { name: string; position: string } | null
     } | null
-    assignmentLetter: {
-      id: number
-      letterNo: string | null
-      documentDate: Date | null
-      addressedTo: string | null
-      issuedByName: string | null
+    assignmentLetterDoc: {
+      no: number | null
+      values: AssignmentInput
+      parties: ReferralParties | null
+      issuer: { name: string; position: string } | null
     } | null
     guaranteeContractDoc: {
       no: number | null
@@ -284,7 +285,40 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 3. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง
+  // 3. ใช้ Component หนังสือส่งตัวเพื่อเข้าปฏิบัติงานจากหน้า /assignment-letters โดยตรง
+  if (docType === "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน") {
+    const asgDoc = interview?.assignmentLetterDoc
+    const assignmentDocument = (
+      <AssignmentDocument
+        no={asgDoc?.no ?? null}
+        values={
+          asgDoc?.values ?? {
+            interviewId: "",
+            letterNo: "",
+            documentDate: "",
+            addressedTo: "",
+            issuedById: "",
+          }
+        }
+        parties={asgDoc?.parties ?? null}
+        issuer={asgDoc?.issuer ?? null}
+        size={sheetSize}
+      />
+    )
+
+    return (
+      <>
+        {!asgDoc?.no && !isPrint && (
+          <div className="mx-auto max-w-[210mm]">
+            <MissingRecordBanner message="ยังไม่มีบันทึกหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" isPrint={false} />
+          </div>
+        )}
+        {isPrint ? assignmentDocument : <A4Frame className={frameClassName}>{assignmentDocument}</A4Frame>}
+      </>
+    )
+  }
+
+  // 4. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง
   if (docType === "สัญญาค้ำประกันบุคคลเข้าทำงาน") {
     const gcDoc = interview?.guaranteeContractDoc
     const guaranteeDocument = (
@@ -621,45 +655,6 @@ export function DocumentPreviewSheet({
                 leftName={applicant.fullNameTh}
                 rightLabel="ผู้จัดการฝ่ายทรัพยากรบุคคล"
                 rightName={interview?.interviewerName || companyName}
-              />
-            </>
-          )}
-
-          {docType === "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" && (
-            <>
-              {!interview?.assignmentLetter && (
-                <MissingRecordBanner message="ยังไม่มีบันทึกหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" isPrint={isPrint} />
-              )}
-              <div className="flex flex-wrap justify-between gap-[0.5em]">
-                <p>
-                  <strong>เลขที่หนังสือ:</strong> {valOrDots(interview?.assignmentLetter?.letterNo)}
-                </p>
-                <p>
-                  <strong>วันที่:</strong> {dateLongOrDots(interview?.assignmentLetter?.documentDate)}
-                </p>
-              </div>
-              <p>
-                <strong>เรื่อง:</strong> ขอส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน
-              </p>
-              <p>
-                <strong>เรียน:</strong> {valOrDots(interview?.assignmentLetter?.addressedTo || interview?.customerName)}
-              </p>
-              <p className="indent-[2em]">
-                <strong>{companyName}</strong> ขอส่งตัวพนักงานชื่อ <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน{" "}
-                <strong>{valOrDots(applicant.nationalId)}</strong> เพื่อเข้าปฏิบัติงานในตำแหน่ง{" "}
-                <strong>{valOrDots(interview?.position || applicant.position)}</strong> ประจำหน่วยงาน{" "}
-                <strong>{valOrDots(interview?.customerName)}</strong> ({valOrDots(interview?.customerJobName, "-")})
-                เริ่มปฏิบัติงานตั้งแต่วันที่ <strong>{dateLongOrDots(interview?.startDate)}</strong> เป็นต้นไป
-              </p>
-              <p className="indent-[2em]">จึงเรียนมาเพื่อโปรดรับพนักงานเข้าปฏิบัติงานตามรายละเอียดข้างต้น</p>
-              <SignatureBlock
-                leftLabel="พนักงานผู้เข้าปฏิบัติงาน"
-                leftName={applicant.fullNameTh}
-                rightLabel="ผู้จัดทำหนังสือ / เจ้าหน้าที่ HR"
-                rightName={valOrDots(
-                  interview?.assignmentLetter?.issuedByName || interview?.interviewerName,
-                  "........................................",
-                )}
               />
             </>
           )}
