@@ -456,7 +456,7 @@ export function DocumentPreviewSheet({
             </>
           )}
 
-          {docType === "สำเนาเอกสารประจำตัวพนักงาน" && (
+          {docType === "เอกสารแนบใบสมัคร" && (
             <>
               {!docCheck && <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีรายการตรวจเอกสารสมัครงาน" isPrint={isPrint} />}
               <p className="indent-[2em]">
@@ -495,7 +495,8 @@ export function DocumentPreviewSheet({
             </>
           )}
 
-          {docType === "หนังสือให้ความยินยอม" && (
+          {/* ตรงกับ qry-rpt-หนังสือแสดงความยินยอม ใน Access (ใช้ช่องยินยอม 4 ข้อของใบสมัคร) */}
+          {docType === "หนังสือยินยอมในการเก็บรวบรวมใช้ และ เปิดเผยข้อมูลส่วนบุคคลของผู้สมัครงาน" && (
             <>
               <p className="indent-[2em]">
                 เขียนที่ <strong>{companyName}</strong> วันที่ {formatThaiDateLong(applicant.appliedAt)}
@@ -532,7 +533,11 @@ export function DocumentPreviewSheet({
             </>
           )}
 
-          {docType === "หนังสือแสดงความยินยอม" && (
+          {/*
+            TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
+            แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+          */}
+          {docType === "หนังสือให้ความยินยอม" && (
             <>
               <p className="indent-[2em]">
                 ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
@@ -544,7 +549,7 @@ export function DocumentPreviewSheet({
                 หรือค่าเสียหายที่เกิดจากการปฏิบัติงานโดยประมาทเลินเล่อของข้าพเจ้าตามที่กฎหมายแรงงานอนุญาต
               </p>
               <p className="indent-[2em]">
-                ทั้งนี้ ข้าพเจ้าได้อ่านและเข้าใจข้อความในหนังสือแสดงความยินยอมนี้โดยตลอดแล้ว จึงลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน
+                ทั้งนี้ ข้าพเจ้าได้อ่านและเข้าใจข้อความในหนังสือให้ความยินยอมนี้โดยตลอดแล้ว จึงลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน
               </p>
               <SignatureBlock
                 leftLabel="ผู้แสดงความยินยอม"
@@ -555,7 +560,11 @@ export function DocumentPreviewSheet({
             </>
           )}
 
-          {docType === "หนังสือแจ้งการเก็บข้อมูลส่วนบุคคล (PDPA)" && (
+          {/*
+            TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
+            แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
+          */}
+          {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
             <>
               <p className="indent-[2em]">
                 <strong>{companyName}</strong> (&ldquo;บริษัท&rdquo;)

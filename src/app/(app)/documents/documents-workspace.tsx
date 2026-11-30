@@ -8,7 +8,7 @@ import { SelectField, type SelectOption } from "@/components/form/fields"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { DOCUMENT_TYPES } from "@/lib/menu"
+import { APPLICATION_ATTACHMENT_TYPES, OTHER_DOCUMENT_TYPES } from "@/lib/menu"
 import type { ApplicantSelectorOption } from "./data"
 import {
   DocumentPreviewSheet,
@@ -216,25 +216,37 @@ export function DocumentsWorkspace({
               <FileText className="size-3.5 text-primary" />
               2. เลือกแบบฟอร์มเอกสาร (12 แบบ)
             </p>
-            <div className="flex flex-wrap gap-2">
-              {DOCUMENT_TYPES.map((doc, idx) => {
-                const isActive = selectedDocType === doc
-                return (
-                  <button
-                    key={doc}
-                    type="button"
-                    onClick={() => handleSelectDocType(doc)}
-                    className={
-                      isActive
-                        ? "rounded-full bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground shadow-xs transition-colors"
-                        : "rounded-full bg-muted px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-tint-green hover:text-foreground"
-                    }
-                  >
-                    {idx + 1}. {doc}
-                  </button>
-                )
-              })}
-            </div>
+            {(
+              [
+                ["เอกสารแนบท้ายใบสมัครงาน", APPLICATION_ATTACHMENT_TYPES, 0],
+                ["เอกสารอื่น", OTHER_DOCUMENT_TYPES, APPLICATION_ATTACHMENT_TYPES.length],
+              ] as const
+            ).map(([groupLabel, docs, offset]) => (
+              <div key={groupLabel} className="space-y-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  {groupLabel} ({docs.length} แบบ)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {docs.map((doc, idx) => {
+                    const isActive = selectedDocType === doc
+                    return (
+                      <button
+                        key={doc}
+                        type="button"
+                        onClick={() => handleSelectDocType(doc)}
+                        className={
+                          isActive
+                            ? "rounded-full bg-primary px-3.5 py-1.5 text-left text-xs font-medium text-primary-foreground shadow-xs transition-colors"
+                            : "rounded-full bg-muted px-3.5 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-tint-green hover:text-foreground"
+                        }
+                      >
+                        {offset + idx + 1}. {doc}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
