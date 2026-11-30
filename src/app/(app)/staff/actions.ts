@@ -6,10 +6,18 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { deleteUpload, saveImage } from "@/lib/storage"
 import { emptyToNull } from "@/lib/validators"
 import { staffSchema, type StaffInput } from "./schema"
 
 const STAFF_EDITORS = ["admin", "hr"] as const
+const MAX_DB_INT = 2_147_483_647
+
+/** ช่องรูปใน FormData → คอลัมน์ในตาราง staff */
+const IMAGE_FIELDS = [
+  { key: "photo", column: "photoPath", label: "รูปพนักงาน" },
+  { key: "signature", column: "signaturePath", label: "ลายเซ็น" },
+] as const
 
 function toDateOrNull(value: string | null) {
   if (!value) return null
@@ -104,7 +112,63 @@ export async function deleteStaff(id: number): Promise<ActionResult> {
   }
 
   await db.staff.delete({ where: { id } })
+  // ลบไฟล์หลังลบข้อมูลสำเร็จแล้วเท่านั้น
+  await Promise.all([deleteUpload(staff.photoPath), deleteUpload(staff.signaturePath)])
   await audit(user, "delete", "staff", id)
   revalidatePath("/staff")
   return { ok: true, message: "ลบข้อมูลพนักงานเรียบร้อย" }
+}
+
+/**
+ * บันทึก/ลบรูปพนักงานและลายเซ็น (เรียกหลัง createStaff/updateStaff สำเร็จ)
+ * FormData: "photo" / "signature" = ไฟล์ใหม่, "removePhoto" / "removeSignature" = "1" เมื่อต้องการลบรูปเดิม
+ * ไฟล์เก็บที่ staff/<id>/<ชื่อสุ่ม> และลบไฟล์เก่าหลังบันทึกฐานข้อมูลสำเร็จ
+ */
+export async function saveStaffImages(id: number, formData: FormData): Promise<ActionResult> {
+  // 1. เช็คสิทธิ์
+  const user = await requireRole(STAFF_EDITORS)
+  if (!Number.isInteger(id) || id <= 0 || id > MAX_DB_INT) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
+
+  const staff = await db.staff.findUnique({ where: { id }, select: { photoPath: true, signaturePath: true } })
+  if (!staff) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
+
+  // 2. ตรวจไฟล์และบันทึกลง disk (ตรวจชนิด/ขนาดจากเนื้อไฟล์จริงใน saveImage)
+  const data: { photoPath?: string | null; signaturePath?: string | null } = {}
+  const savedPaths: string[] = []
+  const oldPaths: (string | null)[] = []
+  for (const field of IMAGE_FIELDS) {
+    const file = formData.get(field.key)
+    const remove = formData.get(field.key === "photo" ? "removePhoto" : "removeSignature") === "1"
+    if (file instanceof File && file.size > 0) {
+      const saved = await saveImage(file, `staff/${id}`)
+      if (!saved.ok) {
+        await Promise.all(savedPaths.map((p) => deleteUpload(p)))
+        return { ok: false, error: `${field.label}: ${saved.error}` }
+      }
+      savedPaths.push(saved.path)
+      data[field.column] = saved.path
+      oldPaths.push(staff[field.column])
+    } else if (remove) {
+      data[field.column] = null
+      oldPaths.push(staff[field.column])
+    }
+  }
+  if (Object.keys(data).length === 0) return { ok: true, message: "ไม่มีรูปที่เปลี่ยน" }
+
+  // 3. บันทึก path ลงฐานข้อมูล (ถ้าไม่สำเร็จ ลบไฟล์ใหม่ทิ้ง) แล้วค่อยลบไฟล์เก่า
+  const updated = await db.staff.updateMany({ where: { id }, data })
+  if (updated.count === 0) {
+    await Promise.all(savedPaths.map((p) => deleteUpload(p)))
+    return { ok: false, error: "ไม่พบข้อมูลพนักงาน อาจถูกลบไปแล้ว" }
+  }
+  await Promise.all(oldPaths.map((p) => deleteUpload(p)))
+
+  // 4. audit  5. revalidate  6. ผลลัพธ์
+  await audit(user, "update", "staff", id, {
+    photo: "photoPath" in data ? (data.photoPath ? "changed" : "removed") : undefined,
+    signature: "signaturePath" in data ? (data.signaturePath ? "changed" : "removed") : undefined,
+  })
+  revalidatePath("/staff")
+  revalidatePath(`/staff/${id}/edit`)
+  return { ok: true, message: "บันทึกรูปเรียบร้อย" }
 }

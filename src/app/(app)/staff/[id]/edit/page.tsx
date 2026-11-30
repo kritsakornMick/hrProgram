@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
 import { StaffForm } from "../../staff-form"
 
 export const metadata: Metadata = { title: "แก้ไขพนักงานบริษัท" }
@@ -16,7 +17,9 @@ function formatDateInput(date: Date | null) {
 export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/edit">) {
   await requirePageRole(["admin", "hr"])
   const { id } = await params
-  const staff = await db.staff.findUnique({ where: { id: Number(id) } })
+  const staffId = Number(id)
+  if (!Number.isInteger(staffId) || staffId <= 0 || staffId > 2_147_483_647) notFound()
+  const staff = await db.staff.findUnique({ where: { id: staffId } })
   if (!staff) notFound()
 
   return (
@@ -24,6 +27,8 @@ export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/e
       <PageHeader icon={UsersRound} title="แก้ไขพนักงานบริษัท" description={staff.name} />
       <StaffForm
         staffId={staff.id}
+        photoUrl={uploadUrl(staff.photoPath)}
+        signatureUrl={uploadUrl(staff.signaturePath)}
         defaultValues={{
           code: staff.code ?? "",
           name: staff.name,
