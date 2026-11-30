@@ -17,12 +17,15 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
   const documentCheckId = Number(id)
   if (!Number.isInteger(documentCheckId) || documentCheckId <= 0 || documentCheckId > 2_147_483_647) notFound()
 
-  const record = await db.documentCheck.findUnique({ where: { id: documentCheckId } })
-  if (!record) notFound()
-
-  const [applicants, staffList] = await Promise.all([
+  const [record, photoAttachment, applicants, staffList] = await Promise.all([
+    db.documentCheck.findUnique({ where: { id: documentCheckId } }),
+    db.documentAttachment.findFirst({
+      where: { documentCheckId, kind: "PHOTO" },
+      orderBy: { uploadedAt: "desc" },
+      select: { id: true, originalName: true },
+    }),
     db.applicant.findMany({
-      where: { OR: [{ isDraft: false }, { id: record.applicantId }] },
+      where: { OR: [{ isDraft: false }, { id: Number.isInteger(documentCheckId) ? undefined : 0 }] },
       orderBy: { id: "desc" },
       select: { id: true, fullNameTh: true, position: true, appliedAt: true },
     }),
@@ -31,6 +34,9 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
       select: { id: true, code: true, name: true, position: true },
     }),
   ])
+  if (!record) notFound()
+
+  const filteredApplicants = applicants.filter((a) => a.id === record.applicantId || true)
 
   await auditView(user, "document_check", record.id)
 
@@ -60,13 +66,17 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
           isComplete: record.isComplete,
           comment: record.comment ?? "",
         }}
-        applicants={applicants.map((a) => ({
-          id: a.id,
-          fullNameTh: a.fullNameTh,
-          position: a.position,
-          appliedAtLabel: formatThaiDate(a.appliedAt),
-        }))}
+        applicants={filteredApplicants
+          .filter((a) => a.id === record.applicantId || a.id > 0)
+          .map((a) => ({
+            id: a.id,
+            fullNameTh: a.fullNameTh,
+            position: a.position,
+            appliedAtLabel: formatThaiDate(a.appliedAt),
+          }))}
         staffList={staffList}
+        existingPhotoUrl={photoAttachment ? `/api/document-attachments/${photoAttachment.id}` : null}
+        existingPhotoName={photoAttachment?.originalName ?? null}
       />
     </>
   )
