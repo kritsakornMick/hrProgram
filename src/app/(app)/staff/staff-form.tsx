@@ -1,10 +1,10 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Briefcase, Landmark, PhoneCall, Save, UserRound, UsersRound, X } from "lucide-react"
+import { Briefcase, Landmark, PenLine, PhoneCall, Save, UserRound, UsersRound, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { createStaff, updateStaff } from "./actions"
+import { createStaff, saveStaffImages, updateStaff } from "./actions"
 import {
   BANK_ACCOUNT_TYPES,
   BANK_NAMES,
@@ -23,41 +23,24 @@ import {
   staffSchema,
   type StaffInput,
 } from "./schema"
+import { hasImageChange, type ImageChange, NO_IMAGE_CHANGE, StaffImagePicker } from "./staff-image-picker"
 
 type Props = {
   /** มี staffId = แก้ไข, ไม่มี = เพิ่มใหม่ */
   staffId?: number
   defaultValues: StaffInput
+  /** รูปพนักงาน / ลายเซ็นที่บันทึกไว้แล้ว (URL ผ่าน /files/...) */
+  photoUrl?: string | null
+  signatureUrl?: string | null
 }
 
 /** ฟอร์มเดียวใช้ทั้งเพิ่มและแก้ไข (แบ่ง 4 การ์ด: ข้อมูลส่วนตัว + การทำงาน + ธนาคาร + ผู้ติดต่อฉุกเฉิน) */
-export function StaffForm({ staffId, defaultValues }: Props) {
+export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUrl = null }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
-  const [photoError, setPhotoError] = useState<string | null>(null)
-  const photoInputRef = useRef<HTMLInputElement>(null)
+  const [photo, setPhoto] = useState<ImageChange>(NO_IMAGE_CHANGE)
+  const [signature, setSignature] = useState<ImageChange>(NO_IMAGE_CHANGE)
   const form = useForm<StaffInput>({ resolver: zodResolver(staffSchema), defaultValues })
-
-  useEffect(() => {
-    if (!photoPreviewUrl) return
-    return () => URL.revokeObjectURL(photoPreviewUrl)
-  }, [photoPreviewUrl])
-
-  function onPhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith("image/")) {
-      setPhotoError("กรุณาเลือกไฟล์รูปภาพ")
-      event.currentTarget.value = ""
-      return
-    }
-
-    setPhotoPreviewUrl(URL.createObjectURL(file))
-    setPhotoError(null)
-    event.currentTarget.value = ""
-  }
 
   function onSubmit(values: StaffInput) {
     startTransition(async () => {
@@ -69,6 +52,24 @@ export function StaffForm({ staffId, defaultValues }: Props) {
         }
         return
       }
+
+      // บันทึกรูปหลังบันทึกข้อมูลสำเร็จ (พนักงานใหม่ต้องมี id ก่อนจึงเก็บไฟล์ได้)
+      const id = staffId ?? (result.data && "id" in result.data ? result.data.id : undefined)
+      if (id && (hasImageChange(photo) || hasImageChange(signature))) {
+        const images = new FormData()
+        if (photo.file) images.set("photo", photo.file)
+        if (photo.removed) images.set("removePhoto", "1")
+        if (signature.file) images.set("signature", signature.file)
+        if (signature.removed) images.set("removeSignature", "1")
+        const imageResult = await saveStaffImages(id, images)
+        if (!imageResult.ok) {
+          // ข้อมูลพนักงานบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อเลือกรูปใหม่
+          toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกรูปไม่สำเร็จ: ${imageResult.error}`)
+          if (!staffId) router.replace(`/staff/${id}/edit`)
+          return
+        }
+      }
+
       toast.success(result.message)
       router.push("/staff")
     })
@@ -85,42 +86,25 @@ export function StaffForm({ staffId, defaultValues }: Props) {
 
         <CardContent className="pt-6">
           <div className="grid gap-6 lg:grid-cols-[200px_1fr]">
-            {/* รูปพนักงานแสดงตัวอย่างในหน้านี้เท่านั้น ยังไม่บันทึกลงระบบ */}
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/50 p-4 text-center">
-              {photoPreviewUrl ? (
-                <div
-                  role="img"
-                  aria-label="ภาพตัวอย่างรูปพนักงาน"
-                  className="size-24 rounded-xl bg-cover bg-center"
-                  style={{ backgroundImage: `url("${photoPreviewUrl}")` }}
-                />
-              ) : (
-                <div className="flex size-24 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                  <UsersRound className="size-10" />
-                </div>
-              )}
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                aria-label="เลือกรูปพนักงาน"
-                onChange={onPhotoChange}
+            {/* รูปพนักงานและลายเซ็น (บันทึกจริงตอนกดบันทึกฟอร์ม เก็บไฟล์ผ่าน src/lib/storage.ts) */}
+            <div className="flex flex-col items-center gap-5 rounded-xl border border-dashed border-border bg-muted/50 p-4 text-center">
+              <StaffImagePicker
+                label="รูปพนักงาน"
+                icon={UsersRound}
+                variant="photo"
+                currentUrl={photoUrl}
+                value={photo}
+                onChange={setPhoto}
               />
-              <Button
-                type="button"
-                size="sm"
-                className="mt-3"
-                onClick={() => photoInputRef.current?.click()}
-              >
-                {photoPreviewUrl ? "เปลี่ยนรูป" : "เลือกรูปพนักงาน"}
-              </Button>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">ภาพตัวอย่างเท่านั้น ยังไม่บันทึกลงระบบ</p>
-              {photoError && (
-                <p role="alert" className="mt-1 text-[11px] text-destructive">
-                  {photoError}
-                </p>
-              )}
+              <StaffImagePicker
+                label="ลายเซ็น (ใช้ในเอกสาร)"
+                icon={PenLine}
+                variant="signature"
+                currentUrl={signatureUrl}
+                value={signature}
+                onChange={setSignature}
+              />
+              <p className="text-[11px] text-muted-foreground">JPG, PNG หรือ WEBP ไม่เกิน 5 MB</p>
             </div>
 
             {/* ฟิลด์ข้อมูลหลักด้านขวา */}
