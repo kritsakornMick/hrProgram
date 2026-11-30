@@ -1,0 +1,98 @@
+import "server-only"
+import { randomUUID } from "node:crypto"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { MAX_IMAGE_BYTES } from "./upload-rules"
+
+/*
+ * ที่เก็บไฟล์อัปโหลด (รูปพนักงาน ลายเซ็น และไฟล์แนบอื่นๆ ในอนาคต)
+ * - ตัวไฟล์อยู่บน disk ใต้ UPLOAD_DIR (ไม่ตั้ง = ./storage/uploads ซึ่งอยู่ใน .gitignore)
+ * - ในฐานข้อมูลเก็บแค่ path แบบสัมพัทธ์ เช่น "staff/12/3f9a….jpg"
+ * - ห้ามวางไฟล์ใน public/ (ใครมีลิงก์ก็เปิดได้) ให้เปิดผ่าน route /files/... ที่เช็คการล็อกอินเท่านั้น
+ * - ถ้าวันหลังย้ายไปเก็บบน object storage (S3/R2) แก้แค่ไฟล์นี้ไฟล์เดียว
+ */
+
+const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "storage", "uploads"))
+
+/** ชนิดรูปที่รับ (ให้ตรงกับ IMAGE_MIME_TYPES ใน upload-rules.ts) ตรวจจาก byte แรกของไฟล์จริง ไม่เชื่อนามสกุลหรือ type ที่ browser ส่งมา */
+const IMAGE_TYPES = [
+  { ext: "jpg", mime: "image/jpeg", matches: (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  {
+    ext: "png",
+    mime: "image/png",
+    matches: (b: Uint8Array) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v),
+  },
+  {
+    ext: "webp",
+    mime: "image/webp",
+    matches: (b: Uint8Array) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP",
+  },
+] as const
+
+const CONTENT_TYPES: Record<string, string> = Object.fromEntries(IMAGE_TYPES.map((t) => [t.ext, t.mime]))
+
+function ascii(bytes: Uint8Array, from: number, to: number) {
+  return String.fromCharCode(...bytes.subarray(from, to))
+}
+
+/** โฟลเดอร์ย่อยที่อนุญาต: ตัวพิมพ์เล็ก ตัวเลข ขีด คั่นด้วย / เช่น "staff/12" */
+const FOLDER_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/
+
+/**
+ * แปลง path สัมพัทธ์เป็น path เต็มบน disk โดยต้องอยู่ใต้ UPLOAD_ROOT เท่านั้น (กัน ../ หลุดออกไปอ่านไฟล์อื่น)
+ * คืน null ถ้า path ไม่ถูกต้อง
+ */
+function resolveUploadPath(relativePath: string): string | null {
+  if (!relativePath || relativePath.includes("\0") || path.isAbsolute(relativePath)) return null
+  const absolute = path.resolve(UPLOAD_ROOT, relativePath)
+  return absolute.startsWith(UPLOAD_ROOT + path.sep) ? absolute : null
+}
+
+export type SaveImageResult = { ok: true; path: string } | { ok: false; error: string }
+
+/**
+ * บันทึกรูปลง disk แล้วคืน path สัมพัทธ์ไว้เก็บในฐานข้อมูล
+ * ตรวจขนาดและชนิดจากเนื้อไฟล์จริง และตั้งชื่อไฟล์ใหม่แบบสุ่ม (ไม่ใช้ชื่อเดิมของผู้ใช้)
+ */
+export async function saveImage(file: File, folder: string): Promise<SaveImageResult> {
+  if (!FOLDER_PATTERN.test(folder)) throw new Error(`โฟลเดอร์ไม่ถูกต้อง: ${folder}`)
+  if (file.size === 0) return { ok: false, error: "ไฟล์รูปว่างเปล่า" }
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "รูปต้องมีขนาดไม่เกิน 5 MB" }
+
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const type = IMAGE_TYPES.find((t) => t.matches(bytes))
+  if (!type) return { ok: false, error: "รองรับเฉพาะรูป JPG, PNG หรือ WEBP" }
+
+  const relativePath = `${folder}/${randomUUID()}.${type.ext}`
+  const absolute = resolveUploadPath(relativePath)
+  if (!absolute) throw new Error("path ไม่ถูกต้อง")
+
+  await mkdir(path.dirname(absolute), { recursive: true })
+  await writeFile(absolute, bytes)
+  return { ok: true, path: relativePath }
+}
+
+/** ลบไฟล์ (ไม่มีไฟล์อยู่แล้ว = ไม่ error) */
+export async function deleteUpload(relativePath: string | null | undefined) {
+  if (!relativePath) return
+  const absolute = resolveUploadPath(relativePath)
+  if (absolute) await rm(absolute, { force: true })
+}
+
+/** อ่านไฟล์สำหรับส่งให้ browser (ไม่พบหรือ path ไม่ถูกต้อง = null) */
+export async function readUpload(relativePath: string) {
+  const absolute = resolveUploadPath(relativePath)
+  if (!absolute) return null
+  const contentType = CONTENT_TYPES[path.extname(absolute).slice(1).toLowerCase()]
+  if (!contentType) return null
+  try {
+    return { data: await readFile(absolute), contentType }
+  } catch {
+    return null
+  }
+}
+
+/** URL สำหรับแสดงไฟล์ในหน้าเว็บ (ผ่าน route ที่เช็คการล็อกอิน) */
+export function uploadUrl(relativePath: string | null | undefined) {
+  return relativePath ? `/files/${relativePath}` : null
+}
