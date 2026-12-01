@@ -22,7 +22,7 @@ export type ReferralParties = {
   /** หน่วยงานลูกค้าที่ส่งตัวไป */
   customerName: string
   /** บริษัทผู้ออกหนังสือ (บริษัทที่หน่วยงานลูกค้าสังกัด) ใช้ทำหัวกระดาษ */
-  company: { name: string; address: string; phone: string }
+  company: { name: string; address: string; phone: string; fax: string }
 }
 
 /** พนักงานผู้ทำหนังสือ (ลงชื่อท้ายหนังสือ) */

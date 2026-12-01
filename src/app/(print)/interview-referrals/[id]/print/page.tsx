@@ -40,7 +40,7 @@ export default async function PrintReferralPage({ params, searchParams }: PagePr
       <PrintToolbar title={`หนังสือส่งตัวเพื่อเข้าสัมภาษณ์ ลำดับที่ ${record.id}`} autoPrint={auto === "1"} />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <ReferralDocument no={record.id} values={toReferralInput(record)} parties={parties} issuer={issuer} isPrint />
+        <ReferralDocument no={record.id} values={toReferralInput(record, parties)} parties={parties} issuer={issuer} isPrint />
       </A4Frame>
     </>
   )

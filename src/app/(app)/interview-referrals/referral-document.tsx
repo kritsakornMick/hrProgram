@@ -1,34 +1,33 @@
 import { A4Sheet, Blank } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
-import { ageText, formatNationalId } from "@/lib/format"
+import { formatNationalId } from "@/lib/format"
 import type { ReferralInput } from "./schema"
 import type { ReferralParties } from "./types"
 
 /*
- * หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (1 หน้า A4) ตาม rpt-หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ ใน Access
- * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์) และหน้าพิมพ์ /interview-referrals/[id]/print
- * ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
+ * หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (1 หน้า A4) ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
+ * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /interview-referrals/[id]/print และหน้า /documents
+ * ไม่มี hook / ไม่ดึงข้อมูลเอง ทุกช่องมาจาก values (ค่าในฟอร์ม) ยกเว้นท้ายกระดาษ (โทรศัพท์/โทรสารบริษัท)
  *
- * TODO(HR): ข้อความเรียบเรียงจากหน้าฟอร์ม Access ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
- *   - ประโยคปิดท้าย "จึงเรียนมาเพื่อโปรดพิจารณา" และ "ขอแสดงความนับถือ"
- *   ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
- * TODO(Tech Lead, ขั้น 2): หัวกระดาษ/ท้ายกระดาษเป็นรูป (company.headerImage/footerImage),
- *   รูปถ่ายผู้สมัคร (ไฟล์แนบ PHOTO) และลายเซ็นพนักงาน (staff.signaturePath) หลังทำ module เก็บไฟล์
+ * TODO(HR): ภาพแบบฟอร์มถูกตัดด้านขวาหลายบรรทัด คำที่ขาดเรียบเรียงต่อให้ครบ (ระบุใน comment แต่ละย่อหน้า)
+ *   ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
+ *   - เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
+ *   - บรรทัดใต้ลายเซ็นใช้ตำแหน่งของพนักงานผู้ทำหนังสือ (ภาพแสดง "...หน้าที่ฝ่ายบุคคล")
+ * TODO(Tech Lead, ขั้น 2): ส่วนบนเว้นที่ไว้สำหรับรูปหัวกระดาษ (company.headerImage) หลังทำ module เก็บไฟล์
  */
 
 export function ReferralDocument({
-  no,
   values,
   parties,
   issuer,
   size,
   isPrint = false,
 }: {
-  /** ลำดับที่หนังสือ (ยังไม่บันทึก = null) */
+  /** ลำดับที่หนังสือ (แบบฟอร์ม Access ไม่พิมพ์ลำดับที่ เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม) */
   no: number | null
   values: ReferralInput
-  /** ข้อมูลจากการสัมภาษณ์ที่เลือก (ยังไม่เลือก = null แสดงช่องว่าง) */
+  /** ใช้เฉพาะท้ายกระดาษ (โทรศัพท์/โทรสารของบริษัท) ยังไม่เลือก = null */
   parties: ReferralParties | null
   /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
   issuer: { name: string; position: string } | null
@@ -36,78 +35,84 @@ export function ReferralDocument({
   /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
-  const e = parties?.employee
   const company = parties?.company
 
   return (
     <>
       {!isPrint && (
-        <DraftNotice>ข้อความและประโยคปิดท้ายของหนังสือฉบับนี้ยังรอเทียบกับหนังสือจริงจาก HR</DraftNotice>
+        <DraftNotice>
+          ภาพแบบฟอร์มจาก Access ถูกตัดด้านขวาบางบรรทัด ข้อความส่วนที่ขาดเรียบเรียงต่อให้ครบประโยค ต้องเทียบกับหนังสือจริงจาก HR
+        </DraftNotice>
       )}
-      <A4Sheet size={size}>
-        {/* หัวกระดาษ (ชั่วคราวเป็นตัวอักษร จนกว่าจะอัปโหลดรูปหัวกระดาษได้) */}
-        <header className="mb-[1.2em] border-b-2 border-current pb-[0.5em] text-center">
-          <p className="text-[1.25em] leading-snug font-bold">{company?.name || " "}</p>
-          {company?.address && <p className="text-[0.9em] leading-snug">{company.address}</p>}
-          {company?.phone && <p className="text-[0.9em] leading-snug">โทร {company.phone}</p>}
-        </header>
+      <A4Sheet size={size} className="flex flex-col">
+        {/* เว้นที่ส่วนบนไว้สำหรับหัวกระดาษ เหมือน Access */}
+        <h2 className="mt-[2.5em] mb-[2.5em] text-center text-[1.25em] leading-snug font-bold">
+          หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์
+        </h2>
 
-        <div className="flex items-start justify-between gap-[1em]">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-[1em]">
           <p>
-            ที่
-            <Blank value={values.letterNo} width={8} />
+            เลขที่หนังสือ
+            <Blank value={values.letterNo} width={9} />
           </p>
-          <p className="text-right text-[0.85em] whitespace-nowrap">ลำดับที่ {no ?? "-"}</p>
+          <p>
+            วันที่
+            <Blank value={formatThaiDateFull(values.documentDate)} width={11} />
+          </p>
         </div>
-        <p className="mb-[1em] text-right">
-          วันที่
-          <Blank value={formatThaiDateFull(values.documentDate)} width={12} />
-        </p>
-
         <p>
-          <span className="inline-block w-[3.5em] font-bold">เรื่อง</span>
+          <span className="inline-block w-[3.5em]">เรื่อง</span>
           ขอจัดส่งพนักงานเข้าสัมภาษณ์
         </p>
         <p className="mb-[1em]">
-          <span className="inline-block w-[3.5em] font-bold">เรียน</span>
-          <Blank value={values.addressedTo} width={22} />
+          <span className="inline-block w-[3.5em]">เรียน</span>
+          <Blank value={values.addressedTo} width={18} />
         </p>
 
+        {/* [มภาษณ์ ตำแหน่ง] [ยงาน] [ยดดังนี้] */}
         <p className="indent-[3em]">
-          <Blank value={company?.name} width={14} />
+          <Blank value={values.companyName} width={16} />
           มีความประสงค์ขอจัดส่งพนักงาน เพื่อเข้าสัมภาษณ์ ตำแหน่ง
-          <Blank value={parties?.position} width={10} />
+          <Blank value={values.position} width={10} />
           ประจำที่หน่วยงาน
-          <Blank value={parties?.customerName} width={14} />
+          <Blank value={values.customerName} width={14} />
           โดยมีรายละเอียดดังนี้
         </p>
 
-        <div className="mt-[1em] flex items-start gap-[1.5em] pl-[3em]">
-          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-[0.8em]">
-            <Detail label="ชื่อ" value={e?.fullName} />
-            <Detail label="ที่อยู่" value={e?.address} />
-            <Detail label="เลขที่บัตรประชาชน" value={e?.nationalId ? formatNationalId(e.nationalId) : ""} />
-            <Detail label="อายุ" value={e ? ageText(e.birthDate, values.documentDate, " ปี") : ""} />
-            <Detail label="วุฒิการศึกษา" value={e?.educationLevel} />
-            <Detail label="หมายเลขโทรศัพท์" value={e?.phone} />
-          </dl>
-          {/* ช่องติดรูปถ่าย 1 นิ้ว (ประมาณ 2.5 × 3 ซม.) */}
-          <div className="flex h-[7.3em] w-[6.1em] shrink-0 items-center justify-center border border-current text-center text-[0.8em] leading-tight">
-            ติดรูปถ่าย
-          </div>
-        </div>
+        <dl className="my-[1em] grid grid-cols-[8.5em_minmax(0,1fr)] gap-x-[0.8em] pl-[3em]">
+          <Detail label="ชื่อ" value={values.employeeName} />
+          <Detail label="ที่อยู่" value={values.employeeAddress} />
+          <Detail
+            label="เลขที่บัตรประชาชน"
+            value={values.employeeNationalId ? formatNationalId(values.employeeNationalId) : ""}
+          />
+          <Detail label="อายุ" value={values.employeeAge ? `${values.employeeAge} ปี` : ""} />
+          <Detail label="วุฒิการศึกษา" value={values.educationLevel} />
+          <Detail label="หมายเลขโทรศัพท์" value={values.employeePhone} />
+        </dl>
 
+        {/* [ระเบียบ] [เรียบร้อยแล้ว] */}
+        <p className="indent-[3em]">
+          ทั้งนี้พนักงานได้รับทราบและเข้าใจ ในหน้าที่ตามตำแหน่งงาน รวมถึงกฎระเบียบของทางบริษัทฯ เป็นที่เรียบร้อยแล้ว
+        </p>
+
+        {/* [รดพิจารณา] */}
         <p className="mt-[1em] indent-[3em]">จึงเรียนมาเพื่อโปรดพิจารณา</p>
 
-        <div className="mt-[2em] ml-auto w-1/2 text-center">
+        <div className="mt-[1.5em] ml-auto w-1/2 text-center">
           <p>ขอแสดงความนับถือ</p>
-          <p className="mt-[2.5em]">
-            (<Blank value={issuer?.name} width={11} />)
+          <p className="mt-[3em]">
+            (<Blank value={issuer?.name} width={12} />)
           </p>
-          <p>
-            <Blank value={issuer?.position} width={11} />
-          </p>
+          <p>{issuer?.position || <Blank width={12} />}</p>
         </div>
+
+        {/* ท้ายกระดาษ: ช่องทางติดต่อฝ่ายบุคคล (เบอร์ของบริษัทที่หน่วยงานสังกัด) */}
+        <footer className="mt-auto pt-[2em] text-[0.9em] leading-snug font-bold">
+          <p>ฝ่ายบุคคล</p>
+          <p>โทรศัพท์ : {company?.phone || "-"}</p>
+          <p>โทรสาร : {company?.fax || "-"}</p>
+        </footer>
       </A4Sheet>
     </>
   )

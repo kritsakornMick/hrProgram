@@ -1,9 +1,10 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
 import { parseDateInput, toDateInput } from "@/lib/dates"
+import { toInt } from "@/lib/validators"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
-import type { ReferralInput } from "./schema"
+import { referralPartyFields, type ReferralInput } from "./schema"
 import type { ReferralParties, StaffOption } from "./types"
 
 
@@ -13,7 +14,7 @@ const partiesSelect = {
   position: true,
   startDate: true,
   customer: {
-    select: { name: true, company: { select: { nameTh: true, address: true, phone: true } } },
+    select: { name: true, company: { select: { nameTh: true, address: true, phone: true, fax: true } } },
   },
   documentCheck: {
     select: {
@@ -76,6 +77,7 @@ function toParties(interview: InterviewWithParties): ReferralParties {
       name: company?.nameTh ?? SITE.companyName,
       address: company?.address ?? "",
       phone: company?.phone ?? "",
+      fax: company?.fax ?? "",
     },
   }
 }
@@ -108,18 +110,43 @@ export function toReferralData(d: ReferralInput) {
     documentDate: parseDateInput(d.documentDate),
     addressedTo: d.addressedTo || null,
     issuedById: d.issuedById ? Number(d.issuedById) : null,
+    companyName: d.companyName || null,
+    position: d.position || null,
+    customerName: d.customerName || null,
+    employeeName: d.employeeName || null,
+    employeeAddress: d.employeeAddress || null,
+    employeeNationalId: d.employeeNationalId || null,
+    employeeAge: toInt(d.employeeAge),
+    educationLevel: d.educationLevel || null,
+    employeePhone: d.employeePhone || null,
   } satisfies Prisma.InterviewReferralLetterUncheckedCreateInput
 }
 
 type ReferralRow = Prisma.InterviewReferralLetterGetPayload<object>
 
-/** แปลงข้อมูลจากฐานข้อมูลเป็นค่าในฟอร์ม */
-export function toReferralInput(row: ReferralRow): ReferralInput {
+/**
+ * แปลงข้อมูลจากฐานข้อมูลเป็นค่าในฟอร์ม
+ * หนังสือที่บันทึกก่อนมีช่องพนักงาน (employeeName เป็น null) ใช้ข้อมูลจากใบสมัคร (parties) แทน
+ */
+export function toReferralInput(row: ReferralRow, parties: ReferralParties | null): ReferralInput {
+  const documentDate = toDateInput(row.documentDate)
+  const saved = {
+    companyName: row.companyName ?? "",
+    position: row.position ?? "",
+    customerName: row.customerName ?? "",
+    employeeName: row.employeeName ?? "",
+    employeeAddress: row.employeeAddress ?? "",
+    employeeNationalId: row.employeeNationalId ?? "",
+    employeeAge: row.employeeAge === null ? "" : String(row.employeeAge),
+    educationLevel: row.educationLevel ?? "",
+    employeePhone: row.employeePhone ?? "",
+  }
   return {
     interviewId: String(row.interviewId),
     letterNo: row.letterNo ?? "",
-    documentDate: toDateInput(row.documentDate),
+    documentDate,
     addressedTo: row.addressedTo ?? "",
     issuedById: row.issuedById ? String(row.issuedById) : "",
+    ...(row.employeeName === null && parties ? referralPartyFields(parties, documentDate) : saved),
   }
 }

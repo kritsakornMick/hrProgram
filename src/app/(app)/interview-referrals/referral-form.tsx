@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Eye, Loader2, PencilLine, Printer, Save, Send, UserRound, UserPen, X } from "lucide-react"
+import { Building2, Eye, Loader2, PencilLine, Printer, Save, Send, UserRound, UserPen, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
@@ -9,15 +9,27 @@ import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { A4Frame } from "@/components/document/a4-sheet"
 import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
-import { DateField, type SearchOption, SearchSelectField, SelectField, TextField } from "@/components/form/fields"
+import {
+  DateField,
+  type SearchOption,
+  SearchSelectField,
+  SelectField,
+  TextareaField,
+  TextField,
+} from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
 import { createReferral, loadReferralParties, updateReferral } from "./actions"
 import { ReferralDocument } from "./referral-document"
-import { emptyReferral, referralSchema, type ReferralInput } from "./schema"
+import {
+  emptyReferral,
+  referralPartyFields,
+  referralSchema,
+  type ReferralInput,
+  type ReferralPartyFields,
+} from "./schema"
 import type { ReferralParties, StaffOption } from "./types"
 
 type Props = {
@@ -44,7 +56,8 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   const values = { ...emptyReferral, ...useWatch({ control }) }
   const { isDirty } = form.formState
 
-  // ข้อมูลพนักงาน: โหลดใหม่เมื่อเปลี่ยนการสัมภาษณ์ (แสดงเฉพาะที่ตรงกับตัวที่เลือกอยู่)
+  // ข้อมูลพนักงานจากใบสมัคร: โหลดเมื่อเปลี่ยนการสัมภาษณ์ แล้วเติมลงช่องในฟอร์ม (แก้ต่อได้)
+  // หน้าแก้ไขเปิดมาด้วยการสัมภาษณ์เดิม ไม่โหลดซ้ำ จึงไม่ทับค่าที่บันทึกไว้
   const [loadedParties, setLoadedParties] = useState(initialParties)
   const parties = loadedParties && String(loadedParties.interviewId) === values.interviewId ? loadedParties : null
   const loadingParties = values.interviewId !== "" && !parties
@@ -54,13 +67,18 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
     let cancelled = false
     void runAction(() => loadReferralParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
-      if (result.ok && result.data) setLoadedParties(result.data)
-      else if (!result.ok) toast.error(result.error)
+      if (result.ok && result.data) {
+        setLoadedParties(result.data)
+        const fields = referralPartyFields(result.data, form.getValues("documentDate"))
+        for (const key of Object.keys(fields) as (keyof ReferralPartyFields)[]) {
+          form.setValue(key, fields[key], { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
+        }
+      } else if (!result.ok) toast.error(result.error)
     })
     return () => {
       cancelled = true
     }
-  }, [values.interviewId, loadedParties?.interviewId])
+  }, [values.interviewId, loadedParties?.interviewId, form])
 
   const issuer = staffOptions.find((s) => s.value === values.issuedById) ?? null
 
@@ -127,7 +145,7 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
               search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
-            <EmployeeSummary parties={parties} loading={loadingParties} />
+            <PartiesNote loading={loadingParties} />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField control={control} name="letterNo" label="เลขที่หนังสือ" placeholder="เช่น สพ.001/2569" />
               <DateField control={control} name="documentDate" label="วันที่ทำหนังสือ" required />
@@ -139,6 +157,32 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
               required
               placeholder="เช่น ผู้จัดการฝ่ายบุคคล"
             />
+          </FormSection>
+
+          <FormSection icon={Building2} title="บริษัท ตำแหน่ง และหน่วยงาน" contentClassName="space-y-4">
+            <TextField control={control} name="companyName" label="บริษัทผู้ส่งตัว" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField control={control} name="position" label="ตำแหน่ง" />
+              <TextField control={control} name="customerName" label="ประจำที่หน่วยงาน" />
+            </div>
+          </FormSection>
+
+          <FormSection icon={UserRound} title="รายละเอียดพนักงาน" contentClassName="space-y-4">
+            <TextField control={control} name="employeeName" label="ชื่อ" required />
+            <TextareaField control={control} name="employeeAddress" label="ที่อยู่" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                control={control}
+                name="employeeNationalId"
+                label="เลขที่บัตรประชาชน"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="ตัวเลข 13 หลัก"
+              />
+              <TextField control={control} name="employeeAge" label="อายุ (ปี)" inputMode="numeric" maxLength={3} />
+              <TextField control={control} name="educationLevel" label="วุฒิการศึกษา" />
+              <TextField control={control} name="employeePhone" label="หมายเลขโทรศัพท์" inputMode="tel" />
+            </div>
           </FormSection>
 
           <FormSection icon={UserPen} title="ผู้ทำหนังสือ" contentClassName="space-y-4">
@@ -214,32 +258,19 @@ function PrintButton({ recordId, enabled }: { recordId?: number; enabled: boolea
   )
 }
 
-/** สรุปพนักงานจากการสัมภาษณ์ที่เลือก (เลขบัตรซ่อนบางส่วน ตัวเต็มอยู่ในตัวอย่างเอกสาร) */
-function EmployeeSummary({ parties, loading }: { parties: ReferralParties | null; loading: boolean }) {
+/** บอกที่มาของข้อมูลพนักงาน และแสดงสถานะตอนกำลังดึงจากใบสมัคร */
+function PartiesNote({ loading }: { loading: boolean }) {
   if (loading) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        กำลังโหลดข้อมูลพนักงาน...
+        กำลังดึงข้อมูลพนักงานจากใบสมัคร...
       </p>
     )
   }
-  if (!parties) return null
-  const e = parties.employee
   return (
-    <div className="flex gap-3 rounded-lg border border-tint-green bg-tint-green/50 px-3 py-2 text-sm">
-      <UserRound className="mt-0.5 size-5 shrink-0 text-primary" />
-      <div className="min-w-0">
-        <p className="font-semibold">{e.fullName}</p>
-        <p className="text-muted-foreground">
-          {e.nationalId ? maskNationalId(e.nationalId) : "ไม่มีเลขบัตรในใบสมัคร"}
-          {parties.position && ` · ${parties.position}`}
-          {parties.customerName ? ` · ${parties.customerName}` : " · ยังไม่ระบุหน่วยงาน"}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          ชื่อ ที่อยู่ เลขบัตร อายุ วุฒิ โทรศัพท์ ดึงจากใบสมัคร · ตำแหน่งและหน่วยงานดึงจากการสัมภาษณ์
-        </p>
-      </div>
-    </div>
+    <p className="text-xs text-muted-foreground">
+      เลือกการสัมภาษณ์แล้วระบบเติมข้อมูลพนักงาน ตำแหน่ง หน่วยงาน และบริษัทให้ แก้ในหนังสือนี้ได้โดยไม่กระทบใบสมัคร
+    </p>
   )
 }

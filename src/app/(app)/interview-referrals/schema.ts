@@ -1,11 +1,28 @@
 import { z } from "zod"
-import { optionalIdString, optionalText, requiredDate, requiredIdString, requiredText } from "@/lib/validators"
+import { ageOn } from "@/lib/format"
+import {
+  optionalIdString,
+  optionalInteger,
+  optionalText,
+  requiredDate,
+  requiredIdString,
+  requiredText,
+} from "@/lib/validators"
+import type { ReferralParties } from "./types"
 
 /*
  * กติกาตรวจข้อมูลหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (#9) — ใช้ทั้งในฟอร์มและใน Server Action
  * ทุกช่องเป็น string (ช่องว่าง = "") แปลงเป็นตัวเลข/วันที่/null ตอนบันทึก (ดู data.ts)
- * ข้อมูลพนักงาน (ชื่อ ที่อยู่ เลขบัตร อายุ วุฒิ โทรศัพท์) ไม่ได้กรอกที่นี่ ดึงจากใบสมัครของการสัมภาษณ์ที่เลือก
+ * ทุกช่องว่างบนหนังสือกรอกได้ในฟอร์ม ยกเว้นลายเซ็น
+ * ข้อมูลพนักงาน ตำแหน่ง หน่วยงาน บริษัท: ค่าเริ่มต้นดึงจากใบสมัครและการสัมภาษณ์ที่เลือก
+ * แก้ในหนังสือได้ และเก็บแยกในหนังสือ (ไม่แก้ใบสมัคร)
  */
+
+/** เลขบัตรจากใบสมัคร (ข้อมูลเก่าจาก Access อาจไม่ผ่านหลักตรวจสอบ) รับตัวเลข 13 หลัก */
+const employeeNationalId = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{13}$/.test(v), "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก")
 
 export const referralSchema = z.object({
   interviewId: requiredIdString("การสัมภาษณ์"),
@@ -13,6 +30,15 @@ export const referralSchema = z.object({
   documentDate: requiredDate("วันที่ทำหนังสือ"),
   addressedTo: requiredText("เรียน (ผู้รับหนังสือ)", 200),
   issuedById: optionalIdString("กรุณาเลือกพนักงานจากรายการ"),
+  companyName: optionalText(),
+  position: optionalText(),
+  customerName: optionalText(),
+  employeeName: requiredText("ชื่อพนักงาน"),
+  employeeAddress: optionalText(500),
+  employeeNationalId,
+  employeeAge: optionalInteger(150),
+  educationLevel: optionalText(),
+  employeePhone: optionalText(50),
 })
 
 export type ReferralInput = z.infer<typeof referralSchema>
@@ -23,4 +49,44 @@ export const emptyReferral: ReferralInput = {
   documentDate: "",
   addressedTo: "",
   issuedById: "",
+  companyName: "",
+  position: "",
+  customerName: "",
+  employeeName: "",
+  employeeAddress: "",
+  employeeNationalId: "",
+  employeeAge: "",
+  educationLevel: "",
+  employeePhone: "",
+}
+
+/** ช่องที่ดึงจากใบสมัคร/การสัมภาษณ์ได้ (เติมให้เมื่อเลือกการสัมภาษณ์) */
+export type ReferralPartyFields = Pick<
+  ReferralInput,
+  | "companyName"
+  | "position"
+  | "customerName"
+  | "employeeName"
+  | "employeeAddress"
+  | "employeeNationalId"
+  | "employeeAge"
+  | "educationLevel"
+  | "employeePhone"
+>
+
+/** ค่าของช่องพนักงาน/หน่วยงานจากการสัมภาษณ์ (อายุนับถึงวันที่ทำหนังสือ) */
+export function referralPartyFields(parties: ReferralParties, documentDate: string): ReferralPartyFields {
+  const e = parties.employee
+  const age = ageOn(e.birthDate, documentDate || undefined)
+  return {
+    companyName: parties.company.name,
+    position: parties.position,
+    customerName: parties.customerName,
+    employeeName: e.fullName,
+    employeeAddress: e.address,
+    employeeNationalId: e.nationalId,
+    employeeAge: age === null ? "" : String(age),
+    educationLevel: e.educationLevel,
+    employeePhone: e.phone,
+  }
 }

@@ -535,6 +535,26 @@ model InterviewReferralLetter {
   addressedTo  String?
   /// พนักงานทำหนังสือ
   issuedById   Int?
+  /// ข้อมูลที่พิมพ์ลงหนังสือ ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในหนังสือได้โดยไม่กระทบใบสมัคร)
+  /// employeeName เป็น null = หนังสือที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
+  /// บริษัทผู้ส่งตัว
+  companyName        String?
+  /// ตำแหน่ง
+  position           String?
+  /// ประจำที่หน่วยงาน
+  customerName       String?
+  /// ชื่อพนักงาน
+  employeeName       String?
+  /// ที่อยู่พนักงาน
+  employeeAddress    String?
+  /// เลขบัตรพนักงาน
+  employeeNationalId String?
+  /// อายุ (ปี)
+  employeeAge        Int?
+  /// วุฒิการศึกษา
+  educationLevel     String?
+  /// หมายเลขโทรศัพท์
+  employeePhone      String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
