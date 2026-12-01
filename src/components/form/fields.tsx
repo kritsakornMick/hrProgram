@@ -143,7 +143,7 @@ export function TextField<T extends FieldValues, TContext = unknown, TTransforme
   ...inputProps
 }: BaseProps<T, string, TContext, TTransformedValues> &
   InputExtraProps & {
-    type?: "text" | "email" | "tel" | "number"
+    type?: "text" | "email" | "tel" | "number" | "password"
     /** ไอคอนด้านซ้ายในช่อง เช่น Phone */
     icon?: LucideIcon
     /** ข้อความด้านขวาในช่อง เช่น "บาท" */

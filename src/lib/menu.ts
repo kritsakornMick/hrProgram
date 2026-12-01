@@ -103,7 +103,7 @@ export const MENU: MenuGroup[] = [
     icon: Settings,
     tone: "green",
     items: [
-      { title: "ผู้ใช้งานระบบ", href: "/settings/users", icon: Users, screen: "#0", owner: "Tech Lead", ready: false },
+      { title: "ผู้ใช้งานระบบ", href: "/settings/users", icon: Users, screen: "#0", owner: "Tech Lead", ready: true },
     ],
   },
 ]
