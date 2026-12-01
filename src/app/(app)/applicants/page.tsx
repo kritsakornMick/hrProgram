@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -21,8 +21,6 @@ import { APPLICANT_EDITORS } from "./permissions"
 import { applicantStatusInclude, getApplicantStatus, type ApplicantStatusTone } from "./status"
 
 export const metadata: Metadata = { title: "ใบสมัครงาน" }
-
-const PAGE_SIZE = 20
 
 const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
   draft: "border border-dashed border-muted-foreground/40 bg-card text-muted-foreground",

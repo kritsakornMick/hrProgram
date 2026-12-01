@@ -6,18 +6,10 @@ import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/sc
 import { getReferralParties, toReferralInput } from "@/app/(app)/interview-referrals/data"
 import { db } from "@/lib/db"
 import { DOCUMENT_TYPES } from "@/lib/menu"
+import { parseId } from "@/lib/validators"
 import type { DocumentTypeName, FullApplicantDocumentData } from "./document-templates"
 
-export const MAX_INT4 = 2_147_483_647
 export const APPLICANT_OPTION_LIMIT = 50
-
-/** ตรวจเลข ID ว่าเป็นจำนวนเต็มบวกไม่เกิน INT4 ของ PostgreSQL (กัน Error 500) */
-export function parseValidId(raw: string | undefined): number | null {
-  if (!raw || !/^\d+$/.test(raw)) return null
-  const num = Number(raw)
-  if (!Number.isInteger(num) || num <= 0 || num > MAX_INT4) return null
-  return num
-}
 
 export function isValidDocType(value: string | undefined): value is DocumentTypeName {
   return Boolean(value && (DOCUMENT_TYPES as readonly string[]).includes(value))
@@ -43,7 +35,7 @@ export async function searchApplicantOptions(params: {
 }): Promise<ApplicantSelectorOption[]> {
   const q = params.q?.trim() ?? ""
   const codeMatch = /^app-0*(\d+)$/i.exec(q)
-  const numericId = codeMatch ? parseValidId(codeMatch[1]) : parseValidId(q)
+  const numericId = codeMatch ? parseId(codeMatch[1]) : parseId(q)
 
   const appliedRange =
     params.appliedDate && /^\d{4}-\d{2}-\d{2}$/.test(params.appliedDate)

@@ -1,7 +1,24 @@
 import { z } from "zod"
 
+/** id ในฐานข้อมูลเป็น Int ของ PostgreSQL (int4) ค่าที่เกิน 2,147,483,647 ส่งไป Prisma จะ error 500 */
+const MAX_INT4 = 2_147_483_647
+
+/** เช็ค id ที่เป็นตัวเลขแล้ว (เช่นพารามิเตอร์ของ Server Action) ก่อนส่งให้ Prisma */
 export function isValidInt4Id(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= 2_147_483_647
+  return Number.isInteger(id) && id > 0 && id <= MAX_INT4
+}
+
+/**
+ * แปลงค่าจาก URL หรือช่องค้นหา (params.id, ?interviewId=, "12") เป็น id ที่ใช้ค้นฐานข้อมูลได้
+ * รับเฉพาะตัวเลขล้วน ไม่ถูกต้องหรือเกินช่วง = null
+ */
+export function parseId(value: unknown): number | null {
+  if (typeof value === "number") return isValidInt4Id(value) ? value : null
+  if (typeof value !== "string") return null
+  const text = value.trim()
+  if (!/^\d{1,10}$/.test(text)) return null
+  const id = Number(text)
+  return isValidInt4Id(id) ? id : null
 }
 
 /** ตรวจเลขบัตรประชาชนไทย 13 หลัก (รวมหลักตรวจสอบ) */

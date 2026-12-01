@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -17,8 +17,6 @@ import { deleteAssignment } from "./actions"
 import { ASSIGNMENT_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
-
-const PAGE_SIZE = 20
 
 /**
  * หน้ารายการหนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (#10)

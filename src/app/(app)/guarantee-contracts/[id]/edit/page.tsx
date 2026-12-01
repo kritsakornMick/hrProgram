@@ -7,17 +7,17 @@ import { buttonVariants } from "@/components/ui/button"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 import { getGuaranteeContractParties, getInterviewSelectOptions, toGuaranteeContractInput } from "../../data"
 import { GuaranteeContractForm } from "../../guarantee-contract-form"
 import { GUARANTEE_CONTRACT_EDITORS } from "../../permissions"
-import { parsePositiveInt } from "../../schema"
 
 export const metadata: Metadata = { title: "แก้ไขสัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
 export default async function EditGuaranteeContractPage({ params }: PageProps<"/guarantee-contracts/[id]/edit">) {
   const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
   const { id } = await params
-  const contractId = parsePositiveInt(id)
+  const contractId = parseId(id)
   if (!contractId) notFound()
 
   const record = await db.guaranteeContract.findUnique({ where: { id: contractId } })

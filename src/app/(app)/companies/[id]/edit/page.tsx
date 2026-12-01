@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
+import { ADMIN_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CompanyForm } from "../../company-form"
@@ -10,7 +11,7 @@ import { CompanyForm } from "../../company-form"
 export const metadata: Metadata = { title: "แก้ไขบริษัท" }
 
 export default async function EditCompanyPage({ params }: PageProps<"/companies/[id]/edit">) {
-  await requirePageRole(["admin"])
+  await requirePageRole(ADMIN_ROLES)
   const { id } = await params
   const companyId = Number(id)
   if (!isValidInt4Id(companyId)) notFound()

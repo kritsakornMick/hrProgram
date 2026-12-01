@@ -1,7 +1,7 @@
-import dayjs from "dayjs"
 import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
+import { ageText, formatNationalId } from "@/lib/format"
 import { SITE } from "@/lib/site"
 import type { GuaranteeContractInput } from "./schema"
 import type { GuaranteeContractParties } from "./types"
@@ -13,23 +13,6 @@ import type { GuaranteeContractParties } from "./types"
  * TODO(HR): ข้อ 2–4 เขียนขึ้นเองชั่วคราว ต้องเปลี่ยนเป็นข้อความจากสัญญาค้ำประกันฉบับจริงของบริษัท
  *   ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
  */
-
-const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
-
-/** 1234567890123 → 1-2345-67890-12-3 */
-function formatNationalId(value: string) {
-  return value.replace(ID_PATTERN, "$1-$2-$3-$4-$5")
-}
-
-/** อายุเป็นปีเต็ม ณ วันที่ทำสัญญา (ยังไม่ระบุวันที่ = วันนี้) */
-function ageOn(birthDate: string, onDate: string) {
-  if (!birthDate) return ""
-  const birth = dayjs(birthDate)
-  const at = onDate ? dayjs(onDate) : dayjs()
-  if (!birth.isValid() || !at.isValid()) return ""
-  const years = at.diff(birth, "year")
-  return years >= 0 ? String(years) : ""
-}
 
 export function GuaranteeContractDocument({
   no,
@@ -49,7 +32,7 @@ export function GuaranteeContractDocument({
   const guarantorId = values.guarantorNationalId ? formatNationalId(values.guarantorNationalId) : ""
   const app = parties?.applicant
   const applicantId = app?.nationalId ? formatNationalId(app.nationalId) : ""
-  const applicantAge = app ? ageOn(app.birthDate, values.contractDate) : ""
+  const applicantAge = app ? ageText(app.birthDate, values.contractDate) : ""
 
   return (
     <>

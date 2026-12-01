@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { getInterviewOptions, getReferralParties, getStaffOptions, toReferralInput } from "../../data"
 import { ReferralFormHeader } from "../../form-header"
 import { REFERRAL_EDITORS } from "../../permissions"
@@ -14,7 +15,7 @@ export default async function EditReferralPage({ params }: PageProps<"/interview
   const user = await requirePageRole(REFERRAL_EDITORS)
   const { id } = await params
   const recordId = Number(id)
-  if (!Number.isInteger(recordId) || recordId <= 0 || recordId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(recordId)) notFound()
 
   const record = await db.interviewReferralLetter.findUnique({ where: { id: recordId } })
   if (!record) notFound()

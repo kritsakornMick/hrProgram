@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { nationalIdSearchTerm } from "@/lib/pdpa"
+import { parseId } from "@/lib/validators"
 
 /*
  * รายงานผู้สมัครทั้งหมด (#14) ตาม qry-rpt-ผู้สมัครงานทั้งหมด ใน Access
@@ -82,8 +83,8 @@ export function buildApplicantReportWhere(filters: ApplicantReportFilters): Pris
   const nationalId = nationalIdSearchTerm(filters.query)
   const applicantCode = /^app-0*(\d+)$/i.exec(filters.query)
   const numericIdValue = applicantCode?.[1] ?? normalizedQuery
-  const numericId = /^\d+$/.test(numericIdValue) ? Number(numericIdValue) : null
-  const canSearchById = numericId !== null && Number.isSafeInteger(numericId) && numericId > 0 && numericId <= 2_147_483_647
+  const numericId = parseId(numericIdValue)
+  const canSearchById = numericId !== null
 
   return {
     isDraft: false,

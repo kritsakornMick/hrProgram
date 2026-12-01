@@ -7,6 +7,7 @@ import { formatThaiDate, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
+import { isValidInt4Id } from "@/lib/validators"
 import { DocumentCheckForm } from "../../document-check-form"
 import { DOCUMENT_CHECK_EDITORS } from "../../permissions"
 
@@ -16,7 +17,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
   const user = await requirePageRole(DOCUMENT_CHECK_EDITORS)
   const { id } = await params
   const documentCheckId = Number(id)
-  if (!Number.isInteger(documentCheckId) || documentCheckId <= 0 || documentCheckId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(documentCheckId)) notFound()
 
   const record = await db.documentCheck.findUnique({ where: { id: documentCheckId } })
   if (!record) notFound()

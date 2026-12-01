@@ -2,6 +2,7 @@ import { Building } from "lucide-react"
 import type { Metadata } from "next"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { CustomerForm } from "../customer-form"
 import { emptyCustomer } from "../schema"
@@ -9,7 +10,7 @@ import { emptyCustomer } from "../schema"
 export const metadata: Metadata = { title: "เพิ่มหน่วยงานลูกค้า" }
 
 export default async function NewCustomerPage() {
-  await requirePageRole(["admin", "hr"])
+  await requirePageRole(HR_ROLES)
   const companies = await db.company.findMany({
     select: { id: true, nameTh: true },
     orderBy: { code: "asc" },

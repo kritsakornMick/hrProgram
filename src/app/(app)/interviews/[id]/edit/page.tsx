@@ -5,7 +5,9 @@ import { PageHeader } from "@/components/page-header"
 import { auditView } from "@/lib/audit"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { InterviewForm } from "../../interview-form"
 
 export const metadata: Metadata = { title: "แก้ไขข้อมูลการสัมภาษณ์" }
@@ -16,10 +18,10 @@ function formatDateInput(date: Date | null) {
 }
 
 export default async function EditInterviewPage({ params }: PageProps<"/interviews/[id]/edit">) {
-  const user = await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(HR_ROLES)
   const { id } = await params
   const interviewId = Number(id)
-  if (!Number.isInteger(interviewId) || interviewId <= 0 || interviewId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(interviewId)) notFound()
 
   const [interview, documentChecksRaw, companies, customers, staffList] = await Promise.all([
     db.interview.findUnique({

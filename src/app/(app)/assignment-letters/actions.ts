@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { getReferralParties, PASSED_RESULT } from "@/app/(app)/interview-referrals/data"
+import { getReferralParties } from "@/app/(app)/interview-referrals/data"
+import { INTERVIEW_PASSED } from "@/app/(app)/interviews/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import type { ActionResult } from "@/lib/action-result"
 import { audit, auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { toAssignmentData } from "./data"
 import { ASSIGNMENT_EDITORS } from "./permissions"
 import { assignmentSchema, type AssignmentInput } from "./schema"
@@ -18,12 +20,6 @@ import { assignmentSchema, type AssignmentInput } from "./schema"
  */
 
 const ENTITY = "assignment_letter"
-const MAX_DB_INT = 2_147_483_647
-
-function isValidId(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= MAX_DB_INT
-}
-
 /**
  * การสัมภาษณ์ต้องมีอยู่จริงและผล "ผ่าน" (ตาม Access) และพนักงานผู้ทำหนังสือต้องมีอยู่จริง
  * currentInterviewId: ตอนแก้ไข ถ้ายังเป็นการสัมภาษณ์เดิมให้ผ่าน แม้ผลจะเปลี่ยนไปภายหลัง
@@ -44,7 +40,7 @@ async function checkReferences(
       fieldErrors: { interviewId: ["ไม่พบการสัมภาษณ์ที่เลือก"] },
     }
   }
-  if (interview.result !== PASSED_RESULT && interview.id !== currentInterviewId) {
+  if (interview.result !== INTERVIEW_PASSED && interview.id !== currentInterviewId) {
     return {
       ok: false,
       error: "ส่งตัวเข้าปฏิบัติงานได้เฉพาะผู้ที่ผลสัมภาษณ์ “ผ่าน”",
@@ -85,7 +81,7 @@ export async function updateAssignment(id: number, input: AssignmentInput): Prom
   const access = await requireRole(ASSIGNMENT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const parsed = assignmentSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -108,7 +104,7 @@ export async function deleteAssignment(id: number): Promise<ActionResult> {
   const access = await requireRole(ASSIGNMENT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const deleted = await db.assignmentLetter.deleteMany({ where: { id } })
   if (deleted.count === 0) return { ok: false, error: "ไม่พบหนังสือนี้ อาจถูกลบไปแล้ว" }
 
@@ -125,7 +121,7 @@ export async function loadAssignmentParties(interviewId: number): Promise<Action
   const access = await requireRole(ASSIGNMENT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
+  if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
 
   const parties = await getReferralParties(interviewId)
   if (!parties) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก อาจถูกลบไปแล้ว" }

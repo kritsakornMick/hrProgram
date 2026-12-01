@@ -1,7 +1,7 @@
-import dayjs from "dayjs"
 import { A4Sheet, Blank } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
+import { ageText, formatNationalId } from "@/lib/format"
 import type { ReferralInput } from "./schema"
 import type { ReferralParties } from "./types"
 
@@ -16,23 +16,6 @@ import type { ReferralParties } from "./types"
  * TODO(Tech Lead, ขั้น 2): หัวกระดาษ/ท้ายกระดาษเป็นรูป (company.headerImage/footerImage),
  *   รูปถ่ายผู้สมัคร (ไฟล์แนบ PHOTO) และลายเซ็นพนักงาน (staff.signaturePath) หลังทำ module เก็บไฟล์
  */
-
-const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
-
-/** 1234567890123 → 1-2345-67890-12-3 */
-function formatNationalId(value: string) {
-  return value.replace(ID_PATTERN, "$1-$2-$3-$4-$5")
-}
-
-/** อายุเป็นปีเต็ม ณ วันที่ทำหนังสือ (ยังไม่ระบุวันที่ = วันนี้) */
-function ageOn(birthDate: string, onDate: string) {
-  if (!birthDate) return ""
-  const birth = dayjs(birthDate)
-  const at = onDate ? dayjs(onDate) : dayjs()
-  if (!birth.isValid() || !at.isValid()) return ""
-  const years = at.diff(birth, "year")
-  return years >= 0 ? `${years} ปี` : ""
-}
 
 export function ReferralDocument({
   no,
@@ -104,7 +87,7 @@ export function ReferralDocument({
             <Detail label="ชื่อ" value={e?.fullName} />
             <Detail label="ที่อยู่" value={e?.address} />
             <Detail label="เลขที่บัตรประชาชน" value={e?.nationalId ? formatNationalId(e.nationalId) : ""} />
-            <Detail label="อายุ" value={e ? ageOn(e.birthDate, values.documentDate) : ""} />
+            <Detail label="อายุ" value={e ? ageText(e.birthDate, values.documentDate, " ปี") : ""} />
             <Detail label="วุฒิการศึกษา" value={e?.educationLevel} />
             <Detail label="หมายเลขโทรศัพท์" value={e?.phone} />
           </dl>

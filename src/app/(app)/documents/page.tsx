@@ -3,11 +3,12 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/components/page-header"
 import { auditView } from "@/lib/audit"
 import { DOCUMENT_TYPES } from "@/lib/menu"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 import {
   getApplicantDocumentData,
   isValidDocType,
-  parseValidId,
   searchApplicantOptions,
 } from "./data"
 import type { DocumentTypeName } from "./document-templates"
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "พิมพ์เอกสาร (1
 
 export default async function DocumentsPage({ searchParams }: PageProps<"/documents">) {
   // เอกสารแนบท้ายแสดงเลขบัตรเต็มและเลขบัญชีธนาคาร จำกัดเฉพาะ admin และ hr (PDPA)
-  const user = await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(HR_ROLES)
   const resolvedSearch = await searchParams
 
   const rawApplicantId = typeof resolvedSearch.applicantId === "string" ? resolvedSearch.applicantId : undefined
@@ -27,7 +28,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
   const interviewDate = typeof resolvedSearch.interviewDate === "string" ? resolvedSearch.interviewDate : ""
 
   const initialDocType: DocumentTypeName = isValidDocType(rawDoc) ? rawDoc : DOCUMENT_TYPES[0]
-  const parsedApplicantId = parseValidId(rawApplicantId)
+  const parsedApplicantId = parseId(rawApplicantId)
 
   const [selectorOptions, selectedApplicantData] = await Promise.all([
     searchApplicantOptions({

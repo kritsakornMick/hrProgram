@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { auditView } from "@/lib/audit"
 import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
@@ -13,7 +14,7 @@ import { StaffForm } from "../../staff-form"
 export const metadata: Metadata = { title: "แก้ไขพนักงานบริษัท" }
 
 export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/edit">) {
-  const user = await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(HR_ROLES)
   const { id } = await params
   const staffId = Number(id)
   if (!isValidInt4Id(staffId)) notFound()

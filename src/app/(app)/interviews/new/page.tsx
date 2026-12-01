@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/components/page-header"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { InterviewForm } from "../interview-form"
 import { emptyInterview } from "../schema"
@@ -10,7 +11,7 @@ import { emptyInterview } from "../schema"
 export const metadata: Metadata = { title: "บันทึกผลการสัมภาษณ์" }
 
 export default async function NewInterviewPage() {
-  await requirePageRole(["admin", "hr"])
+  await requirePageRole(HR_ROLES)
 
   const [documentChecksRaw, companies, customers, staffList] = await Promise.all([
     db.documentCheck.findMany({

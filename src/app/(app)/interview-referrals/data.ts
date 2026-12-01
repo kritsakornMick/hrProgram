@@ -1,4 +1,5 @@
 import "server-only"
+import { INTERVIEW_PASSED } from "@/app/(app)/interviews/schema"
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
@@ -6,8 +7,6 @@ import { SITE } from "@/lib/site"
 import type { ReferralInput } from "./schema"
 import type { ReferralParties, StaffOption } from "./types"
 
-/** ผลการสัมภาษณ์ที่ส่งตัวเข้าปฏิบัติงานได้ (ค่าใน interviewResultOptions) */
-export const PASSED_RESULT = "ผ่าน"
 
 /** ส่วนของ query ที่ต้องใช้เติมข้อมูลพนักงาน หน่วยงาน และบริษัทลงในหนังสือ */
 const partiesSelect = {
@@ -96,7 +95,7 @@ export async function getReferralParties(interviewId: number) {
  */
 export async function getInterviewOptions(filter: { passedOnly?: boolean; includeId?: number } = {}) {
   const where: Prisma.InterviewWhereInput | undefined = filter.passedOnly
-    ? { OR: [{ result: PASSED_RESULT }, ...(filter.includeId ? [{ id: filter.includeId }] : [])] }
+    ? { OR: [{ result: INTERVIEW_PASSED }, ...(filter.includeId ? [{ id: filter.includeId }] : [])] }
     : undefined
   const interviews = await db.interview.findMany({
     where,

@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -15,13 +15,11 @@ import { db } from "@/lib/db"
 import { nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole, toRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 import { deleteDocumentCheck } from "./actions"
 import { DOCUMENT_CHECK_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "ตรวจเอกสารสมัครงาน" }
-
-const PAGE_SIZE = 20
-const MAX_PG_INT = 2_147_483_647
 
 function countCheckedDocs(item: {
   hasPhoto: boolean
@@ -53,8 +51,7 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const nationalId = nationalIdSearchTerm(query)
-  const parsedInt = /^\d+$/.test(query) ? Number(query) : null
-  const numericQuery = parsedInt !== null && parsedInt > 0 && parsedInt <= MAX_PG_INT ? parsedInt : null
+  const numericQuery = parseId(query)
 
   const where: Prisma.DocumentCheckWhereInput | undefined = query
     ? {

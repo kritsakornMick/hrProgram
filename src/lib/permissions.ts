@@ -13,6 +13,12 @@ export const ROLE_LABELS: Record<Role, string> = {
   viewer: "ดูอย่างเดียว",
 }
 
+/** เพิ่ม/แก้ข้อมูลงาน HR และเห็นข้อมูลส่วนบุคคลเต็ม (เลขบัตร บัญชี) */
+export const HR_ROLES = ["admin", "hr"] as const satisfies readonly Role[]
+
+/** เฉพาะผู้ดูแลระบบ (ข้อมูลบริษัท ผู้ใช้) */
+export const ADMIN_ROLES = ["admin"] as const satisfies readonly Role[]
+
 export function toRole(value: string | null | undefined): Role {
   return ROLES.includes(value as Role) ? (value as Role) : "viewer"
 }

@@ -2,8 +2,8 @@ import type { SelectOption } from "@/components/form/fields"
 import type { GuaranteeContract } from "@/generated/prisma/client"
 import { formatThaiDate, parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { emptyToNull, toInt } from "@/lib/validators"
-import { type GuaranteeContractInput, type GuaranteeContractParsed, parsePositiveInt } from "./schema"
+import { emptyToNull, parseId, toInt } from "@/lib/validators"
+import type { GuaranteeContractInput, GuaranteeContractParsed } from "./schema"
 import type { GuaranteeContractParties } from "./types"
 
 export function toGuaranteeContractInput(record: GuaranteeContract): GuaranteeContractInput {
@@ -53,7 +53,7 @@ export function toGuaranteeContractData(parsed: GuaranteeContractParsed) {
 }
 
 export async function getGuaranteeContractParties(interviewId: number): Promise<GuaranteeContractParties | null> {
-  if (!parsePositiveInt(interviewId)) return null
+  if (!parseId(interviewId)) return null
 
   const interview = await db.interview.findFirst({
     where: {

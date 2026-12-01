@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -14,13 +14,11 @@ import { db } from "@/lib/db"
 import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 import { deleteGuaranteeContract } from "./actions"
 import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
-import { parsePositiveInt } from "./schema"
 
 export const metadata: Metadata = { title: "สัญญาค้ำประกันบุคคลเข้าทำงาน" }
-
-const PAGE_SIZE = 20
 
 export default async function GuaranteeContractsPage({ searchParams }: PageProps<"/guarantee-contracts">) {
   const user = await requireUser()
@@ -28,7 +26,7 @@ export default async function GuaranteeContractsPage({ searchParams }: PageProps
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
-  const numericId = query ? parsePositiveInt(query.replace(/^GC-0*/i, "")) : null
+  const numericId = query ? parseId(query.replace(/^GC-0*/i, "")) : null
   const guarantorNationalId = nationalIdSearchTerm(query)
 
   const where: Prisma.GuaranteeContractWhereInput | undefined = query

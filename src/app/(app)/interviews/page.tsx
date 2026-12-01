@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -14,14 +14,13 @@ import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 import { deleteInterview } from "./actions"
+import { INTERVIEW_FAILED, INTERVIEW_PASSED } from "./schema"
 
 export const metadata: Metadata = { title: "สัมภาษณ์งาน" }
 
-const PAGE_SIZE = 20
-
 function getResultBadgeVariant(result: string | null) {
-  if (result === "ผ่าน") return "default"
-  if (result === "ไม่ผ่าน") return "destructive"
+  if (result === INTERVIEW_PASSED) return "default"
+  if (result === INTERVIEW_FAILED) return "destructive"
   return "secondary"
 }
 

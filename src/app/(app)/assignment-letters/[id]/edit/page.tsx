@@ -4,6 +4,7 @@ import { getInterviewOptions, getReferralParties, getStaffOptions } from "@/app/
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { AssignmentForm } from "../../assignment-form"
 import { toAssignmentInput } from "../../data"
 import { AssignmentFormHeader } from "../../form-header"
@@ -15,7 +16,7 @@ export default async function EditAssignmentPage({ params }: PageProps<"/assignm
   const user = await requirePageRole(ASSIGNMENT_EDITORS)
   const { id } = await params
   const recordId = Number(id)
-  if (!Number.isInteger(recordId) || recordId <= 0 || recordId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(recordId)) notFound()
 
   const record = await db.assignmentLetter.findUnique({ where: { id: recordId } })
   if (!record) notFound()
