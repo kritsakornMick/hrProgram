@@ -1,11 +1,12 @@
 import type { Metadata } from "next"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { BackgroundCheckForm } from "../../background-check-form"
-import { getDocumentParties, getInterviewOptions, toBackgroundCheckInput } from "../../data"
+import { getDocumentParties, toBackgroundCheckInput } from "../../data"
 import { BackgroundCheckFormHeader } from "../../form-header"
 import { BACKGROUND_CHECK_EDITORS } from "../../permissions"
 
@@ -20,7 +21,7 @@ export default async function EditBackgroundCheckPage({ params }: PageProps<"/ba
   const record = await db.backgroundCheckAuthorization.findUnique({ where: { id: recordId } })
   if (!record) notFound()
 
-  const [parties, interviewOptions] = await Promise.all([getDocumentParties(record.interviewId), getInterviewOptions()])
+  const [parties, interviewOptions] = await Promise.all([getDocumentParties(record.interviewId), findInterviewOptions({ includeId: record.interviewId })])
 
   // หนังสือมีเลขบัตรและที่อยู่ของผู้สมัคร ต้องบันทึกประวัติการเปิดดู (PDPA)
   await auditView(user, "background_check", record.id)

@@ -3,12 +3,13 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { auditView } from "@/lib/audit"
-import { formatThaiDate, todayInputValue, toDateInput } from "@/lib/dates"
+import { todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
 import { DocumentCheckForm } from "../../document-check-form"
+import { findApplicantOptions } from "../../options"
 import { DOCUMENT_CHECK_EDITORS } from "../../permissions"
 
 export const metadata: Metadata = { title: "แก้ไขแบบตรวจเอกสารสมัครงาน" }
@@ -23,11 +24,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
   if (!record) notFound()
 
   const [applicants, staffList, photo] = await Promise.all([
-    db.applicant.findMany({
-      where: { OR: [{ isDraft: false }, { id: record.applicantId }] },
-      orderBy: { id: "desc" },
-      select: { id: true, fullNameTh: true, position: true, appliedAt: true },
-    }),
+    findApplicantOptions({ includeId: record.applicantId }),
     db.staff.findMany({
       orderBy: [{ code: "asc" }, { name: "asc" }],
       select: { id: true, code: true, name: true, position: true },
@@ -68,12 +65,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
           isComplete: record.isComplete,
           comment: record.comment ?? "",
         }}
-        applicants={applicants.map((a) => ({
-          id: a.id,
-          fullNameTh: a.fullNameTh,
-          position: a.position,
-          appliedAtLabel: formatThaiDate(a.appliedAt),
-        }))}
+        applicants={applicants}
         staffList={staffList}
         existingPhotoUrl={uploadUrl(photo?.filePath)}
         existingPhotoName={photo?.originalName ?? null}

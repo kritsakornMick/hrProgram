@@ -3,12 +3,15 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
+import { HR_ROLES, hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { deleteStaff } from "./actions"
 
@@ -16,12 +19,11 @@ export const metadata: Metadata = { title: "พนักงานบริษั
 
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
   const user = await requireUser()
-  const canEdit = user.role === "admin" || user.role === "hr"
-  const { q } = await searchParams
+  const canEdit = hasRole(user.role, HR_ROLES)
+  const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
-  const staffList = await db.staff.findMany({
-    where: query
+  const where: Prisma.StaffWhereInput | undefined = query
       ? {
           OR: [
             { code: { contains: query, mode: "insensitive" } },
@@ -30,9 +32,21 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
             { department: { contains: query, mode: "insensitive" } },
           ],
         }
-      : undefined,
+      : undefined
+
+  const total = await db.staff.count({ where })
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(parsePage(pageParam), totalPages)
+
+  const staffList = await db.staff.findMany({
+    where,
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     orderBy: [{ code: "asc" }, { id: "asc" }],
   })
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const to = Math.min(page * PAGE_SIZE, total)
 
   return (
     <>
@@ -111,7 +125,14 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
               ))}
             </TableBody>
           </Table>
-          <p className="text-sm text-muted-foreground">ทั้งหมด {staffList.length.toLocaleString("th-TH")} คน</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              {total > 0
+                ? `แสดง ${from.toLocaleString("th-TH")}–${to.toLocaleString("th-TH")} จากทั้งหมด ${total.toLocaleString("th-TH")} คน`
+                : "ทั้งหมด 0 คน"}
+            </p>
+            <Pagination page={page} totalPages={totalPages} basePath="/staff" searchParams={{ q: query }} />
+          </div>
         </CardContent>
       </Card>
     </>

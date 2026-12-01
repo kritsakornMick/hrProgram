@@ -8,7 +8,8 @@ import { useEffect, useState, useTransition } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { A4Frame } from "@/components/document/a4-sheet"
-import { DateField, SelectField, type SelectOption, TextField } from "@/components/form/fields"
+import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
+import { DateField, type SearchOption, SearchSelectField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { maskNationalId } from "@/lib/pdpa"
@@ -22,7 +23,7 @@ import type { GuaranteeContractParties } from "./types"
 type Props = {
   recordId?: number
   defaultValues: GuaranteeContractInput
-  interviewOptions: SelectOption[]
+  interviewOptions: SearchOption[]
   initialParties: GuaranteeContractParties | null
 }
 
@@ -113,12 +114,13 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
         {/* ซ้าย: ฟอร์มกรอกข้อมูล */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={FileSignature} title="ข้อมูลสัญญาและผู้ถูกค้ำประกัน" contentClassName="space-y-4">
-            <SelectField
+            <SearchSelectField
               control={control}
               name="interviewId"
               label="การสัมภาษณ์ (ผู้ถูกค้ำประกัน)"
               required
-              options={interviewOptions}
+              initialOptions={interviewOptions}
+              search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <ApplicantSummary parties={parties} loading={loadingParties} />

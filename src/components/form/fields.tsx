@@ -1,13 +1,15 @@
 "use client"
 
-import { CalendarDays, type LucideIcon } from "lucide-react"
-import { createContext, use, useRef, useState } from "react"
+import { CalendarDays, type LucideIcon, Search } from "lucide-react"
+import { createContext, use, useEffect, useRef, useState } from "react"
 import { Controller, type Control, type FieldPathByValue, type FieldValues } from "react-hook-form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import type { ActionResult } from "@/lib/action-result"
+import { runAction } from "@/lib/run-action"
 import { cn } from "@/lib/utils"
 
 /*
@@ -429,6 +431,169 @@ export function SelectField<T extends FieldValues, TContext = unknown, TTransfor
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+          </FieldShell>
+        )
+      }}
+    />
+  )
+}
+
+/** ตัวเลือกของ SearchSelectField (ใส่ข้อมูลอื่นเพิ่มได้ เช่น ตำแหน่ง วันที่สมัคร) */
+export type SearchOption = { value: string; label: string }
+
+const SEARCH_DELAY_MS = 300
+
+/**
+ * ช่องเลือกจากรายการที่มีข้อมูลมาก (ผู้สมัคร การสัมภาษณ์ ฯลฯ): พิมพ์ค้นหาแล้วค้นฝั่ง server ทีละไม่เกิน 50 รายการ
+ * - initialOptions: รายการล่าสุดจากหน้า (ไม่โหลดทั้งตาราง) และต้องมีรายการที่เลือกอยู่แล้วด้วย
+ * - search: Server Action ค้นหา คืน ActionResult<O[]>
+ * - onOptionChange: ได้ข้อมูลทั้งก้อนของรายการที่เลือก (ใช้แสดงรายละเอียดข้างช่อง)
+ * รายการที่เลือกแล้วยังอยู่ในช่องเสมอแม้ผลค้นหาใหม่จะไม่มี
+ */
+export function SearchSelectField<
+  T extends FieldValues,
+  O extends SearchOption = SearchOption,
+  TContext = unknown,
+  TTransformedValues extends FieldValues = T,
+>({
+  control,
+  name,
+  label,
+  description,
+  required,
+  disabled,
+  layout,
+  className,
+  initialOptions,
+  search,
+  onOptionChange,
+  placeholder = "-- เลือก --",
+  searchPlaceholder = "พิมพ์ชื่อหรือเลขที่เพื่อค้นหา",
+}: BaseProps<T, string, TContext, TTransformedValues> & {
+  initialOptions: readonly O[]
+  search: (query: string) => Promise<ActionResult<O[]>>
+  onOptionChange?: (option: O | null) => void
+  placeholder?: string
+  searchPlaceholder?: string
+}) {
+  const [query, setQuery] = useState("")
+  /** null = ยังไม่ได้ค้น (แสดง initialOptions) */
+  const [results, setResults] = useState<readonly O[] | null>(null)
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle")
+  /** รายการที่ผู้ใช้เลือกล่าสุด เก็บไว้ให้ยังแสดงในช่องหลังค้นหาคำอื่น */
+  const [picked, setPicked] = useState<O | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestRequest = useRef(0)
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  function onQueryChange(text: string) {
+    setQuery(text)
+    if (timer.current) clearTimeout(timer.current)
+    const q = text.trim()
+    latestRequest.current += 1
+    if (!q) {
+      setResults(null)
+      setStatus("idle")
+      return
+    }
+    setStatus("loading")
+    const requestId = latestRequest.current
+    timer.current = setTimeout(async () => {
+      const result = await runAction(() => search(q))
+      if (requestId !== latestRequest.current) return // มีคำค้นใหม่กว่าแล้ว
+      setResults(result.ok ? (result.data ?? []) : [])
+      setStatus(result.ok ? "idle" : "error")
+    }, SEARCH_DELAY_MS)
+  }
+
+  const visible = results ?? initialOptions
+  const searchId = `${name}-search`
+
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field, fieldState }) => {
+        const value: string = field.value ?? ""
+        const selected =
+          (picked?.value === value ? picked : null) ??
+          visible.find((o) => o.value === value) ??
+          initialOptions.find((o) => o.value === value) ??
+          null
+        const options = selected && !visible.some((o) => o.value === selected.value) ? [selected, ...visible] : visible
+        const unknownValue = value !== "" && !selected
+
+        const hint =
+          status === "loading"
+            ? "กำลังค้นหา…"
+            : status === "error"
+              ? "ค้นหาไม่สำเร็จ กรุณาลองใหม่"
+              : results === null
+                ? `แสดง ${initialOptions.length} รายการล่าสุด พิมพ์เพื่อค้นหารายการอื่น`
+                : results.length === 0
+                  ? "ไม่พบรายการที่ค้นหา"
+                  : `พบ ${results.length} รายการ${results.length >= 50 ? " (แสดงสูงสุด 50 รายการ พิมพ์ให้ละเอียดขึ้น)" : ""}`
+
+        return (
+          <FieldShell
+            name={name}
+            label={label}
+            description={description}
+            required={required}
+            layout={layout}
+            invalid={fieldState.invalid}
+            error={fieldState.error}
+            className={className}
+          >
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id={searchId}
+                  type="search"
+                  value={query}
+                  onChange={(e) => onQueryChange(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  disabled={disabled}
+                  aria-label={`ค้นหา${label}`}
+                  aria-describedby={`${searchId}-hint`}
+                  className="pl-8"
+                />
+              </div>
+              <NativeSelect
+                id={name}
+                name={field.name}
+                ref={field.ref}
+                value={value}
+                onChange={(e) => {
+                  const next = options.find((o) => o.value === e.target.value) ?? null
+                  setPicked(next)
+                  field.onChange(e)
+                  onOptionChange?.(next)
+                }}
+                onBlur={field.onBlur}
+                disabled={disabled}
+                aria-invalid={fieldState.invalid}
+                className={cn("w-full", value === "" && "[&_select]:text-muted-foreground")}
+              >
+                <NativeSelectOption value="">{placeholder}</NativeSelectOption>
+                {unknownValue && <NativeSelectOption value={value}>#{value}</NativeSelectOption>}
+                {options.map((o) => (
+                  <NativeSelectOption key={o.value} value={o.value}>
+                    {o.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <p id={`${searchId}-hint`} role="status" className="text-xs text-muted-foreground">
+                {hint}
+              </p>
+            </div>
           </FieldShell>
         )
       }}

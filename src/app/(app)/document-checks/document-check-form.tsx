@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import { SearchSelectField } from "@/components/form/fields"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -16,15 +17,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { runAction } from "@/lib/run-action"
 import { createDocumentCheck, saveDocumentCheckPhoto, updateDocumentCheck } from "./actions"
+import { searchApplicantOptions } from "./option-actions"
+import type { ApplicantOption } from "./options"
 import { DocumentPhotoAttachment, hasPhotoChange, NO_PHOTO_CHANGE, type PhotoChange } from "./photo-attachment"
 import { CAR_LICENSE_TYPES, documentCheckSchema, type DocumentCheckInput } from "./schema"
-
-export type ApplicantOption = {
-  id: number
-  fullNameTh: string
-  position: string | null
-  appliedAtLabel: string
-}
 
 export type StaffOption = {
   id: number
@@ -77,7 +73,11 @@ export function DocumentCheckForm({
   const selectedStaffId = useWatch({ control: form.control, name: "checkedById" })
   const hasCarLicense = useWatch({ control: form.control, name: "hasCarLicense" })
 
-  const selectedApplicant = applicants.find((a) => String(a.id) === selectedApplicantId)
+  // ผู้สมัครที่เลือกจากผลค้นหา (อาจไม่อยู่ในรายการล่าสุดที่หน้าโหลดมา)
+  const [pickedApplicant, setPickedApplicant] = useState<ApplicantOption | null>(null)
+  const selectedApplicant =
+    (pickedApplicant?.value === selectedApplicantId ? pickedApplicant : null) ??
+    applicants.find((a) => a.value === selectedApplicantId)
   const selectedStaff = staffList.find((s) => String(s.id) === selectedStaffId)
 
   /** เลือกรูปใหม่ = ติ๊ก "รูปถ่าย" ให้ / ยกเลิกรูปที่เลือก = คืนค่าเดิม */
@@ -154,29 +154,15 @@ export function DocumentCheckForm({
               )}
             />
 
-            <Controller
+            <SearchSelectField
               control={form.control}
               name="applicantId"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="applicantId">
-                    เลขที่ผู้สมัคร / ชื่อผู้สมัคร<span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <Select value={field.value || ""} onValueChange={field.onChange}>
-                    <SelectTrigger id="applicantId" className="w-full" aria-invalid={fieldState.invalid}>
-                      <SelectValue placeholder="เลือกผู้สมัครงาน" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {applicants.map((applicant) => (
-                        <SelectItem key={applicant.id} value={String(applicant.id)}>
-                          #{applicant.id} — {applicant.fullNameTh}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              label="เลขที่ผู้สมัคร / ชื่อผู้สมัคร"
+              required
+              initialOptions={applicants}
+              search={searchApplicantOptions}
+              onOptionChange={setPickedApplicant}
+              placeholder="-- เลือกผู้สมัครงาน --"
             />
 
             <Field>

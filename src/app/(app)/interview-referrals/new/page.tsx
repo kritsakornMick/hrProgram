@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import { todayInputValue } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
-import { getInterviewOptions, getStaffOptions } from "../data"
+import { getStaffOptions } from "../data"
 import { ReferralFormHeader } from "../form-header"
 import { REFERRAL_EDITORS } from "../permissions"
 import { ReferralForm } from "../referral-form"
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "ทำหนังสือส่ง
 export default async function NewReferralPage() {
   const user = await requirePageRole(REFERRAL_EDITORS)
   const [interviewOptions, staffOptions, currentStaff] = await Promise.all([
-    getInterviewOptions(),
+    findInterviewOptions({}),
     getStaffOptions(),
     // ผู้ทำหนังสือเริ่มต้น = พนักงานที่ผูกกับบัญชีที่ล็อกอินอยู่ (ถ้ามี)
     db.staff.findUnique({ where: { userId: user.id }, select: { id: true } }),

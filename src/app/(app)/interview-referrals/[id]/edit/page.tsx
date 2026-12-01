@@ -1,10 +1,11 @@
 import type { Metadata } from "next"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
-import { getInterviewOptions, getReferralParties, getStaffOptions, toReferralInput } from "../../data"
+import { getReferralParties, getStaffOptions, toReferralInput } from "../../data"
 import { ReferralFormHeader } from "../../form-header"
 import { REFERRAL_EDITORS } from "../../permissions"
 import { ReferralForm } from "../../referral-form"
@@ -22,7 +23,7 @@ export default async function EditReferralPage({ params }: PageProps<"/interview
 
   const [parties, interviewOptions, staffOptions] = await Promise.all([
     getReferralParties(record.interviewId),
-    getInterviewOptions(),
+    findInterviewOptions({ includeId: record.interviewId }),
     getStaffOptions(),
   ])
 

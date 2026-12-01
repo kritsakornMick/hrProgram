@@ -1,6 +1,6 @@
-import type { SelectOption } from "@/components/form/fields"
+import "server-only"
 import type { GuaranteeContract } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
+import { parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { emptyToNull, parseId, toInt } from "@/lib/validators"
 import type { GuaranteeContractInput, GuaranteeContractParsed } from "./schema"
@@ -117,40 +117,4 @@ export async function getGuaranteeContractParties(interviewId: number): Promise<
     company: interview.customer?.company ? { nameTh: interview.customer.company.nameTh } : null,
     customer: interview.customer ? { name: interview.customer.name } : null,
   }
-}
-
-export async function getInterviewSelectOptions(includeInterviewId?: number): Promise<SelectOption[]> {
-  const interviews = await db.interview.findMany({
-    where: {
-      OR: [
-        { documentCheck: { applicant: { isDraft: false } } },
-        ...(includeInterviewId ? [{ id: includeInterviewId }] : []),
-      ],
-    },
-    orderBy: [{ interviewedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-    select: {
-      id: true,
-      interviewedAt: true,
-      customer: { select: { name: true } },
-      documentCheck: {
-        select: {
-          applicant: { select: { fullNameTh: true, position: true } },
-        },
-      },
-    },
-  })
-
-  return interviews.map((iv) => {
-    const app = iv.documentCheck.applicant
-    const parts = [
-      `#${iv.id} ${app.fullNameTh}`,
-      app.position ? `(${app.position})` : null,
-      iv.customer?.name ? `· ${iv.customer.name}` : null,
-      iv.interviewedAt ? `· สัมภาษณ์ ${formatThaiDate(iv.interviewedAt)}` : null,
-    ].filter(Boolean)
-    return {
-      value: String(iv.id),
-      label: parts.join(" "),
-    }
-  })
 }

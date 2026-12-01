@@ -9,7 +9,8 @@ import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import type { ReferralParties, StaffOption } from "@/app/(app)/interview-referrals/types"
 import { A4Frame } from "@/components/document/a4-sheet"
-import { DateField, SelectField, type SelectOption, TextField } from "@/components/form/fields"
+import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
+import { DateField, type SearchOption, SearchSelectField, SelectField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatThaiDate } from "@/lib/dates"
@@ -24,7 +25,7 @@ type Props = {
   /** มี recordId = แก้ไข, ไม่มี = เพิ่มใหม่ */
   recordId?: number
   defaultValues: AssignmentInput
-  interviewOptions: SelectOption[]
+  interviewOptions: SearchOption[]
   staffOptions: StaffOption[]
   /** ข้อมูลพนักงานของการสัมภาษณ์ที่บันทึกไว้ (หน้าแก้ไข / เปิดจาก ?interviewId=) */
   initialParties: ReferralParties | null
@@ -118,12 +119,13 @@ export function AssignmentForm({ recordId, defaultValues, interviewOptions, staf
         {/* ---------- ซ้าย: ฟอร์ม ---------- */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={FileSignature} title="หนังสือส่งตัว" contentClassName="space-y-4">
-            <SelectField
+            <SearchSelectField
               control={control}
               name="interviewId"
               label="การสัมภาษณ์ที่ผ่าน (พนักงานที่ส่งตัว)"
               required
-              options={interviewOptions}
+              initialOptions={interviewOptions}
+              search={(q) => searchInterviewOptions(q, { passedOnly: true })}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <EmployeeSummary parties={parties} loading={loadingParties} />

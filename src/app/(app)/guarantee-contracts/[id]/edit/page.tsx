@@ -1,5 +1,6 @@
 import { ArrowLeft, ShieldCheck } from "lucide-react"
 import type { Metadata } from "next"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
@@ -8,7 +9,7 @@ import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { parseId } from "@/lib/validators"
-import { getGuaranteeContractParties, getInterviewSelectOptions, toGuaranteeContractInput } from "../../data"
+import { getGuaranteeContractParties, toGuaranteeContractInput } from "../../data"
 import { GuaranteeContractForm } from "../../guarantee-contract-form"
 import { GUARANTEE_CONTRACT_EDITORS } from "../../permissions"
 
@@ -24,7 +25,7 @@ export default async function EditGuaranteeContractPage({ params }: PageProps<"/
   if (!record) notFound()
 
   const [interviewOptions, initialParties] = await Promise.all([
-    getInterviewSelectOptions(record.interviewId),
+    findInterviewOptions({ includeId: record.interviewId }),
     getGuaranteeContractParties(record.interviewId),
   ])
 

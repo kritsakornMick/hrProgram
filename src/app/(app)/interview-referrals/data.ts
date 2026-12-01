@@ -1,7 +1,6 @@
 import "server-only"
-import { INTERVIEW_PASSED } from "@/app/(app)/interviews/schema"
 import type { Prisma } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
 import type { ReferralInput } from "./schema"
@@ -85,45 +84,6 @@ function toParties(interview: InterviewWithParties): ReferralParties {
 export async function getReferralParties(interviewId: number) {
   const interview = await db.interview.findUnique({ where: { id: interviewId }, select: partiesSelect })
   return interview ? toParties(interview) : null
-}
-
-/**
- * รายการการสัมภาษณ์ให้เลือกในฟอร์ม (ล่าสุดก่อน) ตาม Access: วันที่สัมภาษณ์ ชื่อ หน่วยงาน ตำแหน่ง ผล
- * ไม่ส่งเลขบัตร/ที่อยู่ไป browser
- * - passedOnly: เฉพาะผล "ผ่าน" (หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน ตาม Access)
- * - includeId: การสัมภาษณ์ที่หนังสือเลือกไว้แล้ว ให้ยังอยู่ในรายการแม้ผลจะเปลี่ยนไปภายหลัง
- */
-export async function getInterviewOptions(filter: { passedOnly?: boolean; includeId?: number } = {}) {
-  const where: Prisma.InterviewWhereInput | undefined = filter.passedOnly
-    ? { OR: [{ result: INTERVIEW_PASSED }, ...(filter.includeId ? [{ id: filter.includeId }] : [])] }
-    : undefined
-  const interviews = await db.interview.findMany({
-    where,
-    orderBy: [{ interviewedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-    select: {
-      id: true,
-      interviewedAt: true,
-      startDate: true,
-      position: true,
-      result: true,
-      customer: { select: { name: true } },
-      documentCheck: { select: { applicant: { select: { fullNameTh: true } } } },
-    },
-  })
-  return interviews.map((i) => ({
-    value: String(i.id),
-    label: [
-      `#${i.id}`,
-      i.documentCheck.applicant.fullNameTh,
-      i.interviewedAt ? `สัมภาษณ์ ${formatThaiDate(i.interviewedAt)}` : null,
-      filter.passedOnly && i.startDate ? `เริ่มงาน ${formatThaiDate(i.startDate)}` : null,
-      i.customer?.name,
-      i.position,
-      i.result,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-  }))
 }
 
 /** พนักงานผู้ทำหนังสือ (ชื่อ + ตำแหน่ง ใช้ลงท้ายหนังสือ) */

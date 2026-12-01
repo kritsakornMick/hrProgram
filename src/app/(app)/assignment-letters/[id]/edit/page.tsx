@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { getInterviewOptions, getReferralParties, getStaffOptions } from "@/app/(app)/interview-referrals/data"
+import { getReferralParties, getStaffOptions } from "@/app/(app)/interview-referrals/data"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
@@ -24,7 +25,7 @@ export default async function EditAssignmentPage({ params }: PageProps<"/assignm
   const [parties, interviewOptions, staffOptions] = await Promise.all([
     getReferralParties(record.interviewId),
     // เฉพาะผล "ผ่าน" + การสัมภาษณ์ของหนังสือนี้ (เผื่อผลถูกเปลี่ยนภายหลัง)
-    getInterviewOptions({ passedOnly: true, includeId: record.interviewId }),
+    findInterviewOptions({ filter: { passedOnly: true }, includeId: record.interviewId }),
     getStaffOptions(),
   ])
 
