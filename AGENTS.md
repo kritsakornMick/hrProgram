@@ -67,7 +67,9 @@ docs/design/                ภาพดีไซน์อ้างอิง
 
 ## Server Action ต้องทำครบ 6 ขั้นทุกตัว (ดู `companies/actions.ts`)
 
-1. `requireRole([...])` เช็คสิทธิ์ก่อนเสมอ
+1. `requireRole([...])` เช็คสิทธิ์ก่อนเสมอ ตัวนี้คืนผลลัพธ์ ไม่ throw ต้องเช็คแล้ว return ทันที:
+   `const access = await requireRole([...]); if (!access.ok) return access; const user = access.user`
+   (`src/proxy.ts` ปล่อย Server Action ผ่านโดยไม่เช็ค cookie การเช็คนี้จึงเป็นด่านเดียว ห้ามลืม)
 2. `schema.safeParse(input)` ตรวจข้อมูลซ้ำฝั่ง server
 3. บันทึกด้วย `db` (ใช้ `emptyToNull` แปลงช่องว่างเป็น null)
 4. `audit(user, action, entity, id)` บันทึกประวัติ
