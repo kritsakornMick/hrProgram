@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { CheckCircle2, FileCheck2, Paperclip, Save, UserCheck, UserRound, X } from "lucide-react"
+import { CheckCircle2, FileCheck2, Save, UserCheck, UserRound, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
@@ -15,11 +15,13 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import type { AttachmentKind } from "@/generated/prisma/enums"
 import { runAction } from "@/lib/run-action"
-import { createDocumentCheck, saveDocumentCheckPhoto, updateDocumentCheck } from "./actions"
+import { createDocumentCheck, saveDocumentCheckAttachment, updateDocumentCheck } from "./actions"
+import { type AttachmentChange, AttachmentField, hasChange, NO_CHANGE } from "./attachment-field"
+import { ATTACHMENT_SLOTS, type AttachmentSlot, type ExistingAttachment } from "./attachments"
 import { searchApplicantOptions } from "./option-actions"
 import type { ApplicantOption } from "./options"
-import { DocumentPhotoAttachment, hasPhotoChange, NO_PHOTO_CHANGE, type PhotoChange } from "./photo-attachment"
 import { CAR_LICENSE_TYPES, documentCheckSchema, type DocumentCheckInput } from "./schema"
 
 export type StaffOption = {
@@ -35,34 +37,21 @@ type Props = {
   defaultValues: DocumentCheckInput
   applicants: ApplicantOption[]
   staffList: StaffOption[]
-  /** รูปถ่ายที่บันทึกไว้แล้ว (URL ผ่าน /files เฉพาะ admin/hr) */
-  existingPhotoUrl?: string | null
-  existingPhotoName?: string | null
+  /** ไฟล์แนบที่บันทึกไว้แล้วของแต่ละช่อง (URL ผ่าน /files เฉพาะ admin/hr) */
+  existingAttachments?: Partial<Record<AttachmentKind, ExistingAttachment>>
 }
-
-const CHECKLIST_ITEMS = [
-  { no: 1, name: "hasPhoto", label: "รูปถ่าย", attachmentLabel: "แนบรูปถ่าย" },
-  { no: 2, name: "hasIdCard", label: "บัตร ปชช", attachmentLabel: "แนบสำเนาบัตร" },
-  { no: 3, name: "hasHouseRegistration", label: "ทะเบียนบ้าน", attachmentLabel: "แนบทะเบียนบ้าน" },
-  { no: 4, name: "hasEducationCert", label: "วุฒิการศึกษา", attachmentLabel: "แนบสำเนาวุฒิ" },
-  { no: 5, name: "hasCarLicense", label: "ใบขับขี่รถยนต์", attachmentLabel: "แนบใบขับขี่รถยนต์" },
-  { no: 6, name: "hasMotorcycleLicense", label: "ใบขับขี่มอเตอร์ไซต์", attachmentLabel: "แนบใบขับขี่มอเตอร์ไซต์" },
-  { no: 7, name: "hasDisabilityCard", label: "บัตรคนพิการ", attachmentLabel: "แนบบัตรคนพิการ" },
-  { no: 8, name: "hasMilitaryDoc", label: "บัตรผ่านเกณฑ์ทหาร", attachmentLabel: "แนบเอกสารทหาร" },
-  { no: 9, name: "hasOther", label: "อื่นๆ", attachmentLabel: "เอกสารเพิ่มเติม" },
-] as const
 
 export function DocumentCheckForm({
   documentCheckId,
   defaultValues,
   applicants,
   staffList,
-  existingPhotoUrl = null,
-  existingPhotoName = null,
+  existingAttachments = {},
 }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [photo, setPhoto] = useState<PhotoChange>(NO_PHOTO_CHANGE)
+  // ไฟล์แนบที่เลือก/ลบแต่ยังไม่บันทึก แยกตามช่อง
+  const [changes, setChanges] = useState<Partial<Record<AttachmentKind, AttachmentChange>>>({})
 
   const form = useForm<DocumentCheckInput>({
     resolver: zodResolver(documentCheckSchema),
@@ -80,11 +69,11 @@ export function DocumentCheckForm({
     applicants.find((a) => a.value === selectedApplicantId)
   const selectedStaff = staffList.find((s) => String(s.id) === selectedStaffId)
 
-  /** เลือกรูปใหม่ = ติ๊ก "รูปถ่าย" ให้ / ยกเลิกรูปที่เลือก = คืนค่าเดิม */
-  function onPhotoChange(next: PhotoChange) {
-    setPhoto(next)
-    if (next.file) form.setValue("hasPhoto", true, { shouldDirty: true })
-    else if (!next.removed) form.setValue("hasPhoto", defaultValues.hasPhoto, { shouldDirty: true })
+  /** เลือกไฟล์ใหม่ = ติ๊กช่องนั้นให้ / ยกเลิกไฟล์ที่เลือก = คืนค่าเดิม */
+  function onAttachmentChange(slot: AttachmentSlot, next: AttachmentChange) {
+    setChanges((prev) => ({ ...prev, [slot.kind]: next }))
+    if (next.file) form.setValue(slot.flag, true, { shouldDirty: true })
+    else if (!next.removed) form.setValue(slot.flag, Boolean(defaultValues[slot.flag]), { shouldDirty: true })
   }
 
   function onSubmit(values: DocumentCheckInput) {
@@ -100,19 +89,25 @@ export function DocumentCheckForm({
         return
       }
 
-      // บันทึกรูปถ่ายหลังบันทึกแบบตรวจสำเร็จ (แบบตรวจใหม่ต้องมี id ก่อนจึงเก็บไฟล์ได้)
+      // บันทึกไฟล์แนบหลังบันทึกแบบตรวจสำเร็จ (แบบตรวจใหม่ต้องมี id ก่อนจึงเก็บไฟล์ได้) ส่งทีละช่องทีละไฟล์
       const id = documentCheckId ?? (result.data && "id" in result.data ? result.data.id : undefined)
-      if (id && hasPhotoChange(photo)) {
-        const photoData = new FormData()
-        if (photo.file) photoData.set("photo", photo.file)
-        if (photo.removed) photoData.set("removePhoto", "1")
-        const photoResult = await runAction(() => saveDocumentCheckPhoto(id, photoData))
-        if (!photoResult.ok) {
-          // ข้อมูลแบบตรวจบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อแนบรูปใหม่
-          toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกรูปถ่ายไม่สำเร็จ: ${photoResult.error}`)
-          if (!documentCheckId) router.replace(`/document-checks/${id}/edit`)
-          return
-        }
+      const failed: string[] = []
+      for (const slot of ATTACHMENT_SLOTS) {
+        const change = changes[slot.kind]
+        if (!id || !change || !hasChange(change)) continue
+        const data = new FormData()
+        if (change.file) data.set("file", change.file)
+        if (change.removed) data.set("remove", "1")
+        const saved = await runAction(() => saveDocumentCheckAttachment(id, slot.kind, data))
+        if (saved.ok) setChanges((prev) => ({ ...prev, [slot.kind]: NO_CHANGE }))
+        else failed.push(saved.error)
+      }
+      if (id && failed.length > 0) {
+        // ข้อมูลแบบตรวจบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อแนบไฟล์ที่ไม่สำเร็จใหม่
+        toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกไฟล์แนบไม่สำเร็จ: ${failed.join(" / ")}`)
+        if (!documentCheckId) router.replace(`/document-checks/${id}/edit`)
+        else router.refresh()
+        return
       }
 
       toast.success(result.message)
@@ -206,9 +201,9 @@ export function DocumentCheckForm({
         </div>
         <CardContent className="space-y-4 pt-6">
           <div className="divide-y divide-border rounded-lg border border-border">
-            {CHECKLIST_ITEMS.map((item) => (
+            {ATTACHMENT_SLOTS.map((item) => (
               <div
-                key={item.name}
+                key={item.kind}
                 className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex items-start gap-3">
@@ -217,7 +212,7 @@ export function DocumentCheckForm({
                   </span>
                   <Controller
                     control={form.control}
-                    name={item.name}
+                    name={item.flag}
                     render={({ field }) => (
                       <label className="flex cursor-pointer items-center gap-2.5 select-none">
                         <Checkbox
@@ -230,18 +225,9 @@ export function DocumentCheckForm({
                   />
                 </div>
 
-                {item.no === 1 ? (
-                  <DocumentPhotoAttachment
-                    label={item.attachmentLabel}
-                    existingUrl={existingPhotoUrl}
-                    existingName={existingPhotoName}
-                    value={photo}
-                    onChange={onPhotoChange}
-                    disabled={pending}
-                  />
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3 pl-9 sm:pl-0">
-                    {item.name === "hasCarLicense" && (
+                <div className="flex w-full flex-col items-start gap-3 sm:w-auto sm:flex-row sm:items-start sm:justify-end">
+                    {item.flag === "hasCarLicense" && (
+                      <div className="w-full pl-9 sm:w-56 sm:pl-0">
                       <Controller
                         control={form.control}
                         name="carLicenseType"
@@ -267,15 +253,17 @@ export function DocumentCheckForm({
                           </Field>
                         )}
                       />
+                      </div>
                     )}
 
-                    {/* TODO (Tech Lead, ขั้น 2): อัปโหลดไฟล์แนบข้อ 2–9 (DocumentAttachment) แบบเดียวกับรูปถ่าย */}
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground">
-                      <Paperclip className="size-3.5" />
-                      {item.attachmentLabel} (รองรับในขั้นถัดไป)
-                    </span>
+                    <AttachmentField
+                      slot={item}
+                      existing={existingAttachments[item.kind] ?? null}
+                      value={changes[item.kind] ?? NO_CHANGE}
+                      onChange={(next) => onAttachmentChange(item, next)}
+                      disabled={pending}
+                    />
                   </div>
-                )}
               </div>
             ))}
           </div>
