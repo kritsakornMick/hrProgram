@@ -1,16 +1,18 @@
 import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
+import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import type { BackgroundCheckInput } from "./schema"
 import type { DocumentParties } from "./types"
 
 /*
-- หนังสือมอบอำนาจ + หนังสือยินยอมให้ตรวจประวัติอาชญากรรม (2 หน้า A4)
-- ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์) และหน้าพิมพ์ /background-checks/[id]/print
-- ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
+ * หนังสือมอบอำนาจ + หนังสือยินยอมให้ตรวจประวัติอาชญากรรม (2 หน้า A4)
+ * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์) และหน้าพิมพ์ /background-checks/[id]/print
+ * ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
  *
-- TODO(HR): ข้อความในหนังสือเรียบเรียงจากภาพหน้าจอ Access ซึ่งถูกตัดหลายจุด ต้องขอแบบฟอร์มเต็มจาก HR
--   - หนังสือมอบอำนาจ: ช่อง "โดย ..." หลังชื่อผู้รับมอบ และข้อความ "ในการติดต่อ ..." ทั้งประโยค
--   - หนังสือยินยอม: ข้อความหลัง "(ประวัติอาชญากรรม)" และข้อ 2 เป็นต้นไป
+ * TODO(HR): ข้อความในหนังสือเรียบเรียงจากภาพหน้าจอ Access ซึ่งถูกตัดหลายจุด ต้องขอแบบฟอร์มเต็มจาก HR
+ *   - หนังสือมอบอำนาจ: ช่อง "โดย ..." หลังชื่อผู้รับมอบ และข้อความ "ในการติดต่อ ..." ทั้งประโยค
+ *   - หนังสือยินยอม: ข้อความหลัง "(ประวัติอาชญากรรม)" และข้อ 2 เป็นต้นไป
+ *   ยืนยันหน้าไหนแล้วให้ลบ <DraftNotice> ของหน้านั้น
  */
 
 const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
@@ -33,6 +35,7 @@ export function AuthorizationDocument({
   /** ข้อมูลจากการสัมภาษณ์ที่เลือก (ยังไม่เลือก = null แสดงช่องว่าง) */
   parties: DocumentParties | null
   size?: "fit" | "actual"
+  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const g = parties?.grantor
@@ -42,13 +45,12 @@ export function AuthorizationDocument({
   return (
     <>
       {/* หน้า 1: หนังสือมอบอำนาจ */}
+      {!isPrint && (
+        <DraftNotice>
+          หนังสือมอบอำนาจบางส่วนเรียบเรียงจากภาพหน้าจอ Access ที่ถูกตัด ต้องเทียบกับแบบฟอร์มเต็มจาก HR ก่อนให้ลงนาม
+        </DraftNotice>
+      )}
       <A4Sheet size={size}>
-        {!isPrint && (
-          <div className="mb-[1em] rounded-md border border-brand-orange/40 bg-tint-orange px-[0.8em] py-[0.45em] text-[0.75em] text-brand-orange print:hidden">
-            <strong>ร่าง (รอยืนยันจาก HR):</strong> ข้อความบางส่วนเรียบเรียงจากภาพหน้าจอ Access ที่ถูกตัด กรุณายืนยันแบบฟอร์มเต็มจาก HR ก่อนนำไปลงนามจริง
-          </div>
-        )}
-
         <DocTitle>หนังสือมอบอำนาจ</DocTitle>
 
         <div className="mb-[1.2em] ml-auto w-fit">
@@ -104,13 +106,12 @@ export function AuthorizationDocument({
       </A4Sheet>
 
       {/* หน้า 2: หนังสือยินยอมตรวจประวัติ */}
+      {!isPrint && (
+        <DraftNotice>
+          หนังสือยินยอมตรวจประวัติมีแค่ข้อ 1 (ข้อต่อจากนั้นถูกตัดในภาพหน้าจอ Access) ต้องเทียบกับแบบฟอร์มเต็มจาก HR ก่อนให้ลงนาม
+        </DraftNotice>
+      )}
       <A4Sheet size={size}>
-        {!isPrint && (
-          <div className="mb-[1em] rounded-md border border-brand-orange/40 bg-tint-orange px-[0.8em] py-[0.45em] text-[0.75em] text-brand-orange print:hidden">
-            <strong>ร่าง (รอยืนยันจาก HR):</strong> ข้อความหนังสือยินยอมตรวจประวัติยังรอแบบฟอร์มเต็มจาก HR
-          </div>
-        )}
-
         <DocTitle sub="(ผ่านหน่วยงาน / บริษัท)">หนังสือยินยอมในการเข้าตรวจดูข้อมูลส่วนบุคคล (ประวัติอาชญากรรม)</DocTitle>
 
         <p className="mb-[1.2em] text-right">

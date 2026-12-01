@@ -10,6 +10,7 @@ import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-docum
 import type { ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { A4Frame, A4Sheet } from "@/components/document/a4-sheet"
+import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDate, formatThaiDateLong } from "@/lib/dates"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
 
@@ -201,13 +202,15 @@ function MissingRecordBanner({ message, isPrint }: { message: string; isPrint: b
   )
 }
 
-function DraftTextBanner({ message, isPrint }: { message: string; isPrint: boolean }) {
-  if (isPrint) return null
-  return (
-    <div className="mb-[1em] rounded-lg border border-brand-orange/40 bg-tint-orange px-[1em] py-[0.6em] text-[0.75em] text-brand-orange print:hidden">
-      <strong>ร่าง (รอยืนยันจาก HR):</strong> {message}
-    </div>
-  )
+/**
+ * เอกสารที่ข้อความยังเขียนขึ้นเอง รอ HR ยืนยัน (ดู TODO(HR) ในแต่ละส่วน) แสดงแถบเตือนเหนือกระดาษ
+ * ยืนยันฉบับไหนแล้วให้ลบออกจากรายการนี้
+ */
+const DRAFT_NOTICES: Partial<Record<DocumentTypeName, string>> = {
+  หนังสือให้ความยินยอม: "ข้อความยินยอมให้หักค่าจ้างเขียนขึ้นชั่วคราว ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access",
+  บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ:
+    "ตอนนี้ยังเป็นข้อความหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล (PDPA) ชั่วคราว รอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR",
+  สัญญาจ้างงาน: "ข้อสัญญายังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท ต้องยืนยันกับ HR ก่อนให้ลงนาม",
 }
 
 export function DocumentPreviewSheet({
@@ -550,13 +553,10 @@ export function DocumentPreviewSheet({
           {/*
             TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
             แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+            ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
           */}
           {docType === "หนังสือให้ความยินยอม" && (
             <>
-              <DraftTextBanner
-                message="ข้อความในหนังสือให้ความยินยอมฉบับนี้เขียนขึ้นชั่วคราว รอเทียบกับแบบฟอร์มจริงของ HR"
-                isPrint={isPrint}
-              />
               <p className="indent-[2em]">
                 ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
                 ตำแหน่ง <strong>{valOrDots(interview?.position || applicant.position)}</strong>
@@ -581,13 +581,10 @@ export function DocumentPreviewSheet({
           {/*
             TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
             แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
+            ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
           */}
           {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
             <>
-              <DraftTextBanner
-                message="อยู่ระหว่างรอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR (ปัจจุบันแสดงข้อความแจ้ง PDPA ชั่วคราว)"
-                isPrint={isPrint}
-              />
               <p className="indent-[2em]">
                 <strong>{companyName}</strong> (“บริษัท”)
                 ให้ความสำคัญกับการคุ้มครองข้อมูลส่วนบุคคลของท่านตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)
@@ -621,6 +618,10 @@ export function DocumentPreviewSheet({
             </>
           )}
 
+          {/*
+            TODO(HR): ข้อสัญญาด้านล่างเขียนขึ้นตอนทำหน้าเอกสาร ยังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท
+            ยืนยันแล้วให้ลบ "สัญญาจ้างงาน" ออกจาก DRAFT_NOTICES
+          */}
           {docType === "สัญญาจ้างงาน" && (
             <>
               {!interview?.employmentContract && (
@@ -736,5 +737,12 @@ export function DocumentPreviewSheet({
       </A4Sheet>
   )
 
-  return isPrint ? sheet : <A4Frame className={frameClassName}>{sheet}</A4Frame>
+  if (isPrint) return sheet
+  const draftNotice = DRAFT_NOTICES[docType]
+  return (
+    <A4Frame className={frameClassName}>
+      {draftNotice && <DraftNotice>{draftNotice}</DraftNotice>}
+      {sheet}
+    </A4Frame>
+  )
 }

@@ -12,9 +12,9 @@ import { requirePageRole } from "@/lib/session"
 export const metadata: Metadata = { title: "พิมพ์หนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
 
 /**
-- หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (กระดาษ A4 ขนาดจริง)
-- ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
-- ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
+ * หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (กระดาษ A4 ขนาดจริง)
+ * ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
+ * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintReferralPage({ params, searchParams }: PageProps<"/interview-referrals/[id]/print">) {
   const user = await requirePageRole(REFERRAL_EDITORS)
