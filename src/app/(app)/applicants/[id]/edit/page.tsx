@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { ApplicantForm } from "../../applicant-form"
 import { ApplicantFormHeader } from "../../form-header"
 import { toApplicantInput } from "../../mapping"
@@ -14,7 +15,7 @@ export default async function EditApplicantPage({ params }: PageProps<"/applican
   const user = await requirePageRole(APPLICANT_EDITORS)
   const { id } = await params
   const applicantId = Number(id)
-  if (!Number.isInteger(applicantId) || applicantId <= 0) notFound()
+  if (!isValidInt4Id(applicantId)) notFound()
 
   const applicant = await db.applicant.findUnique({ where: { id: applicantId } })
   if (!applicant) notFound()

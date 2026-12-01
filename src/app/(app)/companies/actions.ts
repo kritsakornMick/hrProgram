@@ -6,7 +6,7 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
-import { emptyToNull } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { companySchema, type CompanyInput } from "./schema"
 
 /*
@@ -40,6 +40,8 @@ export async function createCompany(input: CompanyInput): Promise<ActionResult<{
 
 export async function updateCompany(id: number, input: CompanyInput): Promise<ActionResult> {
   const user = await requireRole(ADMIN_ONLY)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }
+
   const parsed = companySchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -49,7 +51,12 @@ export async function updateCompany(id: number, input: CompanyInput): Promise<Ac
   if (duplicate) return { ok: false, error: "รหัสบริษัทนี้มีอยู่แล้ว", fieldErrors: { code: ["รหัสซ้ำ"] } }
 
   const data = emptyToNull(parsed.data)
-  await db.company.update({ where: { id }, data: { ...data, code: parsed.data.code, nameTh: parsed.data.nameTh } })
+  const updated = await db.company.updateMany({
+    where: { id },
+    data: { ...data, code: parsed.data.code, nameTh: parsed.data.nameTh },
+  })
+  if (updated.count === 0) return { ok: false, error: "ไม่พบข้อมูลบริษัท อาจถูกลบไปแล้ว" }
+
   await audit(user, "update", "company", id)
   revalidatePath("/companies")
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
@@ -57,13 +64,24 @@ export async function updateCompany(id: number, input: CompanyInput): Promise<Ac
 
 export async function deleteCompany(id: number): Promise<ActionResult> {
   const user = await requireRole(ADMIN_ONLY)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }
 
-  const customerCount = await db.customer.count({ where: { companyId: id } })
-  if (customerCount > 0) {
-    return { ok: false, error: `ลบไม่ได้ เพราะมีหน่วยงานลูกค้าอยู่ภายใต้บริษัทนี้ ${customerCount} แห่ง` }
+  const deleted = await db.company.deleteMany({ where: { id, customers: { none: {} } } })
+  if (deleted.count === 0) {
+    const company = await db.company.findUnique({
+      where: { id },
+      select: { _count: { select: { customers: true } } },
+    })
+    if (!company) return { ok: false, error: "ไม่พบข้อมูลบริษัท อาจถูกลบไปแล้ว" }
+    if (company._count.customers > 0) {
+      return {
+        ok: false,
+        error: `ลบไม่ได้ เพราะมีหน่วยงานลูกค้าอยู่ภายใต้บริษัทนี้ ${company._count.customers} แห่ง`,
+      }
+    }
+    return { ok: false, error: "ลบบริษัทไม่สำเร็จ กรุณาลองใหม่" }
   }
 
-  await db.company.delete({ where: { id } })
   await audit(user, "delete", "company", id)
   revalidatePath("/companies")
   return { ok: true, message: "ลบบริษัทเรียบร้อย" }

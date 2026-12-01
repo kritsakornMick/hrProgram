@@ -6,7 +6,7 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
-import { emptyToNull } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { customerSchema, type CustomerInput } from "./schema"
 
 const CAN_MANAGE_CUSTOMER = ["admin", "hr"] as const
@@ -71,6 +71,8 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
 
 export async function updateCustomer(id: number, input: CustomerInput): Promise<ActionResult> {
   const user = await requireRole(CAN_MANAGE_CUSTOMER)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
+
   const parsed = customerSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -91,16 +93,19 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
     }
   })
 
-  await db.$transaction(async (tx) => {
+  const updatedCount = await db.$transaction(async (tx) => {
+    const updated = await tx.customer.updateMany({ where: { id }, data: payload })
+    if (updated.count === 0) return 0
+
     await tx.customerContact.deleteMany({ where: { customerId: id } })
-    await tx.customer.update({
-      where: { id },
-      data: {
-        ...payload,
-        contacts: contactsData.length > 0 ? { create: contactsData } : undefined,
-      },
-    })
+    if (contactsData.length > 0) {
+      await tx.customerContact.createMany({
+        data: contactsData.map((contact) => ({ ...contact, customerId: id })),
+      })
+    }
+    return updated.count
   })
+  if (updatedCount === 0) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
 
   await audit(user, "update", "customer", id)
   revalidatePath("/customers")
@@ -110,13 +115,24 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
 
 export async function deleteCustomer(id: number): Promise<ActionResult> {
   const user = await requireRole(CAN_MANAGE_CUSTOMER)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
-  const interviewCount = await db.interview.count({ where: { customerId: id } })
-  if (interviewCount > 0) {
-    return { ok: false, error: `ลบไม่ได้ เพราะมีประวัติการสัมภาษณ์/ส่งตัวพนักงานเชื่อมอยู่ ${interviewCount} รายการ` }
+  const deleted = await db.customer.deleteMany({ where: { id, interviews: { none: {} } } })
+  if (deleted.count === 0) {
+    const customer = await db.customer.findUnique({
+      where: { id },
+      select: { _count: { select: { interviews: true } } },
+    })
+    if (!customer) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
+    if (customer._count.interviews > 0) {
+      return {
+        ok: false,
+        error: `ลบไม่ได้ เพราะมีประวัติการสัมภาษณ์/ส่งตัวพนักงานเชื่อมอยู่ ${customer._count.interviews} รายการ`,
+      }
+    }
+    return { ok: false, error: "ลบหน่วยงานลูกค้าไม่สำเร็จ กรุณาลองใหม่" }
   }
 
-  await db.customer.delete({ where: { id } })
   await audit(user, "delete", "customer", id)
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }

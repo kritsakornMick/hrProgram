@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit, auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { getDocumentParties, toBackgroundCheckData } from "./data"
 import { BACKGROUND_CHECK_EDITORS } from "./permissions"
 import { backgroundCheckSchema, type BackgroundCheckInput } from "./schema"
@@ -20,7 +21,10 @@ const ENTITY = "background_check"
 
 /** การสัมภาษณ์ที่เลือกต้องมีอยู่จริง */
 async function interviewExists(interviewId: string) {
-  const found = await db.interview.findUnique({ where: { id: Number(interviewId) }, select: { id: true } })
+  const id = Number(interviewId)
+  if (!isValidInt4Id(id)) return false
+
+  const found = await db.interview.findUnique({ where: { id }, select: { id: true } })
   return Boolean(found)
 }
 
@@ -51,6 +55,8 @@ export async function createBackgroundCheck(input: BackgroundCheckInput): Promis
 
 export async function updateBackgroundCheck(id: number, input: BackgroundCheckInput): Promise<ActionResult> {
   const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหนังสือไม่ถูกต้อง" }
+
   const parsed = backgroundCheckSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -70,6 +76,8 @@ export async function updateBackgroundCheck(id: number, input: BackgroundCheckIn
 
 export async function deleteBackgroundCheck(id: number): Promise<ActionResult> {
   const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหนังสือไม่ถูกต้อง" }
+
   const deleted = await db.backgroundCheckAuthorization.deleteMany({ where: { id } })
   if (deleted.count === 0) return { ok: false, error: "ไม่พบหนังสือนี้ อาจถูกลบไปแล้ว" }
 
@@ -84,7 +92,7 @@ export async function deleteBackgroundCheck(id: number): Promise<ActionResult> {
  */
 export async function loadDocumentParties(interviewId: number): Promise<ActionResult<DocumentParties>> {
   const user = await requireRole(BACKGROUND_CHECK_EDITORS)
-  if (!Number.isInteger(interviewId) || interviewId <= 0) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
+  if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
 
   const parties = await getDocumentParties(interviewId)
   if (!parties) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก อาจถูกลบไปแล้ว" }

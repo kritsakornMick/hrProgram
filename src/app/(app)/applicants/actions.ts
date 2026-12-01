@@ -7,6 +7,7 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { toApplicantData } from "./mapping"
 import { APPLICANT_EDITORS } from "./permissions"
 import { SAVE_MODES, schemaFor, type ApplicantInput, type SaveMode } from "./schema"
@@ -87,6 +88,7 @@ export async function createApplicant(
 
 export async function updateApplicant(id: number, input: ApplicantInput, mode: SaveMode = "submit"): Promise<ActionResult> {
   const user = await requireRole(APPLICANT_EDITORS)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
 
   const existing = await db.applicant.findUnique({ where: { id }, select: { isDraft: true } })
   if (!existing) return { ok: false, error: "ไม่พบใบสมัครนี้ อาจถูกลบไปแล้ว" }
@@ -101,8 +103,9 @@ export async function updateApplicant(id: number, input: ApplicantInput, mode: S
   const duplicateId = await findDuplicateNationalId(parsed.data.nationalId, id)
   if (duplicateId) return duplicateNationalIdError(duplicateId)
 
+  let updated: { count: number }
   try {
-    await db.applicant.update({
+    updated = await db.applicant.updateMany({
       where: { id },
       data: { ...toApplicantData(parsed.data), isDraft: saveMode === "draft" },
     })
@@ -110,6 +113,7 @@ export async function updateApplicant(id: number, input: ApplicantInput, mode: S
     if (isUniqueViolation(error)) return duplicateNationalIdError()
     throw error
   }
+  if (updated.count === 0) return { ok: false, error: "ไม่พบใบสมัครนี้ อาจถูกลบไปแล้ว" }
 
   await audit(user, "update", "applicant", id, { mode: saveMode })
   revalidatePath("/applicants")
@@ -118,6 +122,7 @@ export async function updateApplicant(id: number, input: ApplicantInput, mode: S
 
 export async function deleteApplicant(id: number): Promise<ActionResult> {
   const user = await requireRole(APPLICANT_EDITORS)
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
 
   // ตรวจเอกสารแล้ว = มีประวัติต่อเนื่อง (สัมภาษณ์ สัญญา ฯลฯ) ห้ามลบ
   // ในฐานข้อมูลตั้ง onDelete: Cascade ไว้ จึงใส่เงื่อนไข "ไม่มีการตรวจเอกสาร" ไว้ในคำสั่งลบเลย

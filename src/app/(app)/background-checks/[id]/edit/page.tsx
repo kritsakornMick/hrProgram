@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { BackgroundCheckForm } from "../../background-check-form"
 import { getDocumentParties, getInterviewOptions, toBackgroundCheckInput } from "../../data"
 import { BackgroundCheckFormHeader } from "../../form-header"
@@ -14,7 +15,7 @@ export default async function EditBackgroundCheckPage({ params }: PageProps<"/ba
   const user = await requirePageRole(BACKGROUND_CHECK_EDITORS)
   const { id } = await params
   const recordId = Number(id)
-  if (!Number.isInteger(recordId) || recordId <= 0) notFound()
+  if (!isValidInt4Id(recordId)) notFound()
 
   const record = await db.backgroundCheckAuthorization.findUnique({ where: { id: recordId } })
   if (!record) notFound()

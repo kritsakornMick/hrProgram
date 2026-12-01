@@ -7,11 +7,10 @@ import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
 import { deleteUpload, saveImage } from "@/lib/storage"
-import { emptyToNull } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { staffSchema, type StaffInput } from "./schema"
 
 const STAFF_EDITORS = ["admin", "hr"] as const
-const MAX_DB_INT = 2_147_483_647
 
 type StaffWithRelationCounts = {
   _count: {
@@ -27,10 +26,6 @@ const IMAGE_FIELDS = [
   { key: "photo", column: "photoPath", label: "รูปพนักงาน" },
   { key: "signature", column: "signaturePath", label: "ลายเซ็น" },
 ] as const
-
-function isValidStaffId(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= MAX_DB_INT
-}
 
 function hasRelatedStaffRecords(staff: StaffWithRelationCounts) {
   return Object.values(staff._count).some((count) => count > 0)
@@ -87,7 +82,7 @@ export async function createStaff(input: StaffInput): Promise<ActionResult<{ id:
 
 export async function updateStaff(id: number, input: StaffInput): Promise<ActionResult> {
   const user = await requireRole(STAFF_EDITORS)
-  if (!isValidStaffId(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
 
   const parsed = staffSchema.safeParse(input)
   if (!parsed.success) {
@@ -121,7 +116,7 @@ export async function updateStaff(id: number, input: StaffInput): Promise<Action
 
 export async function deleteStaff(id: number): Promise<ActionResult> {
   const user = await requireRole(STAFF_EDITORS)
-  if (!isValidStaffId(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
 
   const staff = await findStaffForDelete(id)
   if (!staff) {
@@ -165,7 +160,7 @@ export async function deleteStaff(id: number): Promise<ActionResult> {
 export async function saveStaffImages(id: number, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
   const user = await requireRole(STAFF_EDITORS)
-  if (!isValidStaffId(id)) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
 
   const staff = await db.staff.findUnique({ where: { id }, select: { photoPath: true, signaturePath: true } })
   if (!staff) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }

@@ -8,6 +8,7 @@ import { PrintToolbar } from "@/components/document/print-toolbar"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 
 export const metadata: Metadata = { title: "พิมพ์หนังสือมอบอำนาจ" }
 
@@ -24,7 +25,7 @@ export default async function PrintBackgroundCheckPage({
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)
-  if (!Number.isInteger(recordId) || recordId <= 0) notFound()
+  if (!isValidInt4Id(recordId)) notFound()
 
   const record = await db.backgroundCheckAuthorization.findUnique({ where: { id: recordId } })
   if (!record) notFound()

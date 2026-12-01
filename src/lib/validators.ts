@@ -1,5 +1,9 @@
 import { z } from "zod"
 
+export function isValidInt4Id(id: number) {
+  return Number.isInteger(id) && id > 0 && id <= 2_147_483_647
+}
+
 /** ตรวจเลขบัตรประชาชนไทย 13 หลัก (รวมหลักตรวจสอบ) */
 export function isValidThaiNationalId(value: string) {
   if (!/^\d{13}$/.test(value)) return false
