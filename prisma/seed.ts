@@ -4,11 +4,12 @@
  * รัน: npx prisma db seed
  * ทุกเครื่องได้ข้อมูลชุดเดียวกัน (ใช้ seed คงที่) และรันซ้ำได้ (ล้างข้อมูลเดิมก่อน)
  */
-import "./seed-safety"
+import "dotenv/config"
 import { fakerTH as faker } from "@faker-js/faker"
 import { PrismaPg } from "@prisma/adapter-pg"
 import { hashPassword } from "better-auth/crypto"
 import { PrismaClient } from "../src/generated/prisma/client"
+import { assertSafeToSeed } from "./seed-safety"
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
 
@@ -52,6 +53,7 @@ async function createUser(email: string, name: string, role: "admin" | "hr" | "v
 }
 
 async function main() {
+  await assertSafeToSeed()
   console.log("ล้างข้อมูลเดิม...")
   await db.guaranteeContract.deleteMany()
   await db.assignmentLetter.deleteMany()
