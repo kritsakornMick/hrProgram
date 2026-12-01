@@ -17,13 +17,20 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
     const form = new FormData(e.currentTarget)
     setPending(true)
     setError(null)
-    const { error } = await authClient.signIn.email({
-      email: String(form.get("email")),
-      password: String(form.get("password")),
-    })
+    let failed: string | null = null
+    try {
+      const { error } = await authClient.signIn.email({
+        email: String(form.get("email")),
+        password: String(form.get("password")),
+      })
+      // 429 = กดเข้าสู่ระบบถี่เกินไป (ระบบกันการเดารหัสผ่าน)
+      if (error) failed = error.status === 429 ? "ลองเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่" : "อีเมลหรือรหัสผ่านไม่ถูกต้อง"
+    } catch {
+      failed = "เชื่อมต่อระบบไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่"
+    }
     setPending(false)
-    if (error) {
-      setError("อีเมลหรือรหัสผ่านไม่ถูกต้อง")
+    if (failed) {
+      setError(failed)
       return
     }
     router.replace(nextPath)

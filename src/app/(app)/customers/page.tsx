@@ -1,6 +1,7 @@
 import { Building, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -10,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
-import { DeleteCustomerButton } from "./delete-customer-button"
+import { deleteCustomer } from "./actions"
 
 export const metadata: Metadata = { title: "หน่วยงานลูกค้า" }
 
@@ -110,7 +111,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       >
                         <Pencil />
                       </Link>
-                      <DeleteCustomerButton id={c.id} name={c.name} />
+                      <DeleteButton action={deleteCustomer.bind(null, c.id)} title="ลบหน่วยงานลูกค้า" subject={` “${c.name}” และรายชื่อผู้ติดต่อทั้งหมด`} ariaLabel={`ลบ ${c.name}`} />
                     </TableCell>
                   )}
                 </TableRow>

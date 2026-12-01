@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { formatThaiDate } from "@/lib/dates"
 import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createAssignment, loadAssignmentParties, updateAssignment } from "./actions"
 import { AssignmentDocument } from "./assignment-document"
 import { assignmentSchema, emptyAssignment, type AssignmentInput } from "./schema"
@@ -51,7 +52,7 @@ export function AssignmentForm({ recordId, defaultValues, interviewOptions, staf
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
-    void loadAssignmentParties(Number(values.interviewId)).then((result) => {
+    void runAction(() => loadAssignmentParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
       if (result.ok && result.data) setLoadedParties(result.data)
       else if (!result.ok) toast.error(result.error)
@@ -65,7 +66,7 @@ export function AssignmentForm({ recordId, defaultValues, interviewOptions, staf
 
   function onSubmit(data: AssignmentInput) {
     startTransition(async () => {
-      const result = recordId ? await updateAssignment(recordId, data) : await createAssignment(data)
+      const result = await runAction(() => (recordId ? updateAssignment(recordId, data) : createAssignment(data)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {

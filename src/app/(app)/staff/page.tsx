@@ -1,6 +1,7 @@
 import { Pencil, Plus, Search, UsersRound } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
-import { DeleteStaffButton } from "./delete-staff-button"
+import { deleteStaff } from "./actions"
 
 export const metadata: Metadata = { title: "พนักงานบริษัท" }
 
@@ -103,7 +104,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
                       >
                         <Pencil />
                       </Link>
-                      <DeleteStaffButton id={s.id} name={s.name} />
+                      <DeleteButton action={deleteStaff.bind(null, s.id)} title="ลบข้อมูลพนักงานบริษัท" subject={` “${s.name}”`} ariaLabel={`ลบ ${s.name}`} />
                     </TableCell>
                   )}
                 </TableRow>

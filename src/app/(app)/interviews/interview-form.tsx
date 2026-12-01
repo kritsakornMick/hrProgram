@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createInterview, updateInterview } from "./actions"
 import {
   bankOptions,
@@ -120,7 +121,7 @@ export function InterviewForm({
 
   function onSubmit(values: InterviewInput) {
     startTransition(async () => {
-      const result = interviewId ? await updateInterview(interviewId, values) : await createInterview(values)
+      const result = await runAction(() => (interviewId ? updateInterview(interviewId, values) : createInterview(values)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {

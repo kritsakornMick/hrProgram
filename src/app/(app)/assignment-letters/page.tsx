@@ -1,6 +1,7 @@
 import { FileSignature, Pencil, Plus, Printer, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
@@ -12,7 +13,7 @@ import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteAssignmentButton } from "./delete-assignment-button"
+import { deleteAssignment } from "./actions"
 import { ASSIGNMENT_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
@@ -171,7 +172,7 @@ export default async function AssignmentLettersPage({ searchParams }: PageProps<
                           >
                             <Pencil />
                           </Link>
-                          <DeleteAssignmentButton id={r.id} name={name} />
+                          <DeleteButton action={deleteAssignment.bind(null, r.id)} title="ลบหนังสือส่งตัวเข้าปฏิบัติงาน" subject={`หนังสือลำดับที่ ${r.id} ของ “${name}”`} ariaLabel={`ลบหนังสือลำดับที่ ${r.id}`} />
                         </div>
                       </TableCell>
                     )}

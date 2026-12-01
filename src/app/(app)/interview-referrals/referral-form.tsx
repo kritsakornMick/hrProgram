@@ -13,6 +13,7 @@ import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createReferral, loadReferralParties, updateReferral } from "./actions"
 import { ReferralDocument } from "./referral-document"
 import { emptyReferral, referralSchema, type ReferralInput } from "./schema"
@@ -50,7 +51,7 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
-    void loadReferralParties(Number(values.interviewId)).then((result) => {
+    void runAction(() => loadReferralParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
       if (result.ok && result.data) setLoadedParties(result.data)
       else if (!result.ok) toast.error(result.error)
@@ -64,7 +65,7 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
 
   function onSubmit(data: ReferralInput) {
     startTransition(async () => {
-      const result = recordId ? await updateReferral(recordId, data) : await createReferral(data)
+      const result = await runAction(() => (recordId ? updateReferral(recordId, data) : createReferral(data)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {

@@ -1,6 +1,7 @@
 import { CheckCircle2, Clock, FileCheck2, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
@@ -13,7 +14,7 @@ import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { hasRole, toRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteDocumentCheckButton } from "./delete-document-check-button"
+import { deleteDocumentCheck } from "./actions"
 import { DOCUMENT_CHECK_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "ตรวจเอกสารสมัครงาน" }
@@ -170,7 +171,7 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
                         >
                           <Pencil />
                         </Link>
-                        <DeleteDocumentCheckButton id={item.id} applicantName={item.applicant.fullNameTh} />
+                        <DeleteButton action={deleteDocumentCheck.bind(null, item.id)} title="ลบแบบตรวจเอกสาร" subject={`แบบตรวจเอกสารเลขที่ ${item.id} ของ “${item.applicant.fullNameTh}”`} ariaLabel={`ลบแบบตรวจเอกสารเลขที่ ${item.id}`} />
                       </TableCell>
                     )}
                   </TableRow>

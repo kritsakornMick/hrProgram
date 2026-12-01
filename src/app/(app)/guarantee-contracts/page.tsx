@@ -1,6 +1,7 @@
 import { Pencil, Plus, Printer, Search, ShieldCheck } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
@@ -13,7 +14,7 @@ import { db } from "@/lib/db"
 import { maskNationalId } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteGuaranteeContractButton } from "./delete-button"
+import { deleteGuaranteeContract } from "./actions"
 import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
 import { parsePositiveInt } from "./schema"
 
@@ -172,7 +173,7 @@ export default async function GuaranteeContractsPage({ searchParams }: PageProps
                           >
                             <Pencil />
                           </Link>
-                          <DeleteGuaranteeContractButton id={r.id} label={`${contractNo} (${guarantorName})`} />
+                          <DeleteButton action={deleteGuaranteeContract.bind(null, r.id)} title="ลบสัญญาค้ำประกัน" subject={`สัญญาค้ำประกัน “${contractNo} (${guarantorName})”`} ariaLabel={`ลบสัญญา ${contractNo} (${guarantorName})`} />
                         </div>
                       </TableCell>
                     )}

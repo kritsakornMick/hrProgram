@@ -1,6 +1,7 @@
 import { FileText, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +16,7 @@ import { maskNationalId } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { cn } from "@/lib/utils"
-import { DeleteApplicantButton } from "./delete-applicant-button"
+import { deleteApplicant } from "./actions"
 import { APPLICANT_EDITORS } from "./permissions"
 import { applicantStatusInclude, getApplicantStatus, type ApplicantStatusTone } from "./status"
 
@@ -170,7 +171,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                         >
                           <Pencil />
                         </Link>
-                        <DeleteApplicantButton id={a.id} name={a.fullNameTh} />
+                        <DeleteButton action={deleteApplicant.bind(null, a.id)} title="ลบใบสมัครงาน" subject={`ใบสมัครเลขที่ ${a.id} “${a.fullNameTh}”`} ariaLabel={`ลบ ${a.fullNameTh}`} />
                         </div>
                       </TableCell>
                     )}

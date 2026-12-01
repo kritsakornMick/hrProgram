@@ -1,6 +1,7 @@
 import { Handshake, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
@@ -12,7 +13,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
-import { DeleteInterviewButton } from "./delete-interview-button"
+import { deleteInterview } from "./actions"
 
 export const metadata: Metadata = { title: "สัมภาษณ์งาน" }
 
@@ -168,7 +169,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/inter
                           >
                             <Pencil />
                           </Link>
-                          <DeleteInterviewButton interviewId={item.id} applicantName={applicantName} />
+                          <DeleteButton action={deleteInterview.bind(null, item.id)} title="ลบข้อมูลการสัมภาษณ์" subject={`ข้อมูลการสัมภาษณ์รหัส INT${String(item.id).padStart(3, "0")} “${applicantName}”`} ariaLabel={`ลบข้อมูลสัมภาษณ์ของ ${applicantName}`} />
                         </div>
                       </TableCell>
                     )}

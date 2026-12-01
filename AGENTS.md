@@ -76,6 +76,14 @@ docs/design/                ภาพดีไซน์อ้างอิง
 5. `revalidatePath(...)`
 6. คืนค่าแบบ `ActionResult` (`{ ok: true, message }` หรือ `{ ok: false, error, fieldErrors }`)
 
+ฝั่งฟอร์ม (Client Component):
+
+- เรียก action ผ่าน `runAction` จาก `@/lib/run-action` เสมอ เช่น
+  `const result = await runAction(() => (id ? updateX(id, values) : createX(values)))`
+  (ถ้าเน็ตหลุดหรือ server ล่ม ฟอร์มจะแสดงข้อความแทนการพังทั้งหน้า และข้อมูลที่กรอกไม่หาย)
+- ปุ่มลบใช้ `<DeleteButton action={deleteX.bind(null, id)} ... />` จาก `@/components/delete-button` ห้ามสร้างปุ่มลบใหม่
+- ค่าเริ่มต้น "วันนี้" ของช่องวันที่ใช้ `todayInputValue()` จาก `@/lib/dates` (ห้ามใช้ `new Date()` หรือ `dayjs()` ตรงๆ)
+
 ## สิทธิ์ (src/lib/permissions.ts)
 
 - `admin` ทำได้ทุกอย่าง · `hr` เพิ่ม/แก้ข้อมูลงาน HR · `viewer` ดูอย่างเดียว

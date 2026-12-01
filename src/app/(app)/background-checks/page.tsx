@@ -1,6 +1,7 @@
 import { IdCard, Pencil, Plus, Printer, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
@@ -12,7 +13,7 @@ import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteBackgroundCheckButton } from "./delete-background-check-button"
+import { deleteBackgroundCheck } from "./actions"
 import { BACKGROUND_CHECK_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "มอบอำนาจและตรวจประวัติ" }
@@ -157,7 +158,7 @@ export default async function BackgroundChecksPage({ searchParams }: PageProps<"
                           >
                             <Pencil />
                           </Link>
-                          <DeleteBackgroundCheckButton id={r.id} name={grantor} />
+                          <DeleteButton action={deleteBackgroundCheck.bind(null, r.id)} title="ลบหนังสือมอบอำนาจ" subject={`หนังสือเลขที่ ${r.id} ของ “${grantor}”`} ariaLabel={`ลบหนังสือเลขที่ ${r.id}`} />
                         </div>
                       </TableCell>
                     )}

@@ -1,6 +1,7 @@
 import { Building2, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
-import { DeleteCompanyButton } from "./delete-company-button"
+import { deleteCompany } from "./actions"
 
 export const metadata: Metadata = { title: "บริษัท/องค์กร" }
 
@@ -99,7 +100,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
                       >
                         <Pencil />
                       </Link>
-                      <DeleteCompanyButton id={c.id} name={c.nameTh} />
+                      <DeleteButton action={deleteCompany.bind(null, c.id)} title="ลบบริษัท" subject={` “${c.nameTh}”`} ariaLabel={`ลบ ${c.nameTh}`} />
                     </TableCell>
                   )}
                 </TableRow>

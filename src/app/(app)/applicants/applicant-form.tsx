@@ -46,6 +46,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createApplicant, updateApplicant } from "./actions"
 import {
   CAR_LICENSE_TYPES,
@@ -132,9 +133,9 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
 
   function onValid(values: ApplicantInput, mode: SaveMode) {
     startTransition(async () => {
-      const result = applicantId
-        ? await updateApplicant(applicantId, values, mode)
-        : await createApplicant(values, mode)
+      const result = await runAction(() =>
+        applicantId ? updateApplicant(applicantId, values, mode) : createApplicant(values, mode),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {

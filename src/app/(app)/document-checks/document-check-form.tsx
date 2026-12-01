@@ -14,6 +14,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createDocumentCheck, saveDocumentCheckPhoto, updateDocumentCheck } from "./actions"
 import { DocumentPhotoAttachment, hasPhotoChange, NO_PHOTO_CHANGE, type PhotoChange } from "./photo-attachment"
 import { CAR_LICENSE_TYPES, documentCheckSchema, type DocumentCheckInput } from "./schema"
@@ -88,9 +89,9 @@ export function DocumentCheckForm({
 
   function onSubmit(values: DocumentCheckInput) {
     startTransition(async () => {
-      const result = documentCheckId
-        ? await updateDocumentCheck(documentCheckId, values)
-        : await createDocumentCheck(values)
+      const result = await runAction(() =>
+        documentCheckId ? updateDocumentCheck(documentCheckId, values) : createDocumentCheck(values),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -105,7 +106,7 @@ export function DocumentCheckForm({
         const photoData = new FormData()
         if (photo.file) photoData.set("photo", photo.file)
         if (photo.removed) photoData.set("removePhoto", "1")
-        const photoResult = await saveDocumentCheckPhoto(id, photoData)
+        const photoResult = await runAction(() => saveDocumentCheckPhoto(id, photoData))
         if (!photoResult.ok) {
           // ข้อมูลแบบตรวจบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อแนบรูปใหม่
           toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกรูปถ่ายไม่สำเร็จ: ${photoResult.error}`)

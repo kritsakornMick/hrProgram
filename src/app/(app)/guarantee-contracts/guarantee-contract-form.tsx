@@ -13,6 +13,7 @@ import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createGuaranteeContract, loadGuaranteeParties, updateGuaranteeContract } from "./actions"
 import { GuaranteeContractDocument } from "./guarantee-contract-document"
 import { createEmptyGuaranteeContract, guaranteeContractSchema, type GuaranteeContractInput } from "./schema"
@@ -45,7 +46,7 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
-    void loadGuaranteeParties(Number(values.interviewId)).then((result) => {
+    void runAction(() => loadGuaranteeParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
       if (result.ok && result.data) setLoadedParties(result.data)
       else if (!result.ok) toast.error(result.error)
@@ -57,7 +58,9 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
 
   function onSubmit(data: GuaranteeContractInput) {
     startTransition(async () => {
-      const result = recordId ? await updateGuaranteeContract(recordId, data) : await createGuaranteeContract(data)
+      const result = await runAction(() =>
+        recordId ? updateGuaranteeContract(recordId, data) : createGuaranteeContract(data),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
