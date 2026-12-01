@@ -1,7 +1,9 @@
-import { UserCog } from "lucide-react"
+import { History, UserCog } from "lucide-react"
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import { buttonVariants } from "@/components/ui/button"
 import { db } from "@/lib/db"
 import { ADMIN_ROLES, toRole } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
@@ -29,7 +31,17 @@ export default async function EditUserPage({ params }: PageProps<"/settings/user
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={UserCog} title={`แก้ไขผู้ใช้: ${user.name}`} description={user.email} />
+      <PageHeader
+        icon={UserCog}
+        title={`แก้ไขผู้ใช้: ${user.name}`}
+        description={user.email}
+        actions={
+          <Link href={`/settings/audit-log?user=${encodeURIComponent(user.id)}`} className={buttonVariants({ variant: "outline" })}>
+            <History />
+            ประวัติการใช้งานของบัญชีนี้
+          </Link>
+        }
+      />
       <EditUserForm
         userId={user.id}
         isSelf={isSelf}
