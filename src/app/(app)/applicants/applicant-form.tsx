@@ -66,7 +66,7 @@ import {
   PROVINCES,
   RELIGIONS,
 } from "./options"
-import { isRequiredField, schemaFor, type ApplicantInput, type SaveMode } from "./schema"
+import { isRequiredField, schemaFor, type ApplicantFormInput, type ApplicantInput, type SaveMode } from "./schema"
 
 /** แท็บด้านบน (ตามดีไซน์) → หมวด (FormSection id) ที่อยู่ใต้แท็บ */
 const TABS = [
@@ -107,8 +107,9 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
   const [pending, startTransition] = useTransition()
   // ปุ่มไหนถูกกด: บันทึกร่าง = ตรวจหลวม, บันทึกใบสมัคร = ตรวจครบ
   const modeRef = useRef<SaveMode>("submit")
-  const form = useForm<ApplicantInput>({
-    resolver: (values, context, options) => zodResolver(schemaFor(modeRef.current))(values, context, options),
+  const form = useForm<ApplicantFormInput, unknown, ApplicantInput>({
+    resolver: (values, context, options) =>
+      zodResolver<ApplicantFormInput, unknown, ApplicantInput>(schemaFor(modeRef.current))(values, context, options),
     defaultValues,
   })
   const { control } = form
@@ -612,7 +613,7 @@ function ConsentRow({
   index,
   text,
 }: {
-  control: Control<ApplicantInput>
+  control: Control<ApplicantFormInput, unknown, ApplicantInput>
   name: (typeof CONSENT_ITEMS)[number]["field"]
   index: number
   text: string

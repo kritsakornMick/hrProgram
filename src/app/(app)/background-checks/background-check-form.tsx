@@ -15,7 +15,12 @@ import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
 import { createBackgroundCheck, loadDocumentParties, updateBackgroundCheck } from "./actions"
 import { AuthorizationDocument } from "./authorization-document"
-import { backgroundCheckSchema, emptyBackgroundCheck, type BackgroundCheckInput } from "./schema"
+import {
+  backgroundCheckSchema,
+  emptyBackgroundCheck,
+  type BackgroundCheckFormInput,
+  type BackgroundCheckInput,
+} from "./schema"
 import type { DocumentParties } from "./types"
 
 type Props = {
@@ -36,9 +41,18 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [view, setView] = useState<"form" | "preview">("form")
-  const form = useForm<BackgroundCheckInput>({ resolver: zodResolver(backgroundCheckSchema), defaultValues })
+  const form = useForm<BackgroundCheckFormInput, unknown, BackgroundCheckInput>({
+    resolver: zodResolver(backgroundCheckSchema),
+    defaultValues,
+  })
   const { control } = form
-  const values = { ...emptyBackgroundCheck, ...useWatch({ control }) }
+  const watchedValues = useWatch({ control })
+  const values = {
+    ...emptyBackgroundCheck,
+    ...watchedValues,
+    granteeIdExpiresAt: watchedValues.granteeIdExpiresAt ?? "",
+    effectiveDate: watchedValues.effectiveDate ?? "",
+  }
   const { isDirty } = form.formState
 
   // ข้อมูลผู้มอบอำนาจ: โหลดใหม่เมื่อเปลี่ยนการสัมภาษณ์ (แสดงเฉพาะที่ตรงกับตัวที่เลือกอยู่)
