@@ -8,7 +8,7 @@ import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guara
 import { createEmptyGuaranteeContract, type GuaranteeContractInput } from "@/app/(app)/guarantee-contracts/schema"
 import type { GuaranteeContractParties } from "@/app/(app)/guarantee-contracts/types"
 import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-document"
-import type { ReferralInput } from "@/app/(app)/interview-referrals/schema"
+import { emptyReferral, type ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { A4Frame, A4Sheet } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
@@ -278,15 +278,7 @@ export function DocumentPreviewSheet({
     const referralDocument = (
       <ReferralDocument
         no={refDoc?.no ?? null}
-        values={
-          refDoc?.values ?? {
-            interviewId: "",
-            letterNo: "",
-            documentDate: "",
-            addressedTo: "",
-            issuedById: "",
-          }
-        }
+        values={refDoc?.values ?? emptyReferral}
         parties={refDoc?.parties ?? null}
         issuer={refDoc?.issuer ?? null}
         size={sheetSize}

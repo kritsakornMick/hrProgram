@@ -4,6 +4,7 @@ import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/backgrou
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/schema"
 import { getReferralParties, toReferralInput } from "@/app/(app)/interview-referrals/data"
+import { emptyReferral, referralPartyFields } from "@/app/(app)/interview-referrals/schema"
 import { db } from "@/lib/db"
 import { DOCUMENT_TYPES } from "@/lib/menu"
 import { parseId } from "@/lib/validators"
@@ -321,7 +322,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           interviewReferralDoc: refRow
             ? {
                 no: refRow.id,
-                values: toReferralInput(refRow),
+                values: toReferralInput(refRow, refParties),
                 parties: refParties,
                 issuer: refRow.issuedBy
                   ? { name: refRow.issuedBy.name, position: refRow.issuedBy.position ?? "" }
@@ -331,11 +332,9 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
               ? {
                   no: null,
                   values: {
+                    ...emptyReferral,
                     interviewId: String(interview.id),
-                    letterNo: "",
-                    documentDate: "",
-                    addressedTo: "",
-                    issuedById: "",
+                    ...referralPartyFields(refParties, ""),
                   },
                   parties: refParties,
                   issuer: null,

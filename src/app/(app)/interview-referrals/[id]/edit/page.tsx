@@ -40,7 +40,7 @@ export default async function EditReferralPage({ params }: PageProps<"/interview
       <ReferralForm
         key={record.id}
         recordId={record.id}
-        defaultValues={toReferralInput(record)}
+        defaultValues={toReferralInput(record, parties)}
         interviewOptions={interviewOptions}
         staffOptions={staffOptions}
         initialParties={parties}
