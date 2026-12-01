@@ -1,0 +1,19 @@
+# ไม่ส่งเข้า docker build: ของที่สร้างใหม่ใน image เอง, ความลับ, ข้อมูลจริง
+node_modules
+.next
+.git
+.github
+.vscode
+.claude
+coverage
+*.tsbuildinfo
+src/generated
+
+# ความลับและข้อมูล: ห้ามติดไปใน image เด็ดขาด
+.env*
+!.env.example
+storage
+uploads
+backups
+*.pem
+*.accdb

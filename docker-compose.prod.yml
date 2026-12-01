@@ -1,0 +1,101 @@
+# บริการบน server จริง (VPS) — วิธีใช้ทั้งหมดอยู่ใน docs/deploy.md
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# ความปลอดภัย:
+# - db และ app ไม่เปิดพอร์ตออกนอกเครื่อง (พอร์ตที่ Docker เปิดจะข้าม firewall ufw)
+#   เข้าเว็บได้ทาง caddy (80/443) เท่านั้น
+# - ค่าลับทั้งหมดอยู่ใน .env.production บน server (ห้าม commit)
+
+name: hr
+
+x-logging: &logging
+  # จำกัดขนาด log ไม่ให้ disk เต็ม
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?ต้องตั้งใน .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ต้องตั้งใน .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:?ต้องตั้งใน .env.production}
+      TZ: Asia/Bangkok
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    logging: *logging
+
+  app:
+    build:
+      context: .
+      target: runtime
+      args:
+        FORCE_HTTPS: "true"
+    image: hr-app:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?ต้องตั้งใน .env.production}
+      BETTER_AUTH_URL: https://${APP_DOMAIN:?ต้องตั้งใน .env.production}
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging: *logging
+
+  caddy:
+    # HTTPS อัตโนมัติ (ขอใบรับรอง Let's Encrypt เอง) ต้องชี้ DNS ของ APP_DOMAIN มาที่ IP ของ server ก่อน
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    logging: *logging
+
+  # เครื่องมือ (ไม่รันอัตโนมัติ): migration และสร้าง admin คนแรก
+  #   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools run --rm tools
+  #   docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools run --rm tools \
+  #     npx tsx scripts/create-admin.ts admin@บริษัท.co.th "ชื่อ-สกุล"
+  tools:
+    build:
+      context: .
+      target: tools
+    image: hr-tools:latest
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:
+  uploads:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,162 @@
+# คู่มือ deploy ระบบ HR ขึ้น server จริง (VPS)
+
+คู่มือนี้เขียนสำหรับคนที่ยังไม่คล่อง Linux ให้ทำตามทีละขั้น คำสั่งทั้งหมดรันบน server ในฐานะ user `deploy`
+(เข้าด้วย `ssh deploy@<IP ของ server>`) ยกเว้นที่บอกว่ารันบนเครื่องตัวเอง
+
+ภาพรวม: ทุกอย่างรันใน Docker 3 กล่อง
+
+| กล่อง | หน้าที่ | เปิดพอร์ตออกนอกเครื่อง |
+| --- | --- | --- |
+| `caddy` | รับคนเข้าเว็บ ทำ HTTPS ให้อัตโนมัติ | 80, 443 |
+| `app` | ตัวเว็บ (Next.js) | ไม่เปิด |
+| `db` | PostgreSQL | ไม่เปิด |
+
+> **ห้ามเด็ดขาดบน server:** `npm run db:seed`, `npm run db:reset`, `prisma migrate dev`, `prisma migrate reset`
+> (ล้างหรือเขียนทับข้อมูลจริง) · ห้าม commit หรือส่ง `.env.production` ให้ใคร · ห้ามเพิ่ม `ports:` ให้ `db` หรือ `app`
+> (พอร์ตที่ Docker เปิดจะข้าม firewall ufw)
+
+---
+
+## 0. ก่อนเริ่ม
+
+- server ทำ hardening แล้ว (user `deploy`, เข้าด้วย SSH key เท่านั้น, ufw เปิดแค่ OpenSSH + 80 + 443)
+- โดเมน: เพิ่ม **A record** ของ `hr` ชี้ไปที่ IP ของ server ในหน้าจัดการ DNS ของโดเมนบริษัท
+  ตรวจจากเครื่องตัวเองว่าชี้ถูกแล้ว: `nslookup hr.<โดเมนบริษัท>` ต้องได้ IP ของ server
+- ตั้งเวลา server เป็นเวลาไทย: `sudo timedatectl set-timezone Asia/Bangkok`
+
+## 1. ติดตั้ง Docker Engine (ครั้งเดียว)
+
+```bash
+sudo apt update && sudo apt install -y ca-certificates curl git restic
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker deploy
+```
+
+ออกจาก SSH แล้วเข้าใหม่ (ให้สิทธิ์กลุ่ม docker มีผล) แล้วตรวจ: `docker run --rm hello-world`
+
+> ถ้า Ubuntu รุ่นใหม่มากจนยังไม่มีใน repo ของ Docker ให้เปลี่ยน `$VERSION_CODENAME` เป็นชื่อรุ่น LTS ล่าสุด เช่น `noble`
+
+## 2. เอาโค้ดขึ้น server
+
+```bash
+sudo mkdir -p /opt/hr && sudo chown deploy:deploy /opt/hr
+git clone https://github.com/kritsakornMick/hrProgram.git /opt/hr
+cd /opt/hr
+```
+
+> ถ้าเปลี่ยน repo เป็น private ให้สร้าง **deploy key แบบอ่านอย่างเดียว** (GitHub > Settings > Deploy keys) แล้ว clone ด้วย SSH
+
+## 3. ตั้งค่าลับ (.env.production)
+
+```bash
+cd /opt/hr
+cp .env.production.example .env.production
+chmod 600 .env.production
+openssl rand -hex 24      # คัดลอกผลลัพธ์ไปใส่ POSTGRES_PASSWORD
+openssl rand -base64 32   # คัดลอกผลลัพธ์ไปใส่ BETTER_AUTH_SECRET
+nano .env.production      # แก้ APP_DOMAIN, POSTGRES_PASSWORD, BETTER_AUTH_SECRET แล้ว Ctrl+O Enter Ctrl+X
+```
+
+เก็บสำเนา `.env.production` ไว้ในที่ปลอดภัย (เช่น password manager ของบริษัท) ถ้าหายต้องตั้งใหม่และทุกคนต้องเข้าสู่ระบบใหม่
+
+ตั้งตัวย่อคำสั่งไว้ใช้ทุกขั้นถัดไป (พิมพ์ครั้งเดียว และเพิ่มใน `~/.bashrc` ให้มีทุกครั้งที่เข้า):
+
+```bash
+echo 'alias hr="docker compose -f /opt/hr/docker-compose.prod.yml --env-file /opt/hr/.env.production"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+## 4. เปิดระบบครั้งแรก
+
+```bash
+cd /opt/hr
+hr build                                  # ใช้เวลาหลายนาทีครั้งแรก
+hr up -d db                               # เปิดฐานข้อมูลก่อน
+hr --profile tools run --rm tools         # สร้างตาราง (prisma migrate deploy)
+hr --profile tools run --rm tools npx tsx scripts/create-admin.ts admin@<โดเมนบริษัท> "ชื่อ-สกุล ผู้ดูแล"
+hr up -d                                  # เปิดเว็บ + caddy
+hr ps                                     # ทุกกล่องต้องเป็น running / healthy
+```
+
+เปิด `https://hr.<โดเมนบริษัท>` ในเบราว์เซอร์ ต้องเห็นหน้าเข้าสู่ระบบและรูปกุญแจ (HTTPS)
+เข้าสู่ระบบด้วย admin แล้วเพิ่มผู้ใช้คนอื่นที่เมนู **ตั้งค่าระบบ > ผู้ใช้งานระบบ** และผูกบัญชีกับพนักงาน
+
+## 5. Backup (ต้องทำก่อนใส่ข้อมูลจริง)
+
+backup เข้ารหัสด้วย restic แล้วเก็บ **นอก server** (server พัง/โดนลบ ข้อมูลยังอยู่) เลือกที่เก็บ 1 แบบ
+เช่น S3-compatible storage (Backblaze B2, Cloudflare R2, Wasabi) หรือ server อื่นผ่าน SFTP
+
+```bash
+# 1) รหัสเข้ารหัส backup (หายแล้วกู้ข้อมูลไม่ได้ เก็บสำเนาไว้ใน password manager ด้วย)
+openssl rand -base64 32 | sudo tee /etc/hr-backup.pass >/dev/null
+sudo chmod 600 /etc/hr-backup.pass
+
+# 2) ค่าตั้งของที่เก็บ (ตัวอย่าง S3-compatible)
+sudo tee /etc/hr-backup.env >/dev/null <<'EOF'
+RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/hr
+RESTIC_PASSWORD_FILE=/etc/hr-backup.pass
+AWS_ACCESS_KEY_ID=<key>
+AWS_SECRET_ACCESS_KEY=<secret>
+EOF
+sudo chmod 600 /etc/hr-backup.env
+
+# 3) สร้างที่เก็บ (ครั้งเดียว) แล้วลอง backup
+sudo bash -c 'set -a; source /etc/hr-backup.env; restic init'
+sudo bash /opt/hr/scripts/backup.sh
+
+# 4) ให้รันทุกคืนตี 2 และเช็คพื้นที่ disk ทุกชั่วโมง
+sudo tee /etc/cron.d/hr >/dev/null <<'EOF'
+0 2 * * * root bash /opt/hr/scripts/backup.sh 2>&1 | logger -t hr-backup
+15 * * * * root bash /opt/hr/scripts/check-disk.sh
+EOF
+```
+
+ดูผล backup: `journalctl -t hr-backup --since today` · ดูรายการ backup: `sudo bash -c 'set -a; source /etc/hr-backup.env; restic snapshots'`
+
+**ทดสอบกู้คืนอย่างน้อยเดือนละครั้ง** (backup ที่กู้ไม่ได้ = ไม่มี backup):
+
+```bash
+sudo bash -c 'set -a; source /etc/hr-backup.env; restic restore latest --target /tmp/hr-restore'
+ls -lh /tmp/hr-restore/tmp/hr-backup.*/      # ต้องมี hr.dump และ uploads.tar
+sudo rm -rf /tmp/hr-restore                  # ลบทิ้งหลังตรวจ (มีข้อมูลส่วนบุคคล)
+```
+
+กู้ฐานข้อมูลจริง (เมื่อจำเป็นเท่านั้น ข้อมูลปัจจุบันจะถูกแทนที่):
+
+```bash
+hr stop app
+hr exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < hr.dump
+hr exec -T app tar -C /data -xf - < uploads.tar   # ไฟล์อัปโหลด (ถ้ากู้ด้วย)
+hr start app
+```
+
+## 6. อัปเดตระบบเมื่อมีโค้ดใหม่ (หลัง merge PR)
+
+```bash
+cd /opt/hr
+sudo bash scripts/backup.sh               # backup ก่อนอัปเดตทุกครั้ง
+git pull
+hr build
+hr --profile tools build tools
+hr --profile tools run --rm tools         # migration ใหม่ (ถ้ามี)
+hr up -d
+hr ps && hr logs --tail 50 app
+```
+
+ย้อนกลับเมื่ออัปเดตแล้วพัง: `git log --oneline` หา commit ก่อนหน้า แล้ว `git checkout <commit>` + `hr build` + `hr up -d`
+(ถ้า migration เปลี่ยนตารางไปแล้ว ให้กู้ฐานข้อมูลจาก backup ที่ทำก่อนอัปเดต)
+
+## 7. ดูปัญหา
+
+| อาการ | ตรวจ |
+| --- | --- |
+| ทุกหน้าตอบ 500 | `hr logs --tail 100 app` (ค่าตั้งผิด เช่น UPLOAD_DIR หรือ DATABASE_URL) |
+| เปิดเว็บไม่ได้ / ไม่มี HTTPS | DNS ชี้ถูกไหม (`nslookup`), ufw เปิด 80/443 ไหม (`sudo ufw status`), `hr logs caddy` |
+| disk ใกล้เต็ม | `df -h /`, `docker system df`, ลบ image เก่า: `docker image prune -f` |
+| เข้าสู่ระบบบ่อยแล้วโดนบล็อก | ระบบกันเดารหัสผ่าน (3 ครั้งต่อ 10 วินาที) รอสักครู่แล้วลองใหม่ |
+
+log ของ Docker จำกัดขนาดไว้แล้ว (กล่องละไม่เกิน 50 MB) ไม่ต้องลบเอง

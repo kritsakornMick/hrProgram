@@ -33,6 +33,10 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+!.env.production.example
+
+# backup ที่สร้างบนเครื่อง (มีข้อมูลจริง)
+/backups
 
 # vercel
 .vercel

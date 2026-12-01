@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: hr_dev
       POSTGRES_DB: hr
     ports:
-      - "5432:5432"
+      # เปิดเฉพาะในเครื่องตัวเอง (127.0.0.1) ไม่ให้เครื่องอื่นในวงแลนเข้าฐานข้อมูลได้
+      - "127.0.0.1:5432:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
 
@@ -17,7 +18,7 @@ services:
     image: gotenberg/gotenberg:8
     restart: unless-stopped
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
 
 volumes:
   dbdata:
