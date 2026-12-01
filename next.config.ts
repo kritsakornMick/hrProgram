@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   // หน้าที่อ่าน cookie/session จะ render ตอนมี request ทุกครั้ง ซึ่งเข้าใจง่ายกว่าสำหรับทีม
   cacheComponents: false,
   output: "standalone",
+  logging: {
+    // ตอน npm run dev Next.js พิมพ์ค่าที่ส่งเข้า Server Action ทุกตัวลง terminal (รหัสผ่าน เลขบัตร ฯลฯ)
+    // log ใน terminal มักถูกแคปจอหรือวางให้ AI ช่วยดู จึงปิดไว้
+    serverFunctions: false,
+  },
   experimental: {
     serverActions: {
       // ค่าเริ่มต้น 1 MB ไม่พอสำหรับรูปจากมือถือ: รูปพนักงาน + ลายเซ็น รูปละไม่เกิน 5 MB (ดู src/lib/upload-rules.ts)
