@@ -27,11 +27,13 @@ export function GuaranteeContractDocument({
   values,
   parties,
   size,
+  isPrint = false,
 }: {
   no: number | null
   values: GuaranteeContractInput
   parties: GuaranteeContractParties | null
   size?: "fit" | "actual"
+  isPrint?: boolean
 }) {
   const companyName = parties?.company?.nameTh ?? SITE.companyName
   const guarantorId = values.guarantorNationalId ? formatNationalId(values.guarantorNationalId) : ""
@@ -41,6 +43,13 @@ export function GuaranteeContractDocument({
 
   return (
     <A4Sheet size={size}>
+      {/* TODO(HR): ข้อ 2–4 ของสัญญาค้ำประกันยังเป็นข้อความร่างที่เขียนขึ้นเอง ต้องยืนยันข้อความจริงจาก HR ก่อนใช้งานจริง */}
+      {!isPrint && (
+        <div className="mb-[1em] rounded-md border border-brand-orange/40 bg-tint-orange px-[0.8em] py-[0.45em] text-[0.75em] text-brand-orange print:hidden">
+          <strong>ร่าง (รอยืนยันจาก HR):</strong> ข้อความข้อ 2–4 เป็นข้อความชั่วคราว กรุณายืนยันข้อความสัญญาค้ำประกันฉบับจริงจาก HR ก่อนนำไปลงนามจริง
+        </div>
+      )}
+
       <DocTitle>สัญญาค้ำประกันบุคคลเข้าทำงาน</DocTitle>
 
       <div className="mb-[1.2em] ml-auto w-fit">
@@ -112,16 +121,19 @@ export function GuaranteeContractDocument({
         ในสภาพลูกจ้างของบริษัทโดยตลอด
       </p>
 
+      {/* TODO(HR): ข้อ 2 แต่งขึ้นเองชั่วคราว รอข้อความสัญญาค้ำประกันจริงจาก HR */}
       <p className="mt-[1em] indent-[3em]">
         <strong>ข้อ 2.</strong> ข้าพเจ้ายอมรับรู้และยินดีรับผิดชอบต่อความเสียหายใดๆ อันเกิดกับการกระทำผิดระเบียบข้อบังคับของบริษัท
         ความประมาทเลินเล่อ และ/หรือโดยทุจริตที่เกิดแก่บริษัท และ/หรือบุคคลภายนอก ทั้งนี้ เฉพาะความเสียหายอันเกิดจากเหตุนอกเหนือจากการปฏิบัติงานตามสมควร
       </p>
 
+      {/* TODO(HR): ข้อ 3 แต่งขึ้นเองชั่วคราว รอข้อความสัญญาค้ำประกันจริงจาก HR */}
       <p className="mt-[1em] indent-[3em]">
         <strong>ข้อ 3.</strong> หากความเสียหายดังกล่าวสามารถประเมินเป็นมูลค่าได้ ข้าพเจ้ายอมเป็นผู้ชดใช้ค่าเสียหายตามมูลค่านั้นให้แก่บริษัท
         พร้อมดอกเบี้ย ค่าปรับ (ถ้ามี) รวมถึงภาระค่าใช้จ่ายอื่นใดในระหว่างดำเนินการเรียกร้องค่าเสียหายจนครบถ้วน
       </p>
 
+      {/* TODO(HR): ข้อ 4 แต่งขึ้นเองชั่วคราว รอข้อความสัญญาค้ำประกันจริงจาก HR */}
       <p className="mt-[1em] indent-[3em]">
         <strong>ข้อ 4.</strong> ข้าพเจ้ายินยอมผูกพันตนตามสัญญาค้ำประกันฉบับนี้ โดยจะไม่เพิกถอนประกันตลอดระยะเวลาที่ผู้ถูกค้ำประกันยังคงสถานภาพลูกจ้างของบริษัท
       </p>

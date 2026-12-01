@@ -5,14 +5,14 @@ import { formatThaiDateFull } from "@/lib/dates"
 import type { AssignmentInput } from "./schema"
 
 /*
- * หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (1 หน้า A4) ตาม rpt-หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน ใน Access
- * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /assignment-letters/[id]/print และหน้า /documents
- * ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
+- หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (1 หน้า A4) ตาม rpt-หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน ใน Access
+- ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /assignment-letters/[id]/print และหน้า /documents
+- ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
  *
- * TODO(HR): ข้อความเรียบเรียงจากหน้าฟอร์ม Access ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
- *   - ประโยคปิดท้าย "จึงเรียนมาเพื่อโปรดพิจารณา" และ "ขอแสดงความนับถือ"
- * TODO(Tech Lead, ขั้น 2): หัวกระดาษ/ท้ายกระดาษเป็นรูป (company.headerImage/footerImage),
- *   รูปถ่ายผู้สมัคร (ไฟล์แนบ PHOTO) และลายเซ็นพนักงาน (staff.signaturePath) หลังทำ module เก็บไฟล์
+- TODO(HR): ข้อความเรียบเรียงจากหน้าฟอร์ม Access ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+-   - ประโยคปิดท้าย "จึงเรียนมาเพื่อโปรดพิจารณา" และ "ขอแสดงความนับถือ"
+- TODO(Tech Lead, ขั้น 2): หัวกระดาษ/ท้ายกระดาษเป็นรูป (company.headerImage/footerImage),
+-   รูปถ่ายผู้สมัคร (ไฟล์แนบ PHOTO) และลายเซ็นพนักงาน (staff.signaturePath) หลังทำ module เก็บไฟล์
  */
 
 const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
@@ -38,6 +38,7 @@ export function AssignmentDocument({
   parties,
   issuer,
   size,
+  isPrint = false,
 }: {
   /** ลำดับที่หนังสือ (ยังไม่บันทึก = null) */
   no: number | null
@@ -47,12 +48,19 @@ export function AssignmentDocument({
   /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
   issuer: { name: string; position: string } | null
   size?: "fit" | "actual"
+  isPrint?: boolean
 }) {
   const e = parties?.employee
   const company = parties?.company
 
   return (
     <A4Sheet size={size}>
+      {!isPrint && (
+        <div className="mb-[1em] rounded-md border border-brand-orange/40 bg-tint-orange px-[0.8em] py-[0.45em] text-[0.75em] text-brand-orange print:hidden">
+          <strong>ร่าง (รอยืนยันจาก HR):</strong> ข้อความและประโยคปิดท้ายในหนังสือฉบับนี้ยังรอเทียบกับแบบฟอร์มจริงจาก HR
+        </div>
+      )}
+
       {/* หัวกระดาษ (ชั่วคราวเป็นตัวอักษร จนกว่าจะอัปโหลดรูปหัวกระดาษได้) */}
       <header className="mb-[1.2em] border-b-2 border-current pb-[0.5em] text-center">
         <p className="text-[1.25em] leading-snug font-bold">{company?.name || " "}</p>

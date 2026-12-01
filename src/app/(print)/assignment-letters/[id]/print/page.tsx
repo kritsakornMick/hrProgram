@@ -13,9 +13,9 @@ import { requirePageRole } from "@/lib/session"
 export const metadata: Metadata = { title: "พิมพ์หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
 
 /**
- * หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (กระดาษ A4 ขนาดจริง)
- * ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
- * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
+- หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (กระดาษ A4 ขนาดจริง)
+- ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
+- ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintAssignmentPage({ params, searchParams }: PageProps<"/assignment-letters/[id]/print">) {
   const user = await requirePageRole(ASSIGNMENT_EDITORS)
@@ -40,7 +40,7 @@ export default async function PrintAssignmentPage({ params, searchParams }: Page
       <PrintToolbar title={`หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน ลำดับที่ ${record.id}`} autoPrint={auto === "1"} />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <AssignmentDocument no={record.id} values={toAssignmentInput(record)} parties={parties} issuer={issuer} />
+        <AssignmentDocument no={record.id} values={toAssignmentInput(record)} parties={parties} issuer={issuer} isPrint />
       </A4Frame>
     </>
   )

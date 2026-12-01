@@ -12,9 +12,9 @@ import { requirePageRole } from "@/lib/session"
 export const metadata: Metadata = { title: "พิมพ์หนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
 
 /**
- * หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (กระดาษ A4 ขนาดจริง)
- * ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
- * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
+- หน้าพิมพ์หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (กระดาษ A4 ขนาดจริง)
+- ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
+- ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintReferralPage({ params, searchParams }: PageProps<"/interview-referrals/[id]/print">) {
   const user = await requirePageRole(REFERRAL_EDITORS)
@@ -39,7 +39,7 @@ export default async function PrintReferralPage({ params, searchParams }: PagePr
       <PrintToolbar title={`หนังสือส่งตัวเพื่อเข้าสัมภาษณ์ ลำดับที่ ${record.id}`} autoPrint={auto === "1"} />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <ReferralDocument no={record.id} values={toReferralInput(record)} parties={parties} issuer={issuer} />
+        <ReferralDocument no={record.id} values={toReferralInput(record)} parties={parties} issuer={issuer} isPrint />
       </A4Frame>
     </>
   )

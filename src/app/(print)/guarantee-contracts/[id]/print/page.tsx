@@ -13,9 +13,9 @@ import { requirePageRole } from "@/lib/session"
 export const metadata: Metadata = { title: "พิมพ์สัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
 /**
- * หน้าพิมพ์สัญญาค้ำประกันบุคคลเข้าทำงาน (กระดาษ A4 ขนาดจริง)
- * ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
- * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
+- หน้าพิมพ์สัญญาค้ำประกันบุคคลเข้าทำงาน (กระดาษ A4 ขนาดจริง)
+- ใช้ข้อมูลที่บันทึกแล้วเท่านั้น และบันทึก audit "export" ทุกครั้งที่เปิด (มีเลขบัตรเต็ม = PDPA)
+- ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintGuaranteeContractPage({
   params,
@@ -41,7 +41,7 @@ export default async function PrintGuaranteeContractPage({
       />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <GuaranteeContractDocument no={record.id} values={toGuaranteeContractInput(record)} parties={parties} />
+        <GuaranteeContractDocument no={record.id} values={toGuaranteeContractInput(record)} parties={parties} isPrint />
       </A4Frame>
     </>
   )

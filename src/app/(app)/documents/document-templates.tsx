@@ -201,6 +201,15 @@ function MissingRecordBanner({ message, isPrint }: { message: string; isPrint: b
   )
 }
 
+function DraftTextBanner({ message, isPrint }: { message: string; isPrint: boolean }) {
+  if (isPrint) return null
+  return (
+    <div className="mb-[1em] rounded-lg border border-brand-orange/40 bg-tint-orange px-[1em] py-[0.6em] text-[0.75em] text-brand-orange print:hidden">
+      <strong>ร่าง (รอยืนยันจาก HR):</strong> {message}
+    </div>
+  )
+}
+
 export function DocumentPreviewSheet({
   applicant,
   docType,
@@ -237,6 +246,7 @@ export function DocumentPreviewSheet({
         }
         parties={bgDoc?.parties ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -270,6 +280,7 @@ export function DocumentPreviewSheet({
         parties={refDoc?.parties ?? null}
         issuer={refDoc?.issuer ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -303,6 +314,7 @@ export function DocumentPreviewSheet({
         parties={asgDoc?.parties ?? null}
         issuer={asgDoc?.issuer ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -327,6 +339,7 @@ export function DocumentPreviewSheet({
         values={gcDoc?.values ?? createEmptyGuaranteeContract("")}
         parties={gcDoc?.parties ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -512,7 +525,8 @@ export function DocumentPreviewSheet({
               </p>
               <div className="rounded-lg border p-[0.8em]">
                 <p>
-                  1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม: <strong>{valOrDots(applicant.consentCriminalCheck, "ยินยอม")}</strong>
+                  1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม:{" "}
+                  <strong>{valOrDots(applicant.consentCriminalCheck, "ยินยอม")}</strong>
                 </p>
                 <p>
                   2. ความยินยอมเพื่อตรวจสุขภาพ: <strong>{valOrDots(applicant.consentHealthCheck, "ยินยอม")}</strong>
@@ -539,6 +553,10 @@ export function DocumentPreviewSheet({
           */}
           {docType === "หนังสือให้ความยินยอม" && (
             <>
+              <DraftTextBanner
+                message="ข้อความในหนังสือให้ความยินยอมฉบับนี้เขียนขึ้นชั่วคราว รอเทียบกับแบบฟอร์มจริงของ HR"
+                isPrint={isPrint}
+              />
               <p className="indent-[2em]">
                 ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
                 ตำแหน่ง <strong>{valOrDots(interview?.position || applicant.position)}</strong>
@@ -566,8 +584,12 @@ export function DocumentPreviewSheet({
           */}
           {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
             <>
+              <DraftTextBanner
+                message="อยู่ระหว่างรอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR (ปัจจุบันแสดงข้อความแจ้ง PDPA ชั่วคราว)"
+                isPrint={isPrint}
+              />
               <p className="indent-[2em]">
-                <strong>{companyName}</strong> (&ldquo;บริษัท&rdquo;)
+                <strong>{companyName}</strong> (“บริษัท”)
                 ให้ความสำคัญกับการคุ้มครองข้อมูลส่วนบุคคลของท่านตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)
                 จึงขอแจ้งรายละเอียดการเก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของท่าน ดังนี้
               </p>
@@ -607,9 +629,9 @@ export function DocumentPreviewSheet({
               <p className="indent-[2em]">
                 สัญญาฉบับนี้ทำขึ้น ณ <strong>{companyName}</strong> เมื่อวันที่{" "}
                 <strong>{dateLongOrDots(interview?.employmentContract?.contractDate || interview?.startDate)}</strong> ระหว่าง{" "}
-                <strong>{companyName}</strong> ซึ่งต่อไปในสัญญานี้เรียกว่า &ldquo;นายจ้าง&rdquo; ฝ่ายหนึ่ง กับ{" "}
+                <strong>{companyName}</strong> ซึ่งต่อไปในสัญญานี้เรียกว่า “นายจ้าง” ฝ่ายหนึ่ง กับ{" "}
                 <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                อยู่บ้านเลขที่ {applicantAddress} ซึ่งต่อไปในสัญญานี้เรียกว่า &ldquo;ลูกจ้าง&rdquo; อีกฝ่ายหนึ่ง
+                อยู่บ้านเลขที่ {applicantAddress} ซึ่งต่อไปในสัญญานี้เรียกว่า “ลูกจ้าง” อีกฝ่ายหนึ่ง
               </p>
               <p className="indent-[2em]">
                 <strong>ข้อ 1. การจ้างและตำแหน่งงาน:</strong> นายจ้างตกลงรับลูกจ้างเข้าทำงานในตำแหน่ง{" "}
