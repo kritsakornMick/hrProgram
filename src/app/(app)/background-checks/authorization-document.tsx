@@ -3,13 +3,12 @@ import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import type { BackgroundCheckInput } from "./schema"
-import type { DocumentParties } from "./types"
 
 /*
  * หนังสือมอบอำนาจ + หนังสือยินยอมในการเข้าตรวจดูข้อมูลข่าวสารส่วนบุคคล (ประวัติอาชญากรรม)
  * อยู่ใน 1 หน้า A4 ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
  * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /background-checks/[id]/print และหน้า /documents
- * ไม่มี hook / ไม่ดึงข้อมูลเอง รับข้อมูลทั้งหมดทาง props
+ * ไม่มี hook / ไม่ดึงข้อมูลเอง ทุกช่องมาจาก values (ค่าในฟอร์ม)
  *
  * TODO(HR): ภาพแบบฟอร์มถูกตัดด้านขวาเกือบทุกบรรทัด คำที่ขาดเรียบเรียงต่อให้ครบประโยค (ระบุใน comment แต่ละย่อหน้า)
  *   ต้องเทียบกับฉบับจริงที่พิมพ์จาก Access ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
@@ -48,21 +47,17 @@ function PlaceAndDate({ place, date }: { place?: string; date: string }) {
 
 export function AuthorizationDocument({
   values,
-  parties,
   size,
   isPrint = false,
 }: {
   /** เลขที่หนังสือ (แบบฟอร์ม Access ไม่พิมพ์เลขที่ เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม) */
   no: number | null
   values: BackgroundCheckInput
-  /** ข้อมูลจากการสัมภาษณ์ที่เลือก (ยังไม่เลือก = null แสดงช่องว่าง) */
-  parties: DocumentParties | null
   size?: "fit" | "actual"
   /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
-  const g = parties?.grantor
-  const grantorId = g?.nationalId ? formatNationalId(g.nationalId) : ""
+  const grantorId = values.grantorNationalId ? formatNationalId(values.grantorNationalId) : ""
   const granteeId = values.granteeNationalId ? formatNationalId(values.granteeNationalId) : ""
   const purpose = values.purpose.trim() || DEFAULT_PURPOSE
 
@@ -78,20 +73,20 @@ export function AuthorizationDocument({
         <div className="text-[0.86em] leading-[1.5]">
           {/* ---------------- หนังสือมอบอำนาจ ---------------- */}
           <SectionTitle>หนังสือมอบอำนาจ</SectionTitle>
-          <PlaceAndDate place={parties?.place} date={values.documentDate} />
+          <PlaceAndDate place={values.place} date={values.documentDate} />
 
           {/* [อายุ] [จให้] [ย] [ประชาชน] [นาจลง] [บประ] [าชญากร] [ว] */}
           <p className="indent-[3em]">
             ข้าพเจ้า
-            <Blank value={g?.fullName} width={13} />
+            <Blank value={values.grantorName} width={13} />
             หมายเลขบัตรประจำตัวประชาชน
             <Blank value={grantorId} width={10} />
             ออกให้
             <Blank value={values.grantorIdIssuedBy} width={8} />
             วันที่หมดอายุ
-            <Blank value={formatThaiDateFull(g?.idCardExpiresAt)} width={8} />
+            <Blank value={formatThaiDateFull(values.grantorIdExpiresAt)} width={8} />
             มอบอำนาจให้
-            <Blank value={parties?.place} width={13} />
+            <Blank value={values.place} width={13} />
             โดย
             <Blank value={values.granteeName} width={12} />
             หมายเลขบัตรประจำตัวประชาชน
@@ -114,7 +109,7 @@ export function AuthorizationDocument({
           </p>
 
           <div className="mt-[1.2em] grid grid-cols-2 gap-x-[2em] gap-y-[1em]">
-            <Signature role="ผู้มอบอำนาจ" name={g?.fullName} />
+            <Signature role="ผู้มอบอำนาจ" name={values.grantorName} />
             <Signature role="ผู้รับมอบอำนาจ" name={values.granteeName} />
             <Signature role="พยาน" />
             <Signature role="พยาน" />
@@ -132,35 +127,35 @@ export function AuthorizationDocument({
             <SectionTitle sub="(ผ่านหน่วยงาน/บริษัท)">
               หนังสือยินยอมในการเข้าตรวจดูข้อมูลข่าวสารส่วนบุคคล (ประวัติอาชญากรรม)
             </SectionTitle>
-            <PlaceAndDate place={parties?.place} date={values.documentDate} />
+            <PlaceAndDate place={values.place} date={values.documentDate} />
 
             <p className="indent-[3em]">
               ข้าพเจ้า
-              <Blank value={g?.fullName} width={13} />
+              <Blank value={values.grantorName} width={13} />
               หมายเลขบัตรประจำตัวประชาชน
               <Blank value={grantorId} width={10} />
               อยู่บ้านเลขที่
-              <Blank value={g?.addressNo} width={4} />
+              <Blank value={values.grantorAddressNo} width={4} />
               หมู่
-              <Blank value={g?.moo} width={3} />
+              <Blank value={values.grantorMoo} width={3} />
               ถนน
-              <Blank value={g?.road} width={7} />
+              <Blank value={values.grantorRoad} width={7} />
               ตำบล/แขวง
-              <Blank value={g?.subdistrict} width={7} />
+              <Blank value={values.grantorSubdistrict} width={7} />
               อำเภอ/เขต
-              <Blank value={g?.district} width={7} />
+              <Blank value={values.grantorDistrict} width={7} />
               จังหวัด
-              <Blank value={g?.province} width={7} />
+              <Blank value={values.grantorProvince} width={7} />
               โทรศัพท์
-              <Blank value={g?.phone} width={8} />
+              <Blank value={values.grantorPhone} width={8} />
             </p>
 
             {/* [ให้] [ห้างร้าน ตั้งอยู่ ...] [พเจ้าขอ] [ติอาชญากรรม) ของข้าพเจ้าได้] */}
             <p className="indent-[3em]">
               1. ข้าพเจ้ายินยอมให้
-              <Blank value={parties?.customer?.name} width={14} />
+              <Blank value={values.consentToName} width={14} />
               ซึ่งเป็นหน่วยงานของรัฐ หรือบริษัท ห้างร้าน ตั้งอยู่
-              <Blank value={parties?.customer?.address} width={18} />
+              <Blank value={values.consentToAddress} width={18} />
               ซึ่งเป็นหน่วยงานที่ข้าพเจ้าขออนุญาต หรือสมัครงาน มีสิทธิ์ดำเนินการใดๆ เข้าตรวจดูข้อมูลข่าวสารส่วนบุคคล
               (ประวัติอาชญากรรม) ของข้าพเจ้าได้
             </p>
@@ -178,7 +173,7 @@ export function AuthorizationDocument({
             </p>
 
             <div className="mx-auto mt-[1.2em] w-1/2">
-              <Signature role="ผู้ให้ความยินยอม" name={g?.fullName} />
+              <Signature role="ผู้ให้ความยินยอม" name={values.grantorName} />
             </div>
 
             {/* ส่วนท้ายของหมายเหตุถูกตัดในภาพ */}

@@ -36,7 +36,7 @@ export default async function EditBackgroundCheckPage({ params }: PageProps<"/ba
       <BackgroundCheckForm
         key={record.id}
         recordId={record.id}
-        defaultValues={toBackgroundCheckInput(record)}
+        defaultValues={toBackgroundCheckInput(record, parties)}
         interviewOptions={interviewOptions}
         initialParties={parties}
       />

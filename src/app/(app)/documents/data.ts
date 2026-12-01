@@ -1,6 +1,7 @@
 import "server-only"
 import { toAssignmentInput } from "@/app/(app)/assignment-letters/data"
 import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
+import { emptyBackgroundCheck, partyFieldsFrom } from "@/app/(app)/background-checks/schema"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/schema"
 import { getReferralParties, toReferralInput } from "@/app/(app)/interview-referrals/data"
@@ -299,24 +300,16 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           backgroundCheckDoc: bgRow
             ? {
                 no: bgRow.id,
-                values: toBackgroundCheckInput(bgRow),
-                parties: bgParties,
+                values: toBackgroundCheckInput(bgRow, bgParties),
               }
             : bgParties
               ? {
                   no: null,
                   values: {
+                    ...emptyBackgroundCheck,
                     interviewId: String(interview.id),
-                    documentDate: "",
-                    grantorIdIssuedBy: "",
-                    granteeName: "",
-                    granteeNationalId: "",
-                    granteeIdIssuedBy: "",
-                    granteeIdExpiresAt: "",
-                    effectiveDate: "",
-                    purpose: "",
+                    ...partyFieldsFrom(bgParties),
                   },
-                  parties: bgParties,
                 }
               : null,
           interviewReferralDoc: refRow
