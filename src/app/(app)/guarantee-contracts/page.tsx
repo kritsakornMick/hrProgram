@@ -1,8 +1,9 @@
 import { Pencil, Plus, Printer, Search, ShieldCheck } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -10,16 +11,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { maskNationalId } from "@/lib/pdpa"
+import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteGuaranteeContractButton } from "./delete-button"
+import { parseId } from "@/lib/validators"
+import { deleteGuaranteeContract } from "./actions"
 import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
-import { parsePositiveInt } from "./schema"
 
 export const metadata: Metadata = { title: "สัญญาค้ำประกันบุคคลเข้าทำงาน" }
-
-const PAGE_SIZE = 20
 
 export default async function GuaranteeContractsPage({ searchParams }: PageProps<"/guarantee-contracts">) {
   const user = await requireUser()
@@ -27,14 +26,15 @@ export default async function GuaranteeContractsPage({ searchParams }: PageProps
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
-  const numericId = query ? parsePositiveInt(query.replace(/^GC-0*/i, "")) : null
+  const numericId = query ? parseId(query.replace(/^GC-0*/i, "")) : null
+  const guarantorNationalId = nationalIdSearchTerm(query)
 
   const where: Prisma.GuaranteeContractWhereInput | undefined = query
     ? {
         OR: [
           ...(numericId ? [{ id: numericId }] : []),
           { guarantorName: { contains: query, mode: "insensitive" } },
-          { guarantorNationalId: { contains: query } },
+          ...(guarantorNationalId ? [{ guarantorNationalId }] : []),
           { guarantorPhone: { contains: query } },
           { interview: { documentCheck: { applicant: { fullNameTh: { contains: query, mode: "insensitive" } } } } },
           { interview: { customer: { name: { contains: query, mode: "insensitive" } } } },
@@ -172,7 +172,7 @@ export default async function GuaranteeContractsPage({ searchParams }: PageProps
                           >
                             <Pencil />
                           </Link>
-                          <DeleteGuaranteeContractButton id={r.id} label={`${contractNo} (${guarantorName})`} />
+                          <DeleteButton action={deleteGuaranteeContract.bind(null, r.id)} title="ลบสัญญาค้ำประกัน" subject={`สัญญาค้ำประกัน “${contractNo} (${guarantorName})”`} ariaLabel={`ลบสัญญา ${contractNo} (${guarantorName})`} />
                         </div>
                       </TableCell>
                     )}

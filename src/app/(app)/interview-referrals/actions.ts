@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit, auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { getReferralParties, toReferralData } from "./data"
 import { REFERRAL_EDITORS } from "./permissions"
 import { referralSchema, type ReferralInput } from "./schema"
@@ -17,12 +18,6 @@ import type { ReferralParties } from "./types"
  */
 
 const ENTITY = "interview_referral"
-const MAX_DB_INT = 2_147_483_647
-
-function isValidId(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= MAX_DB_INT
-}
-
 /** การสัมภาษณ์และพนักงานที่เลือกต้องมีอยู่จริง (คืนข้อผิดพลาดของช่องนั้น หรือ null ถ้าผ่าน) */
 async function checkReferences(data: ReferralInput): Promise<ActionResult<never> | null> {
   const [interview, staff] = await Promise.all([
@@ -70,7 +65,7 @@ export async function updateReferral(id: number, input: ReferralInput): Promise<
   const access = await requireRole(REFERRAL_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const parsed = referralSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -91,7 +86,7 @@ export async function deleteReferral(id: number): Promise<ActionResult> {
   const access = await requireRole(REFERRAL_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const deleted = await db.interviewReferralLetter.deleteMany({ where: { id } })
   if (deleted.count === 0) return { ok: false, error: "ไม่พบหนังสือนี้ อาจถูกลบไปแล้ว" }
 
@@ -108,7 +103,7 @@ export async function loadReferralParties(interviewId: number): Promise<ActionRe
   const access = await requireRole(REFERRAL_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!isValidId(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
+  if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
 
   const parties = await getReferralParties(interviewId)
   if (!parties) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก อาจถูกลบไปแล้ว" }

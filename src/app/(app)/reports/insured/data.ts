@@ -2,14 +2,16 @@ import "server-only"
 import dayjs from "dayjs"
 import customParseFormat from "dayjs/plugin/customParseFormat"
 import utc from "dayjs/plugin/utc"
+import { INTERVIEW_PASSED } from "@/app/(app)/interviews/schema"
 import type { Prisma } from "@/generated/prisma/client"
 import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 
 dayjs.extend(customParseFormat)
 dayjs.extend(utc)
 
-export const INSURED_REPORT_ROLES = ["admin", "hr"] as const
+export const INSURED_REPORT_ROLES = HR_ROLES
 export const INSURED_REPORT_PAGE_SIZE = 20
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -130,7 +132,7 @@ export function resolveInsuredReportFilters(input: InsuredReportFilterInput): Re
 
   const filters: Prisma.InterviewWhereInput[] = [
     { startDate: { not: null, gte: startDate, lte: stopDate } },
-    { result: "ผ่าน" },
+    { result: INTERVIEW_PASSED },
   ]
 
   if (query) {

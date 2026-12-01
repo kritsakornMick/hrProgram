@@ -8,13 +8,11 @@ import { parseDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
 import { deleteUpload, saveImage } from "@/lib/storage"
-import { emptyToNull } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { DOCUMENT_CHECK_EDITORS } from "./permissions"
 import { documentCheckSchema, type DocumentCheckInput, type DocumentCheckParsed } from "./schema"
 
 const ENTITY = "document_check"
-const MAX_DB_INT = 2_147_483_647
-
 function toDbData(parsed: DocumentCheckParsed) {
   const normalized = emptyToNull({
     carLicenseType: parsed.hasCarLicense ? parsed.carLicenseType : "",
@@ -96,7 +94,7 @@ export async function updateDocumentCheck(id: number, input: DocumentCheckInput)
   const access = await requireRole(DOCUMENT_CHECK_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
+  if (!isValidInt4Id(id)) {
     return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
   }
 
@@ -158,7 +156,7 @@ export async function deleteDocumentCheck(id: number): Promise<ActionResult> {
   const access = await requireRole(DOCUMENT_CHECK_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
+  if (!isValidInt4Id(id)) {
     return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
   }
 
@@ -204,7 +202,7 @@ export async function saveDocumentCheckPhoto(id: number, formData: FormData): Pr
   const access = await requireRole(DOCUMENT_CHECK_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!Number.isInteger(id) || id <= 0 || id > MAX_DB_INT) return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
+  if (!isValidInt4Id(id)) return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
 
   const record = await db.documentCheck.findUnique({ where: { id }, select: { id: true } })
   if (!record) return { ok: false, error: "ไม่พบแบบตรวจเอกสารนี้ อาจถูกลบไปแล้ว" }

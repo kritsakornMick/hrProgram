@@ -45,7 +45,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createApplicant, updateApplicant } from "./actions"
 import {
   CAR_LICENSE_TYPES,
@@ -86,11 +88,6 @@ const GRID_EDUCATION = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @xl:grid-cols-24"
 const GRID_WORK = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @2xl:grid-cols-24"
 const GRID_CONTACT = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @3xl:grid-cols-3"
 
-/** เลขบัตร: เก็บเป็นตัวเลข 13 หลัก แสดงเป็น 1-2345-67890-12-3 */
-function formatNationalId(value: string) {
-  const d = value.replace(/\D/g, "")
-  return [d.slice(0, 1), d.slice(1, 5), d.slice(5, 10), d.slice(10, 12), d.slice(12, 13)].filter(Boolean).join("-")
-}
 const parseNationalId = (typed: string) => typed.replace(/\D/g, "").slice(0, 13)
 
 type Props = {
@@ -132,9 +129,9 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
 
   function onValid(values: ApplicantInput, mode: SaveMode) {
     startTransition(async () => {
-      const result = applicantId
-        ? await updateApplicant(applicantId, values, mode)
-        : await createApplicant(values, mode)
+      const result = await runAction(() =>
+        applicantId ? updateApplicant(applicantId, values, mode) : createApplicant(values, mode),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -159,7 +156,7 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
 
   return (
     <RequiredFieldsProvider isRequired={isRequiredField}>
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault()
           save("submit")

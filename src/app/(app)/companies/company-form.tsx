@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createCompany, updateCompany } from "./actions"
 import { companySchema, type CompanyInput } from "./schema"
 
@@ -29,7 +30,7 @@ export function CompanyForm({ companyId, defaultValues }: Props) {
 
   function onSubmit(values: CompanyInput) {
     startTransition(async () => {
-      const result = companyId ? await updateCompany(companyId, values) : await createCompany(values)
+      const result = await runAction(() => (companyId ? updateCompany(companyId, values) : createCompany(values)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -43,7 +44,7 @@ export function CompanyForm({ companyId, defaultValues }: Props) {
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* การ์ดที่ 1: ข้อมูลบริษัทหลัก */}
       <Card className="overflow-hidden pt-0">
         <div className="flex items-center gap-2.5 bg-primary px-6 py-3.5 text-primary-foreground">

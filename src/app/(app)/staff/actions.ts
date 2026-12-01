@@ -5,12 +5,13 @@ import { z } from "zod"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requireRole } from "@/lib/session"
 import { deleteUpload, saveImage } from "@/lib/storage"
 import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { staffSchema, type StaffInput } from "./schema"
 
-const STAFF_EDITORS = ["admin", "hr"] as const
+const STAFF_EDITORS = HR_ROLES
 
 type StaffWithRelationCounts = {
   _count: {

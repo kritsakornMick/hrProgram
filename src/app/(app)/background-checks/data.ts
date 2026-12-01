@@ -1,6 +1,6 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
 import type { BackgroundCheckInput } from "./schema"
@@ -61,30 +61,6 @@ function toParties(interview: InterviewWithParties): DocumentParties {
 export async function getDocumentParties(interviewId: number) {
   const interview = await db.interview.findUnique({ where: { id: interviewId }, select: partiesSelect })
   return interview ? toParties(interview) : null
-}
-
-/** รายการการสัมภาษณ์ให้เลือกในฟอร์ม (ล่าสุดก่อน) แสดงแค่ชื่อ วันที่ หน่วยงาน ไม่ส่งเลขบัตร/ที่อยู่ไป browser */
-export async function getInterviewOptions() {
-  const interviews = await db.interview.findMany({
-    orderBy: [{ interviewedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-    select: {
-      id: true,
-      interviewedAt: true,
-      customer: { select: { name: true } },
-      documentCheck: { select: { applicant: { select: { fullNameTh: true } } } },
-    },
-  })
-  return interviews.map((i) => ({
-    value: String(i.id),
-    label: [
-      `#${i.id}`,
-      i.documentCheck.applicant.fullNameTh,
-      i.interviewedAt ? `สัมภาษณ์ ${formatThaiDate(i.interviewedAt)}` : null,
-      i.customer?.name,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-  }))
 }
 
 /** แปลงข้อมูลจากฟอร์มเป็นข้อมูลสำหรับบันทึก */

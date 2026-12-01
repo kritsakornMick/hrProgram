@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createStaff, saveStaffImages, updateStaff } from "./actions"
 import {
   BANK_ACCOUNT_TYPES,
@@ -45,7 +46,7 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
 
   function onSubmit(values: StaffInput) {
     startTransition(async () => {
-      const result = staffId ? await updateStaff(staffId, values) : await createStaff(values)
+      const result = await runAction(() => (staffId ? updateStaff(staffId, values) : createStaff(values)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -62,7 +63,7 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
         if (photo.removed) images.set("removePhoto", "1")
         if (signature.file) images.set("signature", signature.file)
         if (signature.removed) images.set("removeSignature", "1")
-        const imageResult = await saveStaffImages(id, images)
+        const imageResult = await runAction(() => saveStaffImages(id, images))
         if (!imageResult.ok) {
           // ข้อมูลพนักงานบันทึกแล้ว ให้อยู่หน้าแก้ไขเพื่อเลือกรูปใหม่
           toast.error(`บันทึกข้อมูลแล้ว แต่บันทึกรูปไม่สำเร็จ: ${imageResult.error}`)
@@ -77,7 +78,7 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* การ์ดที่ 1: ข้อมูลส่วนตัวพนักงาน */}
       <Card className="overflow-hidden pt-0">
         <div className="flex items-center gap-2.5 bg-primary px-6 py-3.5 text-primary-foreground">

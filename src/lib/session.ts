@@ -10,6 +10,8 @@ export type CurrentUser = {
   name: string
   email: string
   role: Role
+  /** id ของ admin ที่กำลังสวมรอยเป็นผู้ใช้นี้ (ฟีเจอร์ impersonate ของ Better Auth) ไม่ได้สวมรอย = null */
+  impersonatedBy: string | null
 }
 
 export type ActionRoleResult =
@@ -21,7 +23,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session) return null
   const { id, name, email, role } = session.user as typeof session.user & { role?: string | null }
-  return { id, name, email, role: toRole(role) }
+  const { impersonatedBy } = session.session as typeof session.session & { impersonatedBy?: string | null }
+  return { id, name, email, role: toRole(role), impersonatedBy: impersonatedBy ?? null }
 })
 
 /** ใช้ในหน้าเว็บ: ถ้ายังไม่ล็อกอิน ส่งไปหน้า /login */
@@ -42,8 +45,12 @@ export async function requirePageRole(allowed: readonly Role[]): Promise<Current
 }
 
 /**
- * ใช้ใน Server Action ทุกตัวที่แก้ข้อมูล
- * คืน error ที่คาดหมายได้เป็นผลลัพธ์ เพื่อให้ฟอร์มแจ้งผู้ใช้โดยไม่ทำข้อมูลที่กรอกหาย
+ * ใช้ใน Server Action ทุกตัว เป็นขั้นแรกก่อนตรวจข้อมูลหรือแตะฐานข้อมูล
+ * คืน error ที่คาดหมายได้เป็นผลลัพธ์ (ไม่ throw) เพื่อให้ฟอร์มแจ้งผู้ใช้โดยไม่ทำข้อมูลที่กรอกหาย
+ * ตัวอย่าง:
+ *   const access = await requireRole(["admin", "hr"])
+ *   if (!access.ok) return access
+ *   const user = access.user
  */
 export async function requireRole(allowed: readonly Role[]): Promise<ActionRoleResult> {
   const user = await getCurrentUser()

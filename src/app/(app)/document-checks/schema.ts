@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { parseId } from "@/lib/validators"
 
 export const CAR_LICENSE_TYPES = [
   "ส่วนบุคคล (ท.1 / บ.1)",
@@ -12,10 +13,7 @@ export const CAR_LICENSE_TYPES = [
 const positiveIntString = z
   .string()
   .trim()
-  .refine((val) => {
-    const num = Number(val)
-    return /^\d+$/.test(val) && Number.isSafeInteger(num) && num > 0 && num <= 2_147_483_647
-  }, "รหัสอ้างอิงไม่ถูกต้อง")
+  .refine((val) => parseId(val) !== null, "รหัสอ้างอิงไม่ถูกต้อง")
 
 export const documentCheckSchema = z
   .object({
@@ -29,11 +27,7 @@ export const documentCheckSchema = z
       .trim()
       .optional()
       .default("")
-      .refine((val) => {
-        if (!val) return true
-        const num = Number(val)
-        return /^\d+$/.test(val) && Number.isSafeInteger(num) && num > 0 && num <= 2_147_483_647
-      }, "รหัสผู้ตรวจไม่ถูกต้อง"),
+      .refine((val) => !val || parseId(val) !== null, "รหัสผู้ตรวจไม่ถูกต้อง"),
     checkedAt: z.string().trim().min(1, "กรุณาระบุวันที่ตรวจเอกสาร"),
     hasPhoto: z.boolean().default(false),
     hasIdCard: z.boolean().default(false),

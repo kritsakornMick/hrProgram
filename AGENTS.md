@@ -67,12 +67,26 @@ docs/design/                ภาพดีไซน์อ้างอิง
 
 ## Server Action ต้องทำครบ 6 ขั้นทุกตัว (ดู `companies/actions.ts`)
 
-1. `requireRole([...])` เช็คสิทธิ์ก่อนเสมอ
+1. `requireRole([...])` เช็คสิทธิ์ก่อนเสมอ ตัวนี้คืนผลลัพธ์ ไม่ throw ต้องเช็คแล้ว return ทันที:
+   `const access = await requireRole([...]); if (!access.ok) return access; const user = access.user`
+   (`src/proxy.ts` ปล่อย Server Action ผ่านโดยไม่เช็ค cookie การเช็คนี้จึงเป็นด่านเดียว ห้ามลืม)
 2. `schema.safeParse(input)` ตรวจข้อมูลซ้ำฝั่ง server
 3. บันทึกด้วย `db` (ใช้ `emptyToNull` แปลงช่องว่างเป็น null)
-4. `audit(user, action, entity, id)` บันทึกประวัติ
+4. `audit(user, action, entity, id)` บันทึกประวัติ (โมดูลใหม่ให้ทำใน `db.$transaction` แล้วส่ง `tx` เป็นตัวสุดท้าย
+   ข้อมูลกับประวัติจะสำเร็จหรือยกเลิกพร้อมกัน ดูตัวอย่าง `employment-contracts/actions.ts`)
 5. `revalidatePath(...)`
 6. คืนค่าแบบ `ActionResult` (`{ ok: true, message }` หรือ `{ ok: false, error, fieldErrors }`)
+
+ฝั่งฟอร์ม (Client Component):
+
+- เรียก action ผ่าน `runAction` จาก `@/lib/run-action` เสมอ เช่น
+  `const result = await runAction(() => (id ? updateX(id, values) : createX(values)))`
+  (ถ้าเน็ตหลุดหรือ server ล่ม ฟอร์มจะแสดงข้อความแทนการพังทั้งหน้า และข้อมูลที่กรอกไม่หาย)
+- `<form>` ที่กรอกข้อมูลใส่ `method="post"` เสมอ (ถ้ากดบันทึกก่อน JS โหลดเสร็จ เบราว์เซอร์จะส่งฟอร์มเอง
+  แบบ GET ทำให้รหัสผ่าน/เลขบัตรไปอยู่ใน URL, history และ log) ยกเว้นช่องค้นหาในหน้ารายการที่ตั้งใจใช้ GET
+- ปุ่มลบใช้ `<DeleteButton action={deleteX.bind(null, id)} ... />` จาก `@/components/delete-button` ห้ามสร้างปุ่มลบใหม่
+- ช่องเลือกจากตารางที่ข้อมูลเยอะ (ผู้สมัคร การสัมภาษณ์) ใช้ `SearchSelectField` ห้าม `findMany` ทั้งตารางส่งไปฟอร์ม
+- ค่าเริ่มต้น "วันนี้" ของช่องวันที่ใช้ `todayInputValue()` จาก `@/lib/dates` (ห้ามใช้ `new Date()` หรือ `dayjs()` ตรงๆ)
 
 ## สิทธิ์ (src/lib/permissions.ts)
 
@@ -103,7 +117,8 @@ docs/design/                ภาพดีไซน์อ้างอิง
 
 ```bash
 npm run dev          # เปิดเว็บที่ http://localhost:3000
-npm run check        # lint + typecheck (ต้องผ่านก่อนเปิด PR)
+npm run check        # lint + typecheck + unit test (ต้องผ่านก่อนเปิด PR)
+npm test             # unit test อย่างเดียว (ไฟล์ *.test.ts ข้างไฟล์ที่ทดสอบ)
 npm run db:migrate   # หลัง git pull ถ้ามี migration ใหม่
 npm run db:seed      # ใส่ข้อมูลปลอมใหม่
 npm run db:reset     # ล้างฐานข้อมูลในเครื่องแล้วสร้างใหม่ทั้งหมด
@@ -114,5 +129,5 @@ npm run db:studio    # ดูข้อมูลในตาราง
 
 - ทำครบตามสเปกใน GitHub issue
 - ทดสอบในเครื่องแล้ว ทั้งเพิ่ม/แก้/ลบ และกรอกข้อมูลผิด
-- `npm run check` ผ่าน
+- `npm run check` ผ่าน (ฟังก์ชันใหม่ใน `src/lib` ต้องมี test ใน `*.test.ts`)
 - เปิด PR พร้อมแคปหน้าจอ และอธิบายได้ว่าโค้ดทำงานอย่างไร

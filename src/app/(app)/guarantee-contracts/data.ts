@@ -1,15 +1,15 @@
-import type { SelectOption } from "@/components/form/fields"
+import "server-only"
 import type { GuaranteeContract } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { emptyToNull, toInt } from "@/lib/validators"
-import { type GuaranteeContractInput, type GuaranteeContractParsed, parsePositiveInt } from "./schema"
+import { emptyToNull, parseId, toInt } from "@/lib/validators"
+import type { GuaranteeContractInput, GuaranteeContractParsed } from "./schema"
 import type { GuaranteeContractParties } from "./types"
 
 export function toGuaranteeContractInput(record: GuaranteeContract): GuaranteeContractInput {
   return {
     interviewId: String(record.interviewId),
-    contractDate: toDateInput(record.contractDate) || toDateInput(new Date()),
+    contractDate: toDateInput(record.contractDate) || todayInputValue(),
     guarantorName: record.guarantorName ?? "",
     guarantorAge: record.guarantorAge !== null ? String(record.guarantorAge) : "",
     guarantorNationalId: record.guarantorNationalId ?? "",
@@ -53,7 +53,7 @@ export function toGuaranteeContractData(parsed: GuaranteeContractParsed) {
 }
 
 export async function getGuaranteeContractParties(interviewId: number): Promise<GuaranteeContractParties | null> {
-  if (!parsePositiveInt(interviewId)) return null
+  if (!parseId(interviewId)) return null
 
   const interview = await db.interview.findFirst({
     where: {
@@ -117,40 +117,4 @@ export async function getGuaranteeContractParties(interviewId: number): Promise<
     company: interview.customer?.company ? { nameTh: interview.customer.company.nameTh } : null,
     customer: interview.customer ? { name: interview.customer.name } : null,
   }
-}
-
-export async function getInterviewSelectOptions(includeInterviewId?: number): Promise<SelectOption[]> {
-  const interviews = await db.interview.findMany({
-    where: {
-      OR: [
-        { documentCheck: { applicant: { isDraft: false } } },
-        ...(includeInterviewId ? [{ id: includeInterviewId }] : []),
-      ],
-    },
-    orderBy: [{ interviewedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-    select: {
-      id: true,
-      interviewedAt: true,
-      customer: { select: { name: true } },
-      documentCheck: {
-        select: {
-          applicant: { select: { fullNameTh: true, position: true } },
-        },
-      },
-    },
-  })
-
-  return interviews.map((iv) => {
-    const app = iv.documentCheck.applicant
-    const parts = [
-      `#${iv.id} ${app.fullNameTh}`,
-      app.position ? `(${app.position})` : null,
-      iv.customer?.name ? `· ${iv.customer.name}` : null,
-      iv.interviewedAt ? `· สัมภาษณ์ ${formatThaiDate(iv.interviewedAt)}` : null,
-    ].filter(Boolean)
-    return {
-      value: String(iv.id),
-      label: parts.join(" "),
-    }
-  })
 }

@@ -5,6 +5,7 @@ import { z } from "zod"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
+import { ADMIN_ROLES } from "@/lib/permissions"
 import { requireRole } from "@/lib/session"
 import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { companySchema, type CompanyInput } from "./schema"
@@ -19,7 +20,7 @@ import { companySchema, type CompanyInput } from "./schema"
  * 6. คืน ActionResult ให้หน้าเว็บแสดงข้อความ
  */
 
-const ADMIN_ONLY = ["admin"] as const
+const ADMIN_ONLY = ADMIN_ROLES
 
 export async function createCompany(input: CompanyInput): Promise<ActionResult<{ id: number }>> {
   const access = await requireRole(ADMIN_ONLY)

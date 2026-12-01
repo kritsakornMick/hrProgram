@@ -4,15 +4,19 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Briefcase, ClipboardCheck, FileCheck2, Save, UserCheck, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import { SearchSelectField } from "@/components/form/fields"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createInterview, updateInterview } from "./actions"
+import { searchDocumentCheckOptions } from "./option-actions"
+import type { DocumentCheckOption } from "./options"
 import {
   bankOptions,
   employmentStatusOptions,
@@ -21,14 +25,6 @@ import {
   interviewSchema,
   type InterviewInput,
 } from "./schema"
-
-export type DocumentCheckOption = {
-  id: number
-  applicantName: string
-  appliedAt: string
-  appliedPosition: string
-  expectedSalary: string
-}
 
 export type CompanyOption = {
   id: number
@@ -88,7 +84,10 @@ export function InterviewForm({
     days: defaultValues.probationDays,
   })
 
-  const selectedDoc = documentChecks.find((d) => String(d.id) === selectedDocId)
+  // ผู้สมัครที่เลือกจากผลค้นหา (อาจไม่อยู่ในรายการล่าสุดที่หน้าโหลดมา)
+  const [pickedDoc, setPickedDoc] = useState<DocumentCheckOption | null>(null)
+  const selectedDoc =
+    (pickedDoc?.value === selectedDocId ? pickedDoc : null) ?? documentChecks.find((d) => d.value === selectedDocId)
   const selectedStaff = staffList.find((s) => String(s.id) === selectedStaffId)
 
   const filteredCustomers = selectedCompanyId
@@ -120,7 +119,7 @@ export function InterviewForm({
 
   function onSubmit(values: InterviewInput) {
     startTransition(async () => {
-      const result = interviewId ? await updateInterview(interviewId, values) : await createInterview(values)
+      const result = await runAction(() => (interviewId ? updateInterview(interviewId, values) : createInterview(values)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -134,7 +133,7 @@ export function InterviewForm({
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* การ์ดที่ 1: ข้อมูลผู้สมัครงาน (ดึงจากใบตรวจเอกสารสมัครงาน) */}
       <Card className="overflow-hidden pt-0">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
@@ -156,25 +155,17 @@ export function InterviewForm({
               />
             </Field>
 
-            <Controller
+            <SearchSelectField
               control={form.control}
               name="documentCheckId"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
-                  <FieldLabel htmlFor="documentCheckId">
-                    ID ตรวจเอกสารสมัครงาน / ผู้สมัคร <span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <select id="documentCheckId" aria-invalid={fieldState.invalid} className={selectClassName} {...field}>
-                    <option value="">-- เลือกผู้สมัครงานที่ตรวจเอกสารแล้ว --</option>
-                    {documentChecks.map((doc) => (
-                      <option key={doc.id} value={String(doc.id)}>
-                        DC-{String(doc.id).padStart(4, "0")} - {doc.applicantName} ({doc.appliedPosition || "ไม่ระบุตำแหน่ง"})
-                      </option>
-                    ))}
-                  </select>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              label="ID ตรวจเอกสารสมัครงาน / ผู้สมัคร"
+              required
+              className="md:col-span-6"
+              initialOptions={documentChecks}
+              search={searchDocumentCheckOptions}
+              onOptionChange={setPickedDoc}
+              placeholder="-- เลือกผู้สมัครงานที่ตรวจเอกสารแล้ว --"
+              searchPlaceholder="พิมพ์ชื่อหรือเลขที่ DC เพื่อค้นหา"
             />
 
             <Field className="md:col-span-3">

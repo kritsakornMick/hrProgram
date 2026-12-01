@@ -1,5 +1,5 @@
 import type { Applicant, Prisma } from "@/generated/prisma/client"
-import { parseDateInput, toDateInput } from "@/lib/dates"
+import { parseDateInput, todayDate, toDateInput } from "@/lib/dates"
 import { emptyToNull, toDecimal, toInt } from "@/lib/validators"
 import {
   composeFullNameEn,
@@ -33,7 +33,7 @@ export function toApplicantData(d: ApplicantInput) {
     fullNameEn: composeFullNameEn(titleTh, firstNameEn, lastNameEn) || null,
     languageDetail:
       composeLanguageDetail({ speak: speakLevel, read: readLevel, write: writeLevel }, languageDetailRaw) || null,
-    appliedAt: parseDateInput(d.appliedAt) ?? new Date(),
+    appliedAt: parseDateInput(d.appliedAt) ?? todayDate(),
     expectedSalary: toDecimal(d.expectedSalary),
     idCardIssuedAt: parseDateInput(d.idCardIssuedAt),
     idCardExpiresAt: parseDateInput(d.idCardExpiresAt),

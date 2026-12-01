@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
@@ -15,7 +16,7 @@ function toDateInputValue(date: Date | null): string {
 }
 
 export default async function EditCustomerPage({ params }: PageProps<"/customers/[id]/edit">) {
-  await requirePageRole(["admin", "hr"])
+  await requirePageRole(HR_ROLES)
   const { id } = await params
   const customerId = Number(id)
   if (!isValidInt4Id(customerId)) notFound()

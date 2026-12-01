@@ -1,8 +1,9 @@
 import { CheckCircle2, Clock, FileCheck2, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -11,15 +12,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole, toRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteDocumentCheckButton } from "./delete-document-check-button"
+import { parseId } from "@/lib/validators"
+import { deleteDocumentCheck } from "./actions"
 import { DOCUMENT_CHECK_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "ตรวจเอกสารสมัครงาน" }
-
-const PAGE_SIZE = 20
-const MAX_PG_INT = 2_147_483_647
 
 function countCheckedDocs(item: {
   hasPhoto: boolean
@@ -50,15 +50,14 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
   const canEdit = hasRole(toRole(user.role), DOCUMENT_CHECK_EDITORS)
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
-  const digits = query.replace(/[\s-]/g, "")
-  const parsedInt = /^\d+$/.test(query) ? Number(query) : null
-  const numericQuery = parsedInt !== null && parsedInt > 0 && parsedInt <= MAX_PG_INT ? parsedInt : null
+  const nationalId = nationalIdSearchTerm(query)
+  const numericQuery = parseId(query)
 
   const where: Prisma.DocumentCheckWhereInput | undefined = query
     ? {
         OR: [
           ...(numericQuery ? [{ id: numericQuery }, { applicantId: numericQuery }] : []),
-          ...(/^\d+$/.test(digits) ? [{ applicant: { nationalId: { contains: digits } } }] : []),
+          ...(nationalId ? [{ applicant: { nationalId } }] : []),
           { applicant: { fullNameTh: { contains: query, mode: "insensitive" } } },
           { applicant: { position: { contains: query, mode: "insensitive" } } },
           { checkedBy: { name: { contains: query, mode: "insensitive" } } },
@@ -170,7 +169,7 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
                         >
                           <Pencil />
                         </Link>
-                        <DeleteDocumentCheckButton id={item.id} applicantName={item.applicant.fullNameTh} />
+                        <DeleteButton action={deleteDocumentCheck.bind(null, item.id)} title="ลบแบบตรวจเอกสาร" subject={`แบบตรวจเอกสารเลขที่ ${item.id} ของ “${item.applicant.fullNameTh}”`} ariaLabel={`ลบแบบตรวจเอกสารเลขที่ ${item.id}`} />
                       </TableCell>
                     )}
                   </TableRow>

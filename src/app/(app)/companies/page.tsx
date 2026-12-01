@@ -1,14 +1,18 @@
 import { Building2, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
+import { ADMIN_ROLES, hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteCompanyButton } from "./delete-company-button"
+import { deleteCompany } from "./actions"
 
 export const metadata: Metadata = { title: "บริษัท/องค์กร" }
 
@@ -20,12 +24,11 @@ export const metadata: Metadata = { title: "บริษัท/องค์ก�
  */
 export default async function CompaniesPage({ searchParams }: PageProps<"/companies">) {
   const user = await requireUser()
-  const canEdit = user.role === "admin"
-  const { q } = await searchParams
+  const canEdit = hasRole(user.role, ADMIN_ROLES)
+  const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
-  const companies = await db.company.findMany({
-    where: query
+  const where: Prisma.CompanyWhereInput | undefined = query
       ? {
           OR: [
             { code: { contains: query, mode: "insensitive" } },
@@ -33,10 +36,22 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
             { nameEn: { contains: query, mode: "insensitive" } },
           ],
         }
-      : undefined,
+      : undefined
+
+  const total = await db.company.count({ where })
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(parsePage(pageParam), totalPages)
+
+  const companies = await db.company.findMany({
+    where,
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     orderBy: { code: "asc" },
     include: { _count: { select: { customers: true } } },
   })
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const to = Math.min(page * PAGE_SIZE, total)
 
   return (
     <>
@@ -99,14 +114,21 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/compan
                       >
                         <Pencil />
                       </Link>
-                      <DeleteCompanyButton id={c.id} name={c.nameTh} />
+                      <DeleteButton action={deleteCompany.bind(null, c.id)} title="ลบบริษัท" subject={` “${c.nameTh}”`} ariaLabel={`ลบ ${c.nameTh}`} />
                     </TableCell>
                   )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="text-sm text-muted-foreground">ทั้งหมด {companies.length.toLocaleString("th-TH")} บริษัท</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              {total > 0
+                ? `แสดง ${from.toLocaleString("th-TH")}–${to.toLocaleString("th-TH")} จากทั้งหมด ${total.toLocaleString("th-TH")} บริษัท`
+                : "ทั้งหมด 0 บริษัท"}
+            </p>
+            <Pagination page={page} totalPages={totalPages} basePath="/companies" searchParams={{ q: query }} />
+          </div>
         </CardContent>
       </Card>
     </>

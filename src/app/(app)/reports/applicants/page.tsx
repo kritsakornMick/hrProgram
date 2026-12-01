@@ -8,6 +8,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { audit } from "@/lib/audit"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import {
   APPLICANT_REPORT_PAGE_SIZE,
@@ -31,7 +32,7 @@ const REPORT_COLUMNS = [
 ] as const satisfies readonly { key: keyof ApplicantReportValues; label: string; className: string }[]
 
 export default async function ApplicantReportPage({ searchParams }: PageProps<"/reports/applicants">) {
-  const user = await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(HR_ROLES)
   const filters = parseApplicantReportFilters(await searchParams)
   let total = 0
   let applicants: ApplicantReportRow[] = []

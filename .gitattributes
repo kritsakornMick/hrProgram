@@ -1,0 +1,5 @@
+# ไฟล์ที่รันบน server Linux ต้องขึ้นบรรทัดแบบ LF เสมอ (แม้ commit จาก Windows)
+*.sh text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+*.yml text eol=lf

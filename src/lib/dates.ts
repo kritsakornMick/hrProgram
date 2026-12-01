@@ -41,3 +41,20 @@ export function parseDateInput(value: string | null | undefined): Date | null {
 export function toDateInput(date: Date | null | undefined): string {
   return date ? dayjs.utc(date).format("YYYY-MM-DD") : ""
 }
+
+/** เวลาไทยเร็วกว่า UTC 7 ชั่วโมงตลอดปี (ไม่มี daylight saving) */
+const BANGKOK_OFFSET_HOURS = 7
+
+/**
+ * วันนี้ตามเวลาไทย (YYYY-MM-DD) ใช้เป็นค่าเริ่มต้นของช่องวันที่ในฟอร์ม
+ * ห้ามใช้ toDateInput(new Date()) หรือ dayjs().format(...) แทน เพราะก่อน 07:00 น.
+ * จะได้วันของเมื่อวาน (server ใน Docker ตั้งเวลาเป็น UTC)
+ */
+export function todayInputValue(now: Date = new Date()): string {
+  return dayjs.utc(now).add(BANGKOK_OFFSET_HOURS, "hour").format("YYYY-MM-DD")
+}
+
+/** วันนี้ตามเวลาไทยเป็น Date (เที่ยงคืน UTC) สำหรับเทียบ/บันทึกกับช่อง @db.Date */
+export function todayDate(now: Date = new Date()): Date {
+  return dayjs.utc(todayInputValue(now)).toDate()
+}

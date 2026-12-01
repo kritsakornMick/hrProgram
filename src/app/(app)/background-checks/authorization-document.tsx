@@ -1,6 +1,7 @@
 import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
+import { formatNationalId } from "@/lib/format"
 import type { BackgroundCheckInput } from "./schema"
 import type { DocumentParties } from "./types"
 
@@ -14,13 +15,6 @@ import type { DocumentParties } from "./types"
  *   - หนังสือยินยอม: ข้อความหลัง "(ประวัติอาชญากรรม)" และข้อ 2 เป็นต้นไป
  *   ยืนยันหน้าไหนแล้วให้ลบ <DraftNotice> ของหน้านั้น
  */
-
-const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
-
-/** 1234567890123 → 1-2345-67890-12-3 */
-function formatNationalId(value: string) {
-  return value.replace(ID_PATTERN, "$1-$2-$3-$4-$5")
-}
 
 export function AuthorizationDocument({
   no,

@@ -4,17 +4,19 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
+import { parseDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
-import { emptyToNull, isValidInt4Id } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id, toDecimal, toInt } from "@/lib/validators"
+import { CUSTOMER_EDITORS } from "./permissions"
 import { customerSchema, type CustomerInput } from "./schema"
 
-const CAN_MANAGE_CUSTOMER = ["admin", "hr"] as const
+const ENTITY = "customer"
 
-function parseCustomerPayload(data: CustomerInput) {
+/** แปลงข้อมูลที่ผ่าน schema แล้วเป็นข้อมูลสำหรับบันทึก (เงินส่งเป็น string ให้ Prisma Decimal ไม่ให้ทศนิยมเพี้ยน) */
+function toCustomerData(data: CustomerInput) {
   const cleaned = emptyToNull({
     status: data.status,
-    name: data.name,
     jobName: data.jobName,
     address: data.address,
     phone: data.phone,
@@ -25,106 +27,119 @@ function parseCustomerPayload(data: CustomerInput) {
   return {
     ...cleaned,
     name: data.name.trim(),
-    companyId: data.companyId ? Number(data.companyId) : null,
-    startDate: data.startDate ? new Date(data.startDate) : null,
-    endDate: data.endDate ? new Date(data.endDate) : null,
-    contractValue: data.contractValue ? Number(data.contractValue) : null,
-    dailyPenalty: data.dailyPenalty ? Number(data.dailyPenalty) : null,
-    headcount: data.headcount ? Number.parseInt(data.headcount, 10) : null,
-    reserveHeadcount: data.reserveHeadcount ? Number.parseInt(data.reserveHeadcount, 10) : null,
+    companyId: toInt(data.companyId),
+    startDate: parseDateInput(data.startDate),
+    endDate: parseDateInput(data.endDate),
+    contractValue: toDecimal(data.contractValue),
+    dailyPenalty: toDecimal(data.dailyPenalty),
+    headcount: toInt(data.headcount),
+    reserveHeadcount: toInt(data.reserveHeadcount),
   }
 }
 
-export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(CAN_MANAGE_CUSTOMER)
-  if (!access.ok) return access
-  const user = access.user
+function toContactsData(data: CustomerInput) {
+  return data.contacts.map((c) => ({
+    ...emptyToNull({ department: c.department, phone: c.phone, email: c.email, note: c.note }),
+    name: c.name.trim(),
+  }))
+}
+
+/** ตรวจ schema และตรวจว่าบริษัทที่เลือกมีอยู่จริง คืนข้อมูลพร้อมบันทึก หรือ ActionResult ที่เป็น error */
+async function parseCustomer(input: CustomerInput) {
   const parsed = customerSchema.safeParse(input)
   if (!parsed.success) {
-    return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
+    return {
+      ok: false as const,
+      result: {
+        ok: false,
+        error: "กรุณาตรวจสอบข้อมูล",
+        fieldErrors: z.flattenError(parsed.error).fieldErrors,
+      } satisfies ActionResult,
+    }
   }
 
-  const payload = parseCustomerPayload(parsed.data)
-  const contactsData = parsed.data.contacts.map((c) => {
-    const cleanContact = emptyToNull({
-      name: c.name,
-      department: c.department,
-      phone: c.phone,
-      email: c.email,
-      note: c.note,
-    })
-    return {
-      ...cleanContact,
-      name: c.name.trim(),
+  const data = toCustomerData(parsed.data)
+  if (data.companyId !== null) {
+    const company = await db.company.findUnique({ where: { id: data.companyId }, select: { id: true } })
+    if (!company) {
+      return {
+        ok: false as const,
+        result: {
+          ok: false,
+          error: "ไม่พบบริษัทที่เลือก อาจถูกลบไปแล้ว",
+          fieldErrors: { companyId: ["ไม่พบบริษัทที่เลือก"] },
+        } satisfies ActionResult,
+      }
     }
+  }
+  return { ok: true as const, data, contacts: toContactsData(parsed.data) }
+}
+
+export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
+  const access = await requireRole(CUSTOMER_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
+
+  const parsed = await parseCustomer(input)
+  if (!parsed.ok) return parsed.result
+
+  const customer = await db.$transaction(async (tx) => {
+    const created = await tx.customer.create({
+      data: {
+        ...parsed.data,
+        contacts: parsed.contacts.length > 0 ? { create: parsed.contacts } : undefined,
+      },
+    })
+    await audit(user, "create", ENTITY, created.id, undefined, tx)
+    return created
   })
 
-  const customer = await db.customer.create({
-    data: {
-      ...payload,
-      contacts: contactsData.length > 0 ? { create: contactsData } : undefined,
-    },
-  })
-
-  await audit(user, "create", "customer", customer.id)
   revalidatePath("/customers")
   return { ok: true, data: { id: customer.id }, message: "เพิ่มหน่วยงานลูกค้าเรียบร้อย" }
 }
 
 export async function updateCustomer(id: number, input: CustomerInput): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_CUSTOMER)
+  const access = await requireRole(CUSTOMER_EDITORS)
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
-  const parsed = customerSchema.safeParse(input)
-  if (!parsed.success) {
-    return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
-  }
-
-  const payload = parseCustomerPayload(parsed.data)
-  const contactsData = parsed.data.contacts.map((c) => {
-    const cleanContact = emptyToNull({
-      name: c.name,
-      department: c.department,
-      phone: c.phone,
-      email: c.email,
-      note: c.note,
-    })
-    return {
-      ...cleanContact,
-      name: c.name.trim(),
-    }
-  })
+  const parsed = await parseCustomer(input)
+  if (!parsed.ok) return parsed.result
 
   const updatedCount = await db.$transaction(async (tx) => {
-    const updated = await tx.customer.updateMany({ where: { id }, data: payload })
+    const updated = await tx.customer.updateMany({ where: { id }, data: parsed.data })
     if (updated.count === 0) return 0
 
     await tx.customerContact.deleteMany({ where: { customerId: id } })
-    if (contactsData.length > 0) {
+    if (parsed.contacts.length > 0) {
       await tx.customerContact.createMany({
-        data: contactsData.map((contact) => ({ ...contact, customerId: id })),
+        data: parsed.contacts.map((contact) => ({ ...contact, customerId: id })),
       })
     }
+    await audit(user, "update", ENTITY, id, undefined, tx)
     return updated.count
   })
   if (updatedCount === 0) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
 
-  await audit(user, "update", "customer", id)
   revalidatePath("/customers")
   revalidatePath(`/customers/${id}/edit`)
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
 }
 
 export async function deleteCustomer(id: number): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_CUSTOMER)
+  const access = await requireRole(CUSTOMER_EDITORS)
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
-  const deleted = await db.customer.deleteMany({ where: { id, interviews: { none: {} } } })
-  if (deleted.count === 0) {
+  const deletedCount = await db.$transaction(async (tx) => {
+    const deleted = await tx.customer.deleteMany({ where: { id, interviews: { none: {} } } })
+    if (deleted.count > 0) await audit(user, "delete", ENTITY, id, undefined, tx)
+    return deleted.count
+  })
+
+  if (deletedCount === 0) {
     const customer = await db.customer.findUnique({
       where: { id },
       select: { _count: { select: { interviews: true } } },
@@ -139,7 +154,6 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
     return { ok: false, error: "ลบหน่วยงานลูกค้าไม่สำเร็จ กรุณาลองใหม่" }
   }
 
-  await audit(user, "delete", "customer", id)
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }
 }

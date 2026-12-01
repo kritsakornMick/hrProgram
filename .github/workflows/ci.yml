@@ -1,4 +1,4 @@
-# ตรวจทุก Pull Request อัตโนมัติ: lint + typecheck + ตรวจ schema + build
+# ตรวจทุก Pull Request อัตโนมัติ: lint + typecheck + unit test + migration ตรงกับ schema + build
 name: CI
 
 on:
@@ -6,12 +6,32 @@ on:
   push:
     branches: [main]
 
+# อ่านโค้ดได้อย่างเดียว (ไม่ให้ workflow เขียนอะไรกลับเข้า repo)
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # ฐานข้อมูลชั่วคราวของ CI ใช้ตรวจ migration (ไม่มีข้อมูลจริง)
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       BETTER_AUTH_SECRET: ci-secret-not-used-for-anything-real
+      TZ: Asia/Bangkok
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,4 +42,8 @@ jobs:
       - run: npx prisma validate
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
+      # migration ทุกไฟล์รันได้ และผลลัพธ์ตรงกับ schema.prisma (กันลืม commit migration หรือแก้ schema โดยไม่สร้าง migration)
+      - run: npx prisma migrate deploy
+      - run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: npm run build

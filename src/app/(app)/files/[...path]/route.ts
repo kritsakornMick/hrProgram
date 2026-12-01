@@ -7,7 +7,7 @@ import { readUpload } from "@/lib/storage"
 /**
  * เปิดไฟล์อัปโหลด เช่น /files/staff/12/3f9a….jpg (ต้องล็อกอินก่อนเสมอ ไฟล์ไม่ได้อยู่ใน public/)
  * เปิดได้เฉพาะโฟลเดอร์ใน FOLDER_RULES
- * - staff: รูปพนักงาน/ลายเซ็น ทุกคนที่ล็อกอินดูได้
+ * - staff: รูปพนักงาน ทุกคนที่ล็อกอินดูได้ ส่วนลายเซ็นเฉพาะ admin/hr (เอาไปปลอมลายมือชื่อในเอกสารได้)
  * - document-checks: ไฟล์แนบของผู้สมัคร (ข้อมูลส่วนบุคคล) เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง
  *   document_attachment และบันทึก audit "view" ทุกครั้ง (PDPA)
  */
@@ -15,6 +15,8 @@ const FOLDER_RULES: Record<string, { roles: readonly Role[]; attachment: boolean
   staff: { roles: ["admin", "hr", "viewer"], attachment: false },
   "document-checks": { roles: ["admin", "hr"], attachment: true },
 }
+
+const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
 
 function notFoundResponse() {
   return new Response("ไม่พบไฟล์", { status: 404, headers: { "Cache-Control": "no-store" } })
@@ -28,6 +30,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
   if (!rule || !hasRole(user.role, rule.roles)) return notFoundResponse()
 
   const relativePath = segments.join("/")
+  if (segments[0] === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {
+    const isSignature = await db.staff.findFirst({ where: { signaturePath: relativePath }, select: { id: true } })
+    if (isSignature) return notFoundResponse()
+  }
   if (rule.attachment) {
     const attachment = await db.documentAttachment.findFirst({ where: { filePath: relativePath }, select: { id: true } })
     if (!attachment) return notFoundResponse()

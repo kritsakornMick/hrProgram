@@ -8,11 +8,13 @@ import { useEffect, useState, useTransition } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { A4Frame } from "@/components/document/a4-sheet"
-import { DateField, SelectField, type SelectOption, TextareaField, TextField } from "@/components/form/fields"
+import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
+import { DateField, type SearchOption, SearchSelectField, TextareaField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createBackgroundCheck, loadDocumentParties, updateBackgroundCheck } from "./actions"
 import { AuthorizationDocument } from "./authorization-document"
 import {
@@ -27,7 +29,7 @@ type Props = {
   /** มี recordId = แก้ไข, ไม่มี = เพิ่มใหม่ */
   recordId?: number
   defaultValues: BackgroundCheckInput
-  interviewOptions: SelectOption[]
+  interviewOptions: SearchOption[]
   /** ข้อมูลผู้มอบอำนาจของการสัมภาษณ์ที่บันทึกไว้ (หน้าแก้ไข) */
   initialParties: DocumentParties | null
 }
@@ -63,7 +65,7 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
-    void loadDocumentParties(Number(values.interviewId)).then((result) => {
+    void runAction(() => loadDocumentParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
       if (result.ok && result.data) setLoadedParties(result.data)
       else if (!result.ok) toast.error(result.error)
@@ -75,7 +77,7 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
 
   function onSubmit(data: BackgroundCheckInput) {
     startTransition(async () => {
-      const result = recordId ? await updateBackgroundCheck(recordId, data) : await createBackgroundCheck(data)
+      const result = await runAction(() => (recordId ? updateBackgroundCheck(recordId, data) : createBackgroundCheck(data)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -93,7 +95,7 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
   const canPrint = Boolean(recordId) && !isDirty
 
   return (
-    <form
+    <form method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"
@@ -127,12 +129,13 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
         {/* ---------- ซ้าย: ฟอร์ม ---------- */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={FileSignature} title="หนังสือมอบอำนาจ" contentClassName="space-y-4">
-            <SelectField
+            <SearchSelectField
               control={control}
               name="interviewId"
               label="การสัมภาษณ์ (ผู้มอบอำนาจ)"
               required
-              options={interviewOptions}
+              initialOptions={interviewOptions}
+              search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <GrantorSummary parties={parties} loading={loadingParties} />

@@ -91,6 +91,8 @@ model Customer {
   interviews Interview[]
 
   @@index([companyId])
+  /// หน้าหลัก: สัญญาลูกค้าจะหมดใน 30 วัน
+  @@index([endDate])
   @@map("customer")
 }
 
@@ -341,6 +343,8 @@ model Applicant {
   documentChecks DocumentCheck[]
 
   @@index([fullNameTh])
+  /// หน้ารายการเรียงตามวันที่สมัคร, รายงานผู้สมัครกรองช่วงวันที่, หน้าหลัก: ใบสมัครเดือนนี้
+  @@index([appliedAt])
   @@map("applicant")
 }
 
@@ -464,6 +468,10 @@ model Interview {
   @@index([customerId])
   @@index([staffId])
   @@index([interviewedAt])
+  /// รายงานผู้ประกันตนกรองช่วงวันที่เริ่มงาน
+  @@index([startDate])
+  /// หน้าหลัก: ทดลองงานจะครบใน 14 วัน
+  @@index([probationEndDate])
   @@map("interview")
 }
 
@@ -610,7 +618,8 @@ model AuditLog {
   detail    Json?
   createdAt DateTime @default(now())
 
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// ห้ามลบผู้ใช้ที่มีประวัติ (Restrict) ประวัติ PDPA ต้องรู้เสมอว่าใครทำ ให้ระงับบัญชี (ban) แทนการลบ
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([entity, entityId])
   @@index([userId])

@@ -8,6 +8,7 @@ import { PrintToolbar } from "@/components/document/print-toolbar"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 
 export const metadata: Metadata = { title: "พิมพ์หนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
 
@@ -21,7 +22,7 @@ export default async function PrintReferralPage({ params, searchParams }: PagePr
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)
-  if (!Number.isInteger(recordId) || recordId <= 0 || recordId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(recordId)) notFound()
 
   const record = await db.interviewReferralLetter.findUnique({
     where: { id: recordId },

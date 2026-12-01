@@ -1,6 +1,11 @@
 import { z } from "zod"
+import { parseId } from "@/lib/validators"
 
-export const interviewResultOptions = ["ผ่าน", "ไม่ผ่าน", "รอพิจารณา"] as const
+/** ผลการสัมภาษณ์ที่ใช้เทียบในโค้ด (ห้ามพิมพ์ "ผ่าน" ตรงๆ ที่อื่น ใช้ค่าคงที่นี้) */
+export const INTERVIEW_PASSED = "ผ่าน"
+export const INTERVIEW_FAILED = "ไม่ผ่าน"
+
+export const interviewResultOptions = [INTERVIEW_PASSED, INTERVIEW_FAILED, "รอพิจารณา"] as const
 
 export const employmentStatusOptions = ["รอเริ่มงาน", "ทดลองงาน", "บรรจุ", "ไม่ผ่าน"] as const
 
@@ -16,13 +21,8 @@ export const bankOptions = [
   "ธนาคารออมสิน",
 ] as const
 
-/** ช่อง id ในฐานข้อมูลเป็น Int (สูงสุด 2,147,483,647) ค่าที่เกินจะทำให้ Prisma error */
-const MAX_DB_INT = 2_147_483_647
-
 function isDbId(val: string) {
-  if (!/^\d+$/.test(val)) return false
-  const num = Number(val)
-  return num > 0 && num <= MAX_DB_INT
+  return parseId(val) !== null
 }
 
 const optionalPositiveInt = (label: string) =>

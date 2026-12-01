@@ -1,8 +1,9 @@
 import { Pencil, Plus, Printer, Search, Send } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -12,12 +13,10 @@ import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteReferralButton } from "./delete-referral-button"
+import { deleteReferral } from "./actions"
 import { REFERRAL_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
-
-const PAGE_SIZE = 20
 
 /**
  * หน้ารายการหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (#9)
@@ -167,7 +166,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                           >
                             <Pencil />
                           </Link>
-                          <DeleteReferralButton id={r.id} name={name} />
+                          <DeleteButton action={deleteReferral.bind(null, r.id)} title="ลบหนังสือส่งตัว" subject={`หนังสือลำดับที่ ${r.id} ของ “${name}”`} ariaLabel={`ลบหนังสือลำดับที่ ${r.id}`} />
                         </div>
                       </TableCell>
                     )}

@@ -1,14 +1,25 @@
 import "server-only"
+import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
 import type { CurrentUser } from "@/lib/session"
 
 export type AuditAction = "create" | "update" | "delete" | "view" | "export"
+
+/** ตัวเชื่อมฐานข้อมูลที่ใช้บันทึก: db ปกติ หรือ tx ใน db.$transaction */
+type AuditClient = Pick<Prisma.TransactionClient, "auditLog">
 
 /**
  * บันทึกประวัติการเข้าถึงข้อมูล (PDPA)
  * เรียกทุกครั้งหลังเพิ่ม/แก้/ลบข้อมูล และตอนออกเอกสารที่มีข้อมูลส่วนบุคคล
  *
  * ตัวอย่าง: await audit(user, "update", "company", company.id)
+ *
+ * ถ้าบันทึกข้อมูลใน db.$transaction ให้ส่ง tx เป็นตัวสุดท้าย ข้อมูลกับประวัติจะสำเร็จหรือยกเลิกพร้อมกัน
+ * (ไม่มีกรณีข้อมูลเปลี่ยนแล้วแต่ไม่มีประวัติ):
+ *   await db.$transaction(async (tx) => {
+ *     const row = await tx.customer.create({ data })
+ *     await audit(user, "create", "customer", row.id, undefined, tx)
+ *   })
  */
 export async function audit(
   user: CurrentUser,
@@ -16,14 +27,17 @@ export async function audit(
   entity: string,
   entityId?: string | number,
   detail?: Record<string, unknown>,
+  client: AuditClient = db,
 ) {
-  await db.auditLog.create({
+  // admin ที่สวมรอยเป็นผู้ใช้อื่น ต้องรู้ว่าใครทำจริง (ไม่อย่างนั้นประวัติจะเป็นชื่อผู้ถูกสวมรอยคนเดียว)
+  const fullDetail = user.impersonatedBy ? { ...detail, impersonatedBy: user.impersonatedBy } : detail
+  await client.auditLog.create({
     data: {
       userId: user.id,
       action,
       entity,
       entityId: entityId === undefined ? null : String(entityId),
-      detail: detail ? JSON.parse(JSON.stringify(detail)) : undefined,
+      detail: fullDetail ? JSON.parse(JSON.stringify(fullDetail)) : undefined,
     },
   })
 }

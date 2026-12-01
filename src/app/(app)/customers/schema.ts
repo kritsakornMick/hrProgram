@@ -1,34 +1,58 @@
 import { z } from "zod"
-import { optionalEmail, optionalText, requiredText } from "@/lib/validators"
+import {
+  optionalChoice,
+  optionalDateInput,
+  optionalDecimal,
+  optionalEmail,
+  optionalIdString,
+  optionalInteger,
+  optionalPhone,
+  optionalText,
+  requiredText,
+} from "@/lib/validators"
 
 export const customerStatusOptions = ["อยู่ในสัญญา", "หมดสัญญา"] as const
+
+/** จำนวนผู้ติดต่อสูงสุดต่อหน่วยงาน (กันส่งรายการยาวผิดปกติมาที่ server) */
+export const MAX_CUSTOMER_CONTACTS = 50
 
 export const customerContactSchema = z.object({
   id: z.number().optional(),
   name: requiredText("ชื่อผู้ติดต่อ", 150),
   department: optionalText(150),
-  phone: optionalText(50),
+  phone: optionalPhone,
   email: optionalEmail,
   note: optionalText(300),
 })
 
-export const customerSchema = z.object({
-  status: optionalText(50),
-  name: requiredText("ชื่อหน่วยงาน", 255),
-  jobName: optionalText(255),
-  address: optionalText(500),
-  phone: optionalText(50),
-  email: optionalEmail,
-  companyId: optionalText(20),
-  startDate: optionalText(20),
-  endDate: optionalText(20),
-  contractValue: optionalText(30),
-  dailyPenalty: optionalText(30),
-  headcount: optionalText(20),
-  reserveHeadcount: optionalText(20),
-  note: optionalText(1000),
-  contacts: z.array(customerContactSchema),
-})
+/*
+ * ทุกช่องเป็น string เพื่อผูกกับ <Input> ได้ตรงๆ แต่ตรวจรูปแบบจริงทั้งฝั่งฟอร์มและ Server Action
+ * (เดิมใช้ optionalText ทำให้ส่ง "abc" หรือ "-5" ตรงมาที่ action แล้วได้ NaN / ค่าติดลบ / error 500)
+ * ช่องตัวเลขให้ตรงกับ schema.prisma: contractValue Decimal(14,2), dailyPenalty Decimal(12,2)
+ */
+export const customerSchema = z
+  .object({
+    status: optionalChoice(customerStatusOptions, "สถานะไม่ถูกต้อง"),
+    name: requiredText("ชื่อหน่วยงาน", 255),
+    jobName: optionalText(255),
+    address: optionalText(500),
+    phone: optionalPhone,
+    email: optionalEmail,
+    companyId: optionalIdString("บริษัทที่เลือกไม่ถูกต้อง"),
+    startDate: optionalDateInput,
+    endDate: optionalDateInput,
+    contractValue: optionalDecimal(12, 2),
+    dailyPenalty: optionalDecimal(10, 2),
+    headcount: optionalInteger(100_000),
+    reserveHeadcount: optionalInteger(100_000),
+    note: optionalText(1000),
+    contacts: z.array(customerContactSchema).max(MAX_CUSTOMER_CONTACTS, `ผู้ติดต่อได้ไม่เกิน ${MAX_CUSTOMER_CONTACTS} คน`),
+  })
+  .superRefine((data, ctx) => {
+    if (data.startDate && data.endDate && data.endDate < data.startDate) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: "วันสิ้นสุดงานต้องไม่อยู่ก่อนวันเริ่มงาน" })
+    }
+  })
 
 export type CustomerContactInput = z.infer<typeof customerContactSchema>
 export type CustomerInput = z.infer<typeof customerSchema>

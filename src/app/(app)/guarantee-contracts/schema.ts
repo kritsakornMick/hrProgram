@@ -1,21 +1,12 @@
 import { z } from "zod"
-import { optionalNationalId, optionalPhone, optionalText, requiredDate, requiredText } from "@/lib/validators"
-
-export const MAX_PG_INT = 2_147_483_647
-
-/** แปลง string เป็นจำนวนเต็มบวกของ PostgreSQL (ไม่ถูกต้อง/เกินช่วง = null) */
-export function parsePositiveInt(value: unknown): number | null {
-  const num = Number(value)
-  if (!Number.isInteger(num) || num <= 0 || num > MAX_PG_INT) return null
-  return num
-}
+import { optionalNationalId, optionalPhone, optionalText, parseId, requiredDate, requiredText } from "@/lib/validators"
 
 export const guaranteeContractSchema = z.object({
   interviewId: z
     .string()
     .trim()
     .min(1, "กรุณาเลือกการสัมภาษณ์")
-    .refine((v) => parsePositiveInt(v) !== null, "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง"),
+    .refine((v) => parseId(v) !== null, "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง"),
   contractDate: requiredDate("วันที่ทำสัญญาค้ำประกัน"),
   guarantorName: requiredText("ชื่อ-สกุล ผู้ค้ำประกัน", 200),
   guarantorAge: z

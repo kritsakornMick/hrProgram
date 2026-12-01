@@ -1,14 +1,16 @@
 import { ArrowLeft, ShieldCheck } from "lucide-react"
 import type { Metadata } from "next"
+import { findInterviewOptions } from "@/app/(app)/interviews/options"
 import Link from "next/link"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
-import { toDateInput } from "@/lib/dates"
+import { todayInputValue } from "@/lib/dates"
 import { requirePageRole } from "@/lib/session"
-import { getGuaranteeContractParties, getInterviewSelectOptions } from "../data"
+import { parseId } from "@/lib/validators"
+import { getGuaranteeContractParties } from "../data"
 import { GuaranteeContractForm } from "../guarantee-contract-form"
 import { GUARANTEE_CONTRACT_EDITORS } from "../permissions"
-import { createEmptyGuaranteeContract, parsePositiveInt } from "../schema"
+import { createEmptyGuaranteeContract } from "../schema"
 
 export const metadata: Metadata = { title: "ทำสัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
@@ -17,15 +19,15 @@ export default async function NewGuaranteeContractPage({
 }: PageProps<"/guarantee-contracts/new">) {
   await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
   const { interviewId: interviewIdParam } = await searchParams
-  const preselectedId = parsePositiveInt(interviewIdParam)
+  const preselectedId = parseId(interviewIdParam)
 
   const [interviewOptions, initialParties] = await Promise.all([
-    getInterviewSelectOptions(preselectedId ?? undefined),
+    findInterviewOptions({ includeId: preselectedId }),
     preselectedId ? getGuaranteeContractParties(preselectedId) : Promise.resolve(null),
   ])
 
   const defaultValues = {
-    ...createEmptyGuaranteeContract(toDateInput(new Date())),
+    ...createEmptyGuaranteeContract(todayInputValue()),
     interviewId: initialParties ? String(initialParties.interviewId) : "",
   }
 

@@ -1,6 +1,7 @@
 import { audit } from "@/lib/audit"
 import { type CsvColumn, toCsv } from "@/lib/csv"
-import { toDateInput } from "@/lib/dates"
+import { todayInputValue } from "@/lib/dates"
+import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import {
   type ApplicantReportValues,
@@ -24,7 +25,7 @@ const COLUMNS: CsvColumn<ApplicantReportValues>[] = [
  * มีชื่อผู้สมัคร (ข้อมูลส่วนบุคคล) จึงจำกัด admin/hr และบันทึก audit "export" ทุกครั้ง
  */
 export async function GET(request: Request) {
-  const user = await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(HR_ROLES)
   const url = new URL(request.url)
   const filters = parseApplicantReportFilters({
     q: url.searchParams.get("q") ?? undefined,
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     rowCount: rows.length,
   })
 
-  const filename = `applicants-report-${toDateInput(new Date())}.csv`
+  const filename = `applicants-report-${todayInputValue()}.csv`
   return new Response(csv, {
     headers: {
       "Cache-Control": "no-store, private",

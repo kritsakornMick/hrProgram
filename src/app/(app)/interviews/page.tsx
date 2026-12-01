@@ -1,8 +1,9 @@
 import { Handshake, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -12,15 +13,14 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
-import { DeleteInterviewButton } from "./delete-interview-button"
+import { deleteInterview } from "./actions"
+import { INTERVIEW_FAILED, INTERVIEW_PASSED } from "./schema"
 
 export const metadata: Metadata = { title: "สัมภาษณ์งาน" }
 
-const PAGE_SIZE = 20
-
 function getResultBadgeVariant(result: string | null) {
-  if (result === "ผ่าน") return "default"
-  if (result === "ไม่ผ่าน") return "destructive"
+  if (result === INTERVIEW_PASSED) return "default"
+  if (result === INTERVIEW_FAILED) return "destructive"
   return "secondary"
 }
 
@@ -168,7 +168,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/inter
                           >
                             <Pencil />
                           </Link>
-                          <DeleteInterviewButton interviewId={item.id} applicantName={applicantName} />
+                          <DeleteButton action={deleteInterview.bind(null, item.id)} title="ลบข้อมูลการสัมภาษณ์" subject={`ข้อมูลการสัมภาษณ์รหัส INT${String(item.id).padStart(3, "0")} “${applicantName}”`} ariaLabel={`ลบข้อมูลสัมภาษณ์ของ ${applicantName}`} />
                         </div>
                       </TableCell>
                     )}

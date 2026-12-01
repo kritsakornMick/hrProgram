@@ -1,7 +1,24 @@
 import { z } from "zod"
 
+/** id ในฐานข้อมูลเป็น Int ของ PostgreSQL (int4) ค่าที่เกิน 2,147,483,647 ส่งไป Prisma จะ error 500 */
+const MAX_INT4 = 2_147_483_647
+
+/** เช็ค id ที่เป็นตัวเลขแล้ว (เช่นพารามิเตอร์ของ Server Action) ก่อนส่งให้ Prisma */
 export function isValidInt4Id(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= 2_147_483_647
+  return Number.isInteger(id) && id > 0 && id <= MAX_INT4
+}
+
+/**
+ * แปลงค่าจาก URL หรือช่องค้นหา (params.id, ?interviewId=, "12") เป็น id ที่ใช้ค้นฐานข้อมูลได้
+ * รับเฉพาะตัวเลขล้วน ไม่ถูกต้องหรือเกินช่วง = null
+ */
+export function parseId(value: unknown): number | null {
+  if (typeof value === "number") return isValidInt4Id(value) ? value : null
+  if (typeof value !== "string") return null
+  const text = value.trim()
+  if (!/^\d{1,10}$/.test(text)) return null
+  const id = Number(text)
+  return isValidInt4Id(id) ? id : null
 }
 
 /** ตรวจเลขบัตรประชาชนไทย 13 หลัก (รวมหลักตรวจสอบ) */
@@ -70,6 +87,34 @@ export const optionalDate = z
   .nullable()
   .transform((value) => value ?? "")
   .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
+
+/** วันที่ไม่บังคับ (YYYY-MM-DD หรือ "") แบบไม่รับ null ใช้กับฟอร์มที่ค่าเริ่มต้นเป็น "" */
+export const optionalDateInput = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
+
+/** รหัส (id) ที่เลือกจาก dropdown เก็บเป็น string ในฟอร์ม: ว่างได้ หรือเป็นเลขในช่วง int4 ของ PostgreSQL */
+export const optionalIdString = (message = "ข้อมูลที่เลือกไม่ถูกต้อง") =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (/^\d+$/.test(v) && isValidInt4Id(Number(v))), message)
+
+/** รหัส (id) ที่ต้องเลือก */
+export const requiredIdString = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `กรุณาเลือก${label}`)
+    .refine((v) => /^\d+$/.test(v) && isValidInt4Id(Number(v)), `${label}ไม่ถูกต้อง`)
+
+/** ค่าที่ต้องเป็นหนึ่งในตัวเลือก (ว่างได้) เช่น สถานะ ผลสัมภาษณ์ */
+export const optionalChoice = (options: readonly string[], message = "ตัวเลือกไม่ถูกต้อง") =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || options.includes(v), message)
 
 /** วันที่บังคับกรอก */
 export const requiredDate = (label: string) =>

@@ -6,9 +6,10 @@ import type { ActionResult } from "@/lib/action-result"
 import { audit, auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 import { getGuaranteeContractParties, toGuaranteeContractData } from "./data"
 import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
-import { type GuaranteeContractInput, guaranteeContractSchema, parsePositiveInt } from "./schema"
+import { type GuaranteeContractInput, guaranteeContractSchema } from "./schema"
 import type { GuaranteeContractParties } from "./types"
 
 const ENTITY = "guarantee_contract"
@@ -22,7 +23,7 @@ export async function loadGuaranteeParties(interviewId: number): Promise<ActionR
   const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!parsePositiveInt(interviewId)) return { ok: false, error: "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
+  if (!parseId(interviewId)) return { ok: false, error: "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
 
   const parties = await getGuaranteeContractParties(interviewId)
   if (!parties) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก อาจถูกลบไปแล้ว" }
@@ -75,7 +76,7 @@ export async function updateGuaranteeContract(id: number, raw: GuaranteeContract
   const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!parsePositiveInt(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
+  if (!parseId(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
 
   const parsed = guaranteeContractSchema.safeParse(raw)
   if (!parsed.success) {
@@ -117,7 +118,7 @@ export async function deleteGuaranteeContract(id: number): Promise<ActionResult>
   const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
   if (!access.ok) return access
   const user = access.user
-  if (!parsePositiveInt(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
+  if (!parseId(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
 
   const { count } = await db.guaranteeContract.deleteMany({ where: { id } })
   if (count === 0) return { ok: false, error: "ไม่พบข้อมูลสัญญาค้ำประกัน (อาจถูกลบไปแล้ว)" }

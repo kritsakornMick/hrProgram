@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils"
  * ตัวอย่าง:
  *   <Pagination page={2} totalPages={5} basePath="/applicants" searchParams={{ q: query }} />
  */
+/** จำนวนแถวต่อหน้าของหน้ารายการทุกหน้า */
+export const PAGE_SIZE = 20
+
 export function Pagination({
   page,
   totalPages,

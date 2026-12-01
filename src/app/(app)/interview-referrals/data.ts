@@ -1,13 +1,11 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
 import type { ReferralInput } from "./schema"
 import type { ReferralParties, StaffOption } from "./types"
 
-/** ผลการสัมภาษณ์ที่ส่งตัวเข้าปฏิบัติงานได้ (ค่าใน interviewResultOptions) */
-export const PASSED_RESULT = "ผ่าน"
 
 /** ส่วนของ query ที่ต้องใช้เติมข้อมูลพนักงาน หน่วยงาน และบริษัทลงในหนังสือ */
 const partiesSelect = {
@@ -86,45 +84,6 @@ function toParties(interview: InterviewWithParties): ReferralParties {
 export async function getReferralParties(interviewId: number) {
   const interview = await db.interview.findUnique({ where: { id: interviewId }, select: partiesSelect })
   return interview ? toParties(interview) : null
-}
-
-/**
- * รายการการสัมภาษณ์ให้เลือกในฟอร์ม (ล่าสุดก่อน) ตาม Access: วันที่สัมภาษณ์ ชื่อ หน่วยงาน ตำแหน่ง ผล
- * ไม่ส่งเลขบัตร/ที่อยู่ไป browser
- * - passedOnly: เฉพาะผล "ผ่าน" (หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน ตาม Access)
- * - includeId: การสัมภาษณ์ที่หนังสือเลือกไว้แล้ว ให้ยังอยู่ในรายการแม้ผลจะเปลี่ยนไปภายหลัง
- */
-export async function getInterviewOptions(filter: { passedOnly?: boolean; includeId?: number } = {}) {
-  const where: Prisma.InterviewWhereInput | undefined = filter.passedOnly
-    ? { OR: [{ result: PASSED_RESULT }, ...(filter.includeId ? [{ id: filter.includeId }] : [])] }
-    : undefined
-  const interviews = await db.interview.findMany({
-    where,
-    orderBy: [{ interviewedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-    select: {
-      id: true,
-      interviewedAt: true,
-      startDate: true,
-      position: true,
-      result: true,
-      customer: { select: { name: true } },
-      documentCheck: { select: { applicant: { select: { fullNameTh: true } } } },
-    },
-  })
-  return interviews.map((i) => ({
-    value: String(i.id),
-    label: [
-      `#${i.id}`,
-      i.documentCheck.applicant.fullNameTh,
-      i.interviewedAt ? `สัมภาษณ์ ${formatThaiDate(i.interviewedAt)}` : null,
-      filter.passedOnly && i.startDate ? `เริ่มงาน ${formatThaiDate(i.startDate)}` : null,
-      i.customer?.name,
-      i.position,
-      i.result,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-  }))
 }
 
 /** พนักงานผู้ทำหนังสือ (ชื่อ + ตำแหน่ง ใช้ลงท้ายหนังสือ) */

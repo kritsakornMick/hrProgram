@@ -1,8 +1,9 @@
 import { FileText, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
-import { Pagination, parsePage } from "@/components/pagination"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -11,17 +12,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { maskNationalId } from "@/lib/pdpa"
+import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { cn } from "@/lib/utils"
-import { DeleteApplicantButton } from "./delete-applicant-button"
+import { deleteApplicant } from "./actions"
 import { APPLICANT_EDITORS } from "./permissions"
 import { applicantStatusInclude, getApplicantStatus, type ApplicantStatusTone } from "./status"
 
 export const metadata: Metadata = { title: "ใบสมัครงาน" }
-
-const PAGE_SIZE = 20
 
 const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
   draft: "border border-dashed border-muted-foreground/40 bg-card text-muted-foreground",
@@ -44,6 +43,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const digits = query.replace(/[\s-]/g, "")
+  const nationalId = nationalIdSearchTerm(query)
 
   const where: Prisma.ApplicantWhereInput | undefined = query
     ? {
@@ -51,10 +51,9 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
           { fullNameTh: { contains: query, mode: "insensitive" } },
           { fullNameEn: { contains: query, mode: "insensitive" } },
           { mobilePhone: { contains: query } },
-          // พิมพ์เลขบัตร/เบอร์โทรแบบมีขีดหรือเว้นวรรคก็ค้นเจอ
-          ...(/^\d+$/.test(digits)
-            ? [{ nationalId: { contains: digits } }, { mobilePhone: { contains: digits } }]
-            : []),
+          // เบอร์โทรพิมพ์แบบมีขีดหรือเว้นวรรคก็ค้นเจอ ส่วนเลขบัตรต้องครบ 13 หลัก (ดู nationalIdSearchTerm)
+          ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
+          ...(nationalId ? [{ nationalId }] : []),
         ],
       }
     : undefined
@@ -170,7 +169,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                         >
                           <Pencil />
                         </Link>
-                        <DeleteApplicantButton id={a.id} name={a.fullNameTh} />
+                        <DeleteButton action={deleteApplicant.bind(null, a.id)} title="ลบใบสมัครงาน" subject={`ใบสมัครเลขที่ ${a.id} “${a.fullNameTh}”`} ariaLabel={`ลบ ${a.fullNameTh}`} />
                         </div>
                       </TableCell>
                     )}

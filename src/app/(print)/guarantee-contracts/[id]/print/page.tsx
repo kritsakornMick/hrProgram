@@ -3,12 +3,12 @@ import { notFound } from "next/navigation"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guarantee-contract-document"
 import { GUARANTEE_CONTRACT_EDITORS } from "@/app/(app)/guarantee-contracts/permissions"
-import { parsePositiveInt } from "@/app/(app)/guarantee-contracts/schema"
 import { A4Frame } from "@/components/document/a4-sheet"
 import { PrintToolbar } from "@/components/document/print-toolbar"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { parseId } from "@/lib/validators"
 
 export const metadata: Metadata = { title: "พิมพ์สัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
@@ -24,7 +24,7 @@ export default async function PrintGuaranteeContractPage({
   const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
   const { id } = await params
   const { auto } = await searchParams
-  const recordId = parsePositiveInt(id)
+  const recordId = parseId(id)
   if (!recordId) notFound()
 
   const record = await db.guaranteeContract.findUnique({ where: { id: recordId } })

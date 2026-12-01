@@ -8,11 +8,13 @@ import { useEffect, useState, useTransition } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { A4Frame } from "@/components/document/a4-sheet"
-import { DateField, SelectField, type SelectOption, TextField } from "@/components/form/fields"
+import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
+import { DateField, type SearchOption, SearchSelectField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
+import { runAction } from "@/lib/run-action"
 import { createGuaranteeContract, loadGuaranteeParties, updateGuaranteeContract } from "./actions"
 import { GuaranteeContractDocument } from "./guarantee-contract-document"
 import { createEmptyGuaranteeContract, guaranteeContractSchema, type GuaranteeContractInput } from "./schema"
@@ -21,7 +23,7 @@ import type { GuaranteeContractParties } from "./types"
 type Props = {
   recordId?: number
   defaultValues: GuaranteeContractInput
-  interviewOptions: SelectOption[]
+  interviewOptions: SearchOption[]
   initialParties: GuaranteeContractParties | null
 }
 
@@ -45,7 +47,7 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
-    void loadGuaranteeParties(Number(values.interviewId)).then((result) => {
+    void runAction(() => loadGuaranteeParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
       if (result.ok && result.data) setLoadedParties(result.data)
       else if (!result.ok) toast.error(result.error)
@@ -57,7 +59,9 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
 
   function onSubmit(data: GuaranteeContractInput) {
     startTransition(async () => {
-      const result = recordId ? await updateGuaranteeContract(recordId, data) : await createGuaranteeContract(data)
+      const result = await runAction(() =>
+        recordId ? updateGuaranteeContract(recordId, data) : createGuaranteeContract(data),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -76,7 +80,7 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
   }
 
   return (
-    <form
+    <form method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"
@@ -110,12 +114,13 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
         {/* ซ้าย: ฟอร์มกรอกข้อมูล */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={FileSignature} title="ข้อมูลสัญญาและผู้ถูกค้ำประกัน" contentClassName="space-y-4">
-            <SelectField
+            <SearchSelectField
               control={control}
               name="interviewId"
               label="การสัมภาษณ์ (ผู้ถูกค้ำประกัน)"
               required
-              options={interviewOptions}
+              initialOptions={interviewOptions}
+              search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <ApplicantSummary parties={parties} loading={loadingParties} />

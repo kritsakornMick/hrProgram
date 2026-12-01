@@ -1,27 +1,31 @@
 import { Building, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
+import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
-import { DeleteCustomerButton } from "./delete-customer-button"
+import { deleteCustomer } from "./actions"
+import { CUSTOMER_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หน่วยงานลูกค้า" }
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const user = await requireUser()
-  const canEdit = user.role === "admin" || user.role === "hr"
-  const { q } = await searchParams
+  const canEdit = hasRole(user.role, CUSTOMER_EDITORS)
+  const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
-  const customers = await db.customer.findMany({
-    where: query
+  const where: Prisma.CustomerWhereInput | undefined = query
       ? {
           OR: [
             { name: { contains: query, mode: "insensitive" } },
@@ -29,13 +33,25 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
             { company: { nameTh: { contains: query, mode: "insensitive" } } },
           ],
         }
-      : undefined,
+      : undefined
+
+  const total = await db.customer.count({ where })
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(parsePage(pageParam), totalPages)
+
+  const customers = await db.customer.findMany({
+    where,
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     orderBy: { id: "asc" },
     include: {
       company: { select: { nameTh: true } },
       _count: { select: { contacts: true } },
     },
   })
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const to = Math.min(page * PAGE_SIZE, total)
 
   return (
     <>
@@ -110,14 +126,21 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       >
                         <Pencil />
                       </Link>
-                      <DeleteCustomerButton id={c.id} name={c.name} />
+                      <DeleteButton action={deleteCustomer.bind(null, c.id)} title="ลบหน่วยงานลูกค้า" subject={` “${c.name}” และรายชื่อผู้ติดต่อทั้งหมด`} ariaLabel={`ลบ ${c.name}`} />
                     </TableCell>
                   )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="text-sm text-muted-foreground">ทั้งหมด {customers.length.toLocaleString("th-TH")} หน่วยงาน</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              {total > 0
+                ? `แสดง ${from.toLocaleString("th-TH")}–${to.toLocaleString("th-TH")} จากทั้งหมด ${total.toLocaleString("th-TH")} หน่วยงาน`
+                : "ทั้งหมด 0 หน่วยงาน"}
+            </p>
+            <Pagination page={page} totalPages={totalPages} basePath="/customers" searchParams={{ q: query }} />
+          </div>
         </CardContent>
       </Card>
     </>

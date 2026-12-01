@@ -5,11 +5,12 @@ import { z } from "zod"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { db } from "@/lib/db"
+import { HR_ROLES } from "@/lib/permissions"
 import { requireRole } from "@/lib/session"
-import { emptyToNull } from "@/lib/validators"
+import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { interviewSchema, type InterviewInput } from "./schema"
 
-const CAN_MANAGE_INTERVIEW = ["admin", "hr"] as const
+const CAN_MANAGE_INTERVIEW = HR_ROLES
 
 function parseInterviewPayload(data: InterviewInput) {
   const cleaned = emptyToNull({
@@ -96,7 +97,7 @@ export async function updateInterview(id: number, input: InterviewInput): Promis
   const access = await requireRole(CAN_MANAGE_INTERVIEW)
   if (!access.ok) return access
   const user = access.user
-  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
+  if (!isValidInt4Id(id)) {
     return { ok: false, error: "รหัสข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
   }
 
@@ -139,7 +140,7 @@ export async function deleteInterview(id: number): Promise<ActionResult> {
   const access = await requireRole(CAN_MANAGE_INTERVIEW)
   if (!access.ok) return access
   const user = access.user
-  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
+  if (!isValidInt4Id(id)) {
     return { ok: false, error: "รหัสข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
   }
 

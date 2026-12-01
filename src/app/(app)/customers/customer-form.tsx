@@ -13,6 +13,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { runAction } from "@/lib/run-action"
 import { createCustomer, updateCustomer } from "./actions"
 import { customerSchema, customerStatusOptions, type CustomerInput } from "./schema"
 
@@ -65,7 +66,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
 
   function onSubmit(values: CustomerInput) {
     startTransition(async () => {
-      const result = customerId ? await updateCustomer(customerId, values) : await createCustomer(values)
+      const result = await runAction(() => (customerId ? updateCustomer(customerId, values) : createCustomer(values)))
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -79,7 +80,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* การ์ดที่ 1: รายละเอียดหน่วยงานลูกค้าในเครือ */}
       <Card className="overflow-hidden pt-0">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
