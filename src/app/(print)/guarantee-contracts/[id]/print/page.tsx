@@ -41,7 +41,7 @@ export default async function PrintGuaranteeContractPage({
       />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <GuaranteeContractDocument no={record.id} values={toGuaranteeContractInput(record)} parties={parties} />
+        <GuaranteeContractDocument no={record.id} values={toGuaranteeContractInput(record)} parties={parties} isPrint />
       </A4Frame>
     </>
   )

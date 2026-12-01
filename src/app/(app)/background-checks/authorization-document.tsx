@@ -1,4 +1,5 @@
 import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
+import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import type { BackgroundCheckInput } from "./schema"
 import type { DocumentParties } from "./types"
@@ -11,6 +12,7 @@ import type { DocumentParties } from "./types"
  * TODO(HR): ข้อความในหนังสือเรียบเรียงจากภาพหน้าจอ Access ซึ่งถูกตัดหลายจุด ต้องขอแบบฟอร์มเต็มจาก HR
  *   - หนังสือมอบอำนาจ: ช่อง "โดย ..." หลังชื่อผู้รับมอบ และข้อความ "ในการติดต่อ ..." ทั้งประโยค
  *   - หนังสือยินยอม: ข้อความหลัง "(ประวัติอาชญากรรม)" และข้อ 2 เป็นต้นไป
+ *   ยืนยันหน้าไหนแล้วให้ลบ <DraftNotice> ของหน้านั้น
  */
 
 const ID_PATTERN = /^(\d)(\d{4})(\d{5})(\d{2})(\d)$/
@@ -25,6 +27,7 @@ export function AuthorizationDocument({
   values,
   parties,
   size,
+  isPrint = false,
 }: {
   /** เลขที่หนังสือ (ยังไม่บันทึก = null) */
   no: number | null
@@ -32,6 +35,8 @@ export function AuthorizationDocument({
   /** ข้อมูลจากการสัมภาษณ์ที่เลือก (ยังไม่เลือก = null แสดงช่องว่าง) */
   parties: DocumentParties | null
   size?: "fit" | "actual"
+  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
+  isPrint?: boolean
 }) {
   const g = parties?.grantor
   const grantorId = g?.nationalId ? formatNationalId(g.nationalId) : ""
@@ -40,6 +45,11 @@ export function AuthorizationDocument({
   return (
     <>
       {/* หน้า 1: หนังสือมอบอำนาจ */}
+      {!isPrint && (
+        <DraftNotice>
+          หนังสือมอบอำนาจบางส่วนเรียบเรียงจากภาพหน้าจอ Access ที่ถูกตัด ต้องเทียบกับแบบฟอร์มเต็มจาก HR ก่อนให้ลงนาม
+        </DraftNotice>
+      )}
       <A4Sheet size={size}>
         <DocTitle>หนังสือมอบอำนาจ</DocTitle>
 
@@ -96,6 +106,11 @@ export function AuthorizationDocument({
       </A4Sheet>
 
       {/* หน้า 2: หนังสือยินยอมตรวจประวัติ */}
+      {!isPrint && (
+        <DraftNotice>
+          หนังสือยินยอมตรวจประวัติมีแค่ข้อ 1 (ข้อต่อจากนั้นถูกตัดในภาพหน้าจอ Access) ต้องเทียบกับแบบฟอร์มเต็มจาก HR ก่อนให้ลงนาม
+        </DraftNotice>
+      )}
       <A4Sheet size={size}>
         <DocTitle sub="(ผ่านหน่วยงาน / บริษัท)">หนังสือยินยอมในการเข้าตรวจดูข้อมูลส่วนบุคคล (ประวัติอาชญากรรม)</DocTitle>
 

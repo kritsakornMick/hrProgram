@@ -10,6 +10,7 @@ import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-docum
 import type { ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { A4Frame, A4Sheet } from "@/components/document/a4-sheet"
+import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDate, formatThaiDateLong } from "@/lib/dates"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
 
@@ -201,6 +202,17 @@ function MissingRecordBanner({ message, isPrint }: { message: string; isPrint: b
   )
 }
 
+/**
+ * เอกสารที่ข้อความยังเขียนขึ้นเอง รอ HR ยืนยัน (ดู TODO(HR) ในแต่ละส่วน) แสดงแถบเตือนเหนือกระดาษ
+ * ยืนยันฉบับไหนแล้วให้ลบออกจากรายการนี้
+ */
+const DRAFT_NOTICES: Partial<Record<DocumentTypeName, string>> = {
+  หนังสือให้ความยินยอม: "ข้อความยินยอมให้หักค่าจ้างเขียนขึ้นชั่วคราว ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access",
+  บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ:
+    "ตอนนี้ยังเป็นข้อความหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล (PDPA) ชั่วคราว รอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR",
+  สัญญาจ้างงาน: "ข้อสัญญายังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท ต้องยืนยันกับ HR ก่อนให้ลงนาม",
+}
+
 export function DocumentPreviewSheet({
   applicant,
   docType,
@@ -237,6 +249,7 @@ export function DocumentPreviewSheet({
         }
         parties={bgDoc?.parties ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -270,6 +283,7 @@ export function DocumentPreviewSheet({
         parties={refDoc?.parties ?? null}
         issuer={refDoc?.issuer ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -303,6 +317,7 @@ export function DocumentPreviewSheet({
         parties={asgDoc?.parties ?? null}
         issuer={asgDoc?.issuer ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -327,6 +342,7 @@ export function DocumentPreviewSheet({
         values={gcDoc?.values ?? createEmptyGuaranteeContract("")}
         parties={gcDoc?.parties ?? null}
         size={sheetSize}
+        isPrint={isPrint}
       />
     )
 
@@ -512,7 +528,8 @@ export function DocumentPreviewSheet({
               </p>
               <div className="rounded-lg border p-[0.8em]">
                 <p>
-                  1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม: <strong>{valOrDots(applicant.consentCriminalCheck, "ยินยอม")}</strong>
+                  1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม:{" "}
+                  <strong>{valOrDots(applicant.consentCriminalCheck, "ยินยอม")}</strong>
                 </p>
                 <p>
                   2. ความยินยอมเพื่อตรวจสุขภาพ: <strong>{valOrDots(applicant.consentHealthCheck, "ยินยอม")}</strong>
@@ -536,6 +553,7 @@ export function DocumentPreviewSheet({
           {/*
             TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
             แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+            ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
           */}
           {docType === "หนังสือให้ความยินยอม" && (
             <>
@@ -563,11 +581,12 @@ export function DocumentPreviewSheet({
           {/*
             TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
             แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
+            ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
           */}
           {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
             <>
               <p className="indent-[2em]">
-                <strong>{companyName}</strong> (&ldquo;บริษัท&rdquo;)
+                <strong>{companyName}</strong> (“บริษัท”)
                 ให้ความสำคัญกับการคุ้มครองข้อมูลส่วนบุคคลของท่านตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)
                 จึงขอแจ้งรายละเอียดการเก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของท่าน ดังนี้
               </p>
@@ -599,6 +618,10 @@ export function DocumentPreviewSheet({
             </>
           )}
 
+          {/*
+            TODO(HR): ข้อสัญญาด้านล่างเขียนขึ้นตอนทำหน้าเอกสาร ยังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท
+            ยืนยันแล้วให้ลบ "สัญญาจ้างงาน" ออกจาก DRAFT_NOTICES
+          */}
           {docType === "สัญญาจ้างงาน" && (
             <>
               {!interview?.employmentContract && (
@@ -607,9 +630,9 @@ export function DocumentPreviewSheet({
               <p className="indent-[2em]">
                 สัญญาฉบับนี้ทำขึ้น ณ <strong>{companyName}</strong> เมื่อวันที่{" "}
                 <strong>{dateLongOrDots(interview?.employmentContract?.contractDate || interview?.startDate)}</strong> ระหว่าง{" "}
-                <strong>{companyName}</strong> ซึ่งต่อไปในสัญญานี้เรียกว่า &ldquo;นายจ้าง&rdquo; ฝ่ายหนึ่ง กับ{" "}
+                <strong>{companyName}</strong> ซึ่งต่อไปในสัญญานี้เรียกว่า “นายจ้าง” ฝ่ายหนึ่ง กับ{" "}
                 <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                อยู่บ้านเลขที่ {applicantAddress} ซึ่งต่อไปในสัญญานี้เรียกว่า &ldquo;ลูกจ้าง&rdquo; อีกฝ่ายหนึ่ง
+                อยู่บ้านเลขที่ {applicantAddress} ซึ่งต่อไปในสัญญานี้เรียกว่า “ลูกจ้าง” อีกฝ่ายหนึ่ง
               </p>
               <p className="indent-[2em]">
                 <strong>ข้อ 1. การจ้างและตำแหน่งงาน:</strong> นายจ้างตกลงรับลูกจ้างเข้าทำงานในตำแหน่ง{" "}
@@ -714,5 +737,12 @@ export function DocumentPreviewSheet({
       </A4Sheet>
   )
 
-  return isPrint ? sheet : <A4Frame className={frameClassName}>{sheet}</A4Frame>
+  if (isPrint) return sheet
+  const draftNotice = DRAFT_NOTICES[docType]
+  return (
+    <A4Frame className={frameClassName}>
+      {draftNotice && <DraftNotice>{draftNotice}</DraftNotice>}
+      {sheet}
+    </A4Frame>
+  )
 }
