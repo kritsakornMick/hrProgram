@@ -6,13 +6,28 @@ import { MAX_IMAGE_BYTES } from "./upload-rules"
 
 /*
  * ที่เก็บไฟล์อัปโหลด (รูปพนักงาน ลายเซ็น และไฟล์แนบอื่นๆ ในอนาคต)
- * - ตัวไฟล์อยู่บน disk ใต้ UPLOAD_DIR (ไม่ตั้ง = ./storage/uploads ซึ่งอยู่ใน .gitignore)
+ * - ตัวไฟล์อยู่บน disk ใต้ UPLOAD_DIR (เครื่องพัฒนาไม่ตั้ง = ./storage/uploads ซึ่งอยู่ใน .gitignore)
+ * - production ต้องตั้ง UPLOAD_DIR เป็น absolute path ไปยังพื้นที่ถาวร และ backup พร้อมฐานข้อมูล
+ *   ไม่ตั้งหรือตั้งผิด ระบบจะ throw ตั้งแต่เริ่มทำงาน (ตรวจใน src/instrumentation.ts)
  * - ในฐานข้อมูลเก็บแค่ path แบบสัมพัทธ์ เช่น "staff/12/3f9a….jpg"
  * - ห้ามวางไฟล์ใน public/ (ใครมีลิงก์ก็เปิดได้) ให้เปิดผ่าน route /files/... ที่เช็คการล็อกอินเท่านั้น
  * - ถ้าวันหลังย้ายไปเก็บบน object storage (S3/R2) แก้แค่ไฟล์นี้ไฟล์เดียว
  */
 
-const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "storage", "uploads"))
+/** โฟลเดอร์หลักของไฟล์อัปโหลด (throw ถ้าเป็น production แล้วไม่ได้ตั้ง UPLOAD_DIR หรือไม่ใช่ absolute path) */
+export function getUploadRoot(): string {
+  const configuredDir = process.env.UPLOAD_DIR?.trim()
+  const isProduction = process.env.NODE_ENV === "production"
+
+  if (configuredDir) {
+    if (isProduction && !path.isAbsolute(configuredDir)) {
+      throw new Error("UPLOAD_DIR must be an absolute path in production")
+    }
+    return path.resolve(configuredDir)
+  }
+  if (isProduction) throw new Error("UPLOAD_DIR is required in production")
+  return path.resolve(process.cwd(), "storage", "uploads")
+}
 
 /** ชนิดรูปที่รับ (ให้ตรงกับ IMAGE_MIME_TYPES ใน upload-rules.ts) ตรวจจาก byte แรกของไฟล์จริง ไม่เชื่อนามสกุลหรือ type ที่ browser ส่งมา */
 const IMAGE_TYPES = [
@@ -39,13 +54,14 @@ function ascii(bytes: Uint8Array, from: number, to: number) {
 const FOLDER_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/
 
 /**
- * แปลง path สัมพัทธ์เป็น path เต็มบน disk โดยต้องอยู่ใต้ UPLOAD_ROOT เท่านั้น (กัน ../ หลุดออกไปอ่านไฟล์อื่น)
+ * แปลง path สัมพัทธ์เป็น path เต็มบน disk โดยต้องอยู่ใต้ upload root เท่านั้น (กัน ../ หลุดออกไปอ่านไฟล์อื่น)
  * คืน null ถ้า path ไม่ถูกต้อง
  */
 function resolveUploadPath(relativePath: string): string | null {
   if (!relativePath || relativePath.includes("\0") || path.isAbsolute(relativePath)) return null
-  const absolute = path.resolve(UPLOAD_ROOT, relativePath)
-  return absolute.startsWith(UPLOAD_ROOT + path.sep) ? absolute : null
+  const uploadRoot = getUploadRoot()
+  const absolute = path.resolve(uploadRoot, relativePath)
+  return absolute.startsWith(uploadRoot + path.sep) ? absolute : null
 }
 
 export type SaveImageResult =
