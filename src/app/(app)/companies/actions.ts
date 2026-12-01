@@ -22,7 +22,9 @@ import { companySchema, type CompanyInput } from "./schema"
 const ADMIN_ONLY = ["admin"] as const
 
 export async function createCompany(input: CompanyInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = companySchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -39,7 +41,9 @@ export async function createCompany(input: CompanyInput): Promise<ActionResult<{
 }
 
 export async function updateCompany(id: number, input: CompanyInput): Promise<ActionResult> {
-  const user = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }
 
   const parsed = companySchema.safeParse(input)
@@ -63,7 +67,9 @@ export async function updateCompany(id: number, input: CompanyInput): Promise<Ac
 }
 
 export async function deleteCompany(id: number): Promise<ActionResult> {
-  const user = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }
 
   const deleted = await db.company.deleteMany({ where: { id, customers: { none: {} } } })

@@ -41,7 +41,9 @@ function toDbData(parsed: DocumentCheckParsed) {
 }
 
 export async function createDocumentCheck(input: DocumentCheckInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = documentCheckSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -91,7 +93,9 @@ export async function createDocumentCheck(input: DocumentCheckInput): Promise<Ac
 }
 
 export async function updateDocumentCheck(id: number, input: DocumentCheckInput): Promise<ActionResult> {
-  const user = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
     return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
   }
@@ -151,7 +155,9 @@ export async function updateDocumentCheck(id: number, input: DocumentCheckInput)
 }
 
 export async function deleteDocumentCheck(id: number): Promise<ActionResult> {
-  const user = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
     return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
   }
@@ -195,7 +201,9 @@ function cleanOriginalName(name: string) {
  */
 export async function saveDocumentCheckPhoto(id: number, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
-  const user = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!Number.isInteger(id) || id <= 0 || id > MAX_DB_INT) return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }
 
   const record = await db.documentCheck.findUnique({ where: { id }, select: { id: true } })

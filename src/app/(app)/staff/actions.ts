@@ -54,7 +54,9 @@ function toDateOrNull(value: string | null) {
 }
 
 export async function createStaff(input: StaffInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = staffSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -81,7 +83,9 @@ export async function createStaff(input: StaffInput): Promise<ActionResult<{ id:
 }
 
 export async function updateStaff(id: number, input: StaffInput): Promise<ActionResult> {
-  const user = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
 
   const parsed = staffSchema.safeParse(input)
@@ -115,7 +119,9 @@ export async function updateStaff(id: number, input: StaffInput): Promise<Action
 }
 
 export async function deleteStaff(id: number): Promise<ActionResult> {
-  const user = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
 
   const staff = await findStaffForDelete(id)
@@ -159,7 +165,9 @@ export async function deleteStaff(id: number): Promise<ActionResult> {
  */
 export async function saveStaffImages(id: number, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
-  const user = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
 
   const staff = await db.staff.findUnique({ where: { id }, select: { photoPath: true, signaturePath: true } })

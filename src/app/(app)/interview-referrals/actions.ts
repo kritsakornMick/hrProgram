@@ -47,7 +47,9 @@ async function checkReferences(data: ReferralInput): Promise<ActionResult<never>
 }
 
 export async function createReferral(input: ReferralInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = referralSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -65,7 +67,9 @@ export async function createReferral(input: ReferralInput): Promise<ActionResult
 }
 
 export async function updateReferral(id: number, input: ReferralInput): Promise<ActionResult> {
-  const user = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const parsed = referralSchema.safeParse(input)
   if (!parsed.success) {
@@ -84,7 +88,9 @@ export async function updateReferral(id: number, input: ReferralInput): Promise<
 }
 
 export async function deleteReferral(id: number): Promise<ActionResult> {
-  const user = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidId(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
   const deleted = await db.interviewReferralLetter.deleteMany({ where: { id } })
   if (deleted.count === 0) return { ok: false, error: "ไม่พบหนังสือนี้ อาจถูกลบไปแล้ว" }
@@ -99,7 +105,9 @@ export async function deleteReferral(id: number): Promise<ActionResult> {
  * เป็นการเปิดดูข้อมูลส่วนบุคคลของผู้สมัคร จึงบันทึก audit "view" ด้วย (PDPA)
  */
 export async function loadReferralParties(interviewId: number): Promise<ActionResult<ReferralParties>> {
-  const user = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidId(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
 
   const parties = await getReferralParties(interviewId)

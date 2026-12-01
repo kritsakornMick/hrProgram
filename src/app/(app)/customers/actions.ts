@@ -36,7 +36,9 @@ function parseCustomerPayload(data: CustomerInput) {
 }
 
 export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(CAN_MANAGE_CUSTOMER)
+  const access = await requireRole(CAN_MANAGE_CUSTOMER)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = customerSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -70,7 +72,9 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
 }
 
 export async function updateCustomer(id: number, input: CustomerInput): Promise<ActionResult> {
-  const user = await requireRole(CAN_MANAGE_CUSTOMER)
+  const access = await requireRole(CAN_MANAGE_CUSTOMER)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
   const parsed = customerSchema.safeParse(input)
@@ -114,7 +118,9 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
 }
 
 export async function deleteCustomer(id: number): Promise<ActionResult> {
-  const user = await requireRole(CAN_MANAGE_CUSTOMER)
+  const access = await requireRole(CAN_MANAGE_CUSTOMER)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
   const deleted = await db.customer.deleteMany({ where: { id, interviews: { none: {} } } })

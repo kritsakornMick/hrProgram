@@ -35,11 +35,32 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="email">อีเมล</FieldLabel>
-          <Input id="email" name="email" type="email" autoComplete="username" required />
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            onInvalid={(event) => {
+              const input = event.currentTarget
+              input.setCustomValidity(
+                input.validity.valueMissing ? "กรุณากรอกอีเมล" : "กรุณากรอกอีเมลให้ถูกต้อง"
+              )
+            }}
+            onChange={(event) => event.currentTarget.setCustomValidity("")}
+          />
         </Field>
         <Field>
           <FieldLabel htmlFor="password">รหัสผ่าน</FieldLabel>
-          <Input id="password" name="password" type="password" autoComplete="current-password" required />
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            onInvalid={(event) => event.currentTarget.setCustomValidity("กรุณากรอกรหัสผ่าน")}
+            onChange={(event) => event.currentTarget.setCustomValidity("")}
+          />
         </Field>
         {error && <FieldError>{error}</FieldError>}
         <Button type="submit" size="lg" disabled={pending}>
