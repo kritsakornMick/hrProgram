@@ -41,7 +41,7 @@ export default async function PrintAssignmentPage({ params, searchParams }: Page
       <PrintToolbar title={`หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน ลำดับที่ ${record.id}`} autoPrint={auto === "1"} />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <AssignmentDocument no={record.id} values={toAssignmentInput(record)} parties={parties} issuer={issuer} isPrint />
+        <AssignmentDocument no={record.id} values={toAssignmentInput(record, parties)} parties={parties} issuer={issuer} isPrint />
       </A4Frame>
     </>
   )

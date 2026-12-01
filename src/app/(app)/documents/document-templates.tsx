@@ -1,5 +1,5 @@
 import { AssignmentDocument } from "@/app/(app)/assignment-letters/assignment-document"
-import type { AssignmentInput } from "@/app/(app)/assignment-letters/schema"
+import { type AssignmentInput, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
 import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
 import type { BackgroundCheckInput } from "@/app/(app)/background-checks/schema"
 import type { DocumentParties } from "@/app/(app)/background-checks/types"
@@ -304,15 +304,7 @@ export function DocumentPreviewSheet({
     const assignmentDocument = (
       <AssignmentDocument
         no={asgDoc?.no ?? null}
-        values={
-          asgDoc?.values ?? {
-            interviewId: "",
-            letterNo: "",
-            documentDate: "",
-            addressedTo: "",
-            issuedById: "",
-          }
-        }
+        values={asgDoc?.values ?? emptyAssignment}
         parties={asgDoc?.parties ?? null}
         issuer={asgDoc?.issuer ?? null}
         size={sheetSize}

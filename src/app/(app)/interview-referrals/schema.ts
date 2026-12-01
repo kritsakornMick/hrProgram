@@ -24,7 +24,8 @@ const employeeNationalId = z
   .trim()
   .refine((v) => v === "" || /^\d{13}$/.test(v), "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก")
 
-export const referralSchema = z.object({
+/** ช่องที่หนังสือส่งตัวทั้ง 2 แบบ (เข้าสัมภาษณ์ / เข้าปฏิบัติงาน) ใช้ร่วมกัน */
+export const letterFieldsShape = {
   interviewId: requiredIdString("การสัมภาษณ์"),
   letterNo: optionalText(50),
   documentDate: requiredDate("วันที่ทำหนังสือ"),
@@ -39,7 +40,9 @@ export const referralSchema = z.object({
   employeeAge: optionalInteger(150),
   educationLevel: optionalText(),
   employeePhone: optionalText(50),
-})
+}
+
+export const referralSchema = z.object(letterFieldsShape)
 
 export type ReferralInput = z.infer<typeof referralSchema>
 

@@ -42,7 +42,7 @@ export default async function EditAssignmentPage({ params }: PageProps<"/assignm
       <AssignmentForm
         key={record.id}
         recordId={record.id}
-        defaultValues={toAssignmentInput(record)}
+        defaultValues={toAssignmentInput(record, parties)}
         interviewOptions={interviewOptions}
         staffOptions={staffOptions}
         initialParties={parties}

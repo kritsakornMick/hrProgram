@@ -14,7 +14,7 @@ const partiesSelect = {
   position: true,
   startDate: true,
   customer: {
-    select: { name: true, company: { select: { nameTh: true, address: true, phone: true, fax: true } } },
+    select: { name: true, company: { select: { nameTh: true, address: true, phone: true, fax: true, email: true } } },
   },
   documentCheck: {
     select: {
@@ -78,6 +78,7 @@ function toParties(interview: InterviewWithParties): ReferralParties {
       address: company?.address ?? "",
       phone: company?.phone ?? "",
       fax: company?.fax ?? "",
+      email: company?.email ?? "",
     },
   }
 }
