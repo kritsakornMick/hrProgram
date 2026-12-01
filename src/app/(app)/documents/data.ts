@@ -4,7 +4,7 @@ import { assignmentPartyFields, emptyAssignment } from "@/app/(app)/assignment-l
 import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
 import { emptyBackgroundCheck, partyFieldsFrom } from "@/app/(app)/background-checks/schema"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
-import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/schema"
+import { createEmptyGuaranteeContract, guaranteePartyFields } from "@/app/(app)/guarantee-contracts/schema"
 import { getReferralParties, toReferralInput } from "@/app/(app)/interview-referrals/data"
 import { emptyReferral, referralPartyFields } from "@/app/(app)/interview-referrals/schema"
 import { db } from "@/lib/db"
@@ -355,9 +355,14 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                 }
               : null,
           guaranteeContractDoc: gcRow
-            ? { no: gcRow.id, values: toGuaranteeContractInput(gcRow), parties: gcParties }
+            ? { no: gcRow.id, values: toGuaranteeContractInput(gcRow, gcParties), parties: gcParties }
             : gcParties
-              ? { no: null, values: { ...createEmptyGuaranteeContract(""), interviewId: String(interview.id) }, parties: gcParties }
+              ? { no: null, values: {
+                    ...createEmptyGuaranteeContract(""),
+                    interviewId: String(interview.id),
+                    ...guaranteePartyFields(gcParties, ""),
+                  },
+                  parties: gcParties }
               : null,
         }
       : null,

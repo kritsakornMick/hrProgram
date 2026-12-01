@@ -10,7 +10,7 @@ import { parseId } from "@/lib/validators"
 import { getGuaranteeContractParties } from "../data"
 import { GuaranteeContractForm } from "../guarantee-contract-form"
 import { GUARANTEE_CONTRACT_EDITORS } from "../permissions"
-import { createEmptyGuaranteeContract } from "../schema"
+import { createEmptyGuaranteeContract, guaranteePartyFields } from "../schema"
 
 export const metadata: Metadata = { title: "ทำสัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
@@ -26,8 +26,11 @@ export default async function NewGuaranteeContractPage({
     preselectedId ? getGuaranteeContractParties(preselectedId) : Promise.resolve(null),
   ])
 
+  const today = todayInputValue()
   const defaultValues = {
-    ...createEmptyGuaranteeContract(todayInputValue()),
+    ...createEmptyGuaranteeContract(today),
+    // เปิดจาก ?interviewId=: เติมข้อมูลผู้ถูกค้ำประกันให้เลย (ฟอร์มจะไม่โหลดซ้ำเพราะเป็นการสัมภาษณ์เดิม)
+    ...(initialParties ? guaranteePartyFields(initialParties, today) : {}),
     interviewId: initialParties ? String(initialParties.interviewId) : "",
   }
 

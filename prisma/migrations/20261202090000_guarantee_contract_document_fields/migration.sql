@@ -1,0 +1,16 @@
+-- AlterTable
+ALTER TABLE "guarantee_contract" ADD COLUMN     "companyName" TEXT,
+ADD COLUMN     "contractNo" TEXT,
+ADD COLUMN     "employeeAddressNo" TEXT,
+ADD COLUMN     "employeeAge" INTEGER,
+ADD COLUMN     "employeeDistrict" TEXT,
+ADD COLUMN     "employeeMoo" TEXT,
+ADD COLUMN     "employeeName" TEXT,
+ADD COLUMN     "employeeNationalId" TEXT,
+ADD COLUMN     "employeePhone" TEXT,
+ADD COLUMN     "employeePosition" TEXT,
+ADD COLUMN     "employeeProvince" TEXT,
+ADD COLUMN     "employeeRoad" TEXT,
+ADD COLUMN     "employeeStartDate" DATE,
+ADD COLUMN     "employeeSubdistrict" TEXT,
+ADD COLUMN     "place" TEXT;

@@ -12,12 +12,17 @@ import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
 import { DateField, type SearchOption, SearchSelectField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
 import { createGuaranteeContract, loadGuaranteeParties, updateGuaranteeContract } from "./actions"
 import { GuaranteeContractDocument } from "./guarantee-contract-document"
-import { createEmptyGuaranteeContract, guaranteeContractSchema, type GuaranteeContractInput } from "./schema"
+import {
+  createEmptyGuaranteeContract,
+  guaranteeContractSchema,
+  guaranteePartyFields,
+  type GuaranteeContractInput,
+  type GuaranteePartyFields,
+} from "./schema"
 import type { GuaranteeContractParties } from "./types"
 
 type Props = {
@@ -40,22 +45,28 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
   const values = { ...createEmptyGuaranteeContract(""), ...useWatch({ control }) }
   const canPrint = Boolean(recordId) && !isDirty
 
+  // ข้อมูลผู้ถูกค้ำประกันจากใบสมัคร: โหลดเมื่อเปลี่ยนการสัมภาษณ์ แล้วเติมลงช่องในฟอร์ม (แก้ต่อได้)
+  // หน้าแก้ไขเปิดมาด้วยการสัมภาษณ์เดิม ไม่โหลดซ้ำ จึงไม่ทับค่าที่บันทึกไว้
   const [loadedParties, setLoadedParties] = useState(initialParties)
-  const parties = loadedParties && String(loadedParties.interviewId) === values.interviewId ? loadedParties : null
-  const loadingParties = values.interviewId !== "" && !parties
+  const loadingParties = values.interviewId !== "" && String(loadedParties?.interviewId) !== values.interviewId
 
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
     void runAction(() => loadGuaranteeParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
-      if (result.ok && result.data) setLoadedParties(result.data)
-      else if (!result.ok) toast.error(result.error)
+      if (result.ok && result.data) {
+        setLoadedParties(result.data)
+        const fields = guaranteePartyFields(result.data, form.getValues("contractDate"))
+        for (const key of Object.keys(fields) as (keyof GuaranteePartyFields)[]) {
+          form.setValue(key, fields[key], { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
+        }
+      } else if (!result.ok) toast.error(result.error)
     })
     return () => {
       cancelled = true
     }
-  }, [values.interviewId, loadedParties?.interviewId])
+  }, [values.interviewId, loadedParties?.interviewId, form])
 
   function onSubmit(data: GuaranteeContractInput) {
     startTransition(async () => {
@@ -123,8 +134,13 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
               search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
-            <ApplicantSummary parties={parties} loading={loadingParties} />
-            <DateField control={control} name="contractDate" label="วันที่ทำสัญญาค้ำประกัน" required />
+            <PartiesNote loading={loadingParties} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField control={control} name="contractNo" label="เลขที่สัญญา" />
+              <DateField control={control} name="contractDate" label="วันที่ทำสัญญาค้ำประกัน" required />
+            </div>
+            <TextField control={control} name="place" label="ทำที่" />
+            <TextField control={control} name="companyName" label="ให้ไว้แก่ (บริษัท)" />
           </FormSection>
 
           <FormSection icon={ShieldCheck} title="ข้อมูลผู้ค้ำประกัน" contentClassName="space-y-4">
@@ -169,6 +185,34 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
               <TextField control={control} name="district" label="อำเภอ / เขต" />
               <TextField control={control} name="province" label="จังหวัด" />
             </div>
+          </FormSection>
+
+          <FormSection icon={UserRound} title="ผู้ถูกค้ำประกัน (พนักงาน)" contentClassName="space-y-4">
+            <TextField control={control} name="employeeName" label="ชื่อ-สกุล" required />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField control={control} name="employeeAge" label="อายุ (ปี)" inputMode="numeric" maxLength={3} />
+              <TextField
+                control={control}
+                name="employeeNationalId"
+                label="เลขบัตรประชาชน"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="ตัวเลข 13 หลัก"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <TextField control={control} name="employeeAddressNo" label="บ้านเลขที่" />
+              <TextField control={control} name="employeeMoo" label="หมู่" />
+              <TextField control={control} name="employeeRoad" label="ถนน" />
+              <TextField control={control} name="employeeSubdistrict" label="ตำบล / แขวง" />
+              <TextField control={control} name="employeeDistrict" label="อำเภอ / เขต" />
+              <TextField control={control} name="employeeProvince" label="จังหวัด" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField control={control} name="employeePhone" label="โทรศัพท์" inputMode="tel" />
+              <TextField control={control} name="employeePosition" label="ตำแหน่งที่เข้าทำงาน" />
+            </div>
+            <DateField control={control} name="employeeStartDate" label="เข้าทำงานตั้งแต่วันที่" />
           </FormSection>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
@@ -218,7 +262,7 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
             )}
           </div>
           <A4Frame>
-            <GuaranteeContractDocument no={recordId ?? null} values={values} parties={parties} />
+            <GuaranteeContractDocument no={recordId ?? null} values={values} />
           </A4Frame>
         </div>
       </div>
@@ -226,28 +270,19 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
   )
 }
 
-function ApplicantSummary({ parties, loading }: { parties: GuaranteeContractParties | null; loading: boolean }) {
+/** บอกที่มาของข้อมูลผู้ถูกค้ำประกัน และแสดงสถานะตอนกำลังดึงจากใบสมัคร */
+function PartiesNote({ loading }: { loading: boolean }) {
   if (loading) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        กำลังโหลดข้อมูลผู้ถูกค้ำประกัน...
+        กำลังดึงข้อมูลผู้ถูกค้ำประกันจากใบสมัคร...
       </p>
     )
   }
-  if (!parties) return null
-  const app = parties.applicant
   return (
-    <div className="flex gap-3 rounded-lg border border-tint-green bg-tint-green/50 px-3 py-2 text-sm">
-      <UserRound className="mt-0.5 size-5 shrink-0 text-primary" />
-      <div className="min-w-0">
-        <p className="font-semibold">{app.fullName}</p>
-        <p className="text-muted-foreground">
-          {app.nationalId ? maskNationalId(app.nationalId) : "ไม่มีเลขบัตรในใบสมัคร"}
-          {parties.customer && ` · ${parties.customer.name}`}
-        </p>
-        <p className="text-xs text-muted-foreground">ข้อมูลผู้สมัครดึงจากใบสมัครอัตโนมัติ (แก้ที่ใบสมัคร)</p>
-      </div>
-    </div>
+    <p className="text-xs text-muted-foreground">
+      เลือกการสัมภาษณ์แล้วระบบเติมข้อมูลผู้ถูกค้ำประกัน บริษัท และที่ทำสัญญาให้ แก้ในสัญญานี้ได้โดยไม่กระทบใบสมัคร
+    </p>
   )
 }
