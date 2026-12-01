@@ -11,7 +11,8 @@ export const metadata: Metadata = { title: "เข้าสู่ระบบ" }
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect("/")
   const { next } = await searchParams
-  const nextPath = typeof next === "string" && next.startsWith("/") ? next : "/"
+  const nextPath =
+    typeof next === "string" && next.startsWith("/") && next[1] !== "/" && next[1] !== "\\" ? next : "/"
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-tint-green via-background to-tint-orange p-4">

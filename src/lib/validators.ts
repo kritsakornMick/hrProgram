@@ -54,10 +54,18 @@ export const optionalDecimal = (intDigits: number, decimals: number) =>
     )
 
 /** วันที่จากช่อง <input type="date"> (YYYY-MM-DD, ว่างได้) */
+function isValidDateInput(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
 export const optionalDate = z
   .string()
   .trim()
-  .refine((v) => v === "" || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), "วันที่ไม่ถูกต้อง")
+  .nullable()
+  .transform((value) => value ?? "")
+  .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
 
 /** วันที่บังคับกรอก */
 export const requiredDate = (label: string) =>
@@ -65,7 +73,7 @@ export const requiredDate = (label: string) =>
     .string()
     .trim()
     .min(1, `กรุณาเลือก${label}`)
-    .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)), "วันที่ไม่ถูกต้อง")
+    .refine(isValidDateInput, "วันที่ไม่ถูกต้อง")
 
 /** เบอร์โทร (ว่างได้) ใช้ได้เฉพาะตัวเลข ขีด เว้นวรรค วงเล็บ + และลูกน้ำ (หลายเบอร์) */
 export const optionalPhone = z

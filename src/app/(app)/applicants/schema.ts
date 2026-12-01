@@ -124,6 +124,7 @@ const applicantObject = z.object({
 })
 
 export type ApplicantInput = z.infer<typeof applicantObject>
+export type ApplicantFormInput = z.input<typeof applicantObject>
 type StringField = { [K in keyof ApplicantInput]: ApplicantInput[K] extends string ? K : never }[keyof ApplicantInput]
 
 /**

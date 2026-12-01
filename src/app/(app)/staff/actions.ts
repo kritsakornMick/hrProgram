@@ -13,11 +13,44 @@ import { staffSchema, type StaffInput } from "./schema"
 const STAFF_EDITORS = ["admin", "hr"] as const
 const MAX_DB_INT = 2_147_483_647
 
+type StaffWithRelationCounts = {
+  _count: {
+    documentChecks: number
+    interviews: number
+    interviewReferralsMade: number
+    assignmentLettersMade: number
+  }
+}
+
 /** ช่องรูปใน FormData → คอลัมน์ในตาราง staff */
 const IMAGE_FIELDS = [
   { key: "photo", column: "photoPath", label: "รูปพนักงาน" },
   { key: "signature", column: "signaturePath", label: "ลายเซ็น" },
 ] as const
+
+function isValidStaffId(id: number) {
+  return Number.isInteger(id) && id > 0 && id <= MAX_DB_INT
+}
+
+function hasRelatedStaffRecords(staff: StaffWithRelationCounts) {
+  return Object.values(staff._count).some((count) => count > 0)
+}
+
+async function findStaffForDelete(id: number) {
+  return db.staff.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: {
+          documentChecks: true,
+          interviews: true,
+          interviewReferralsMade: true,
+          assignmentLettersMade: true,
+        },
+      },
+    },
+  })
+}
 
 function toDateOrNull(value: string | null) {
   if (!value) return null
@@ -54,6 +87,8 @@ export async function createStaff(input: StaffInput): Promise<ActionResult<{ id:
 
 export async function updateStaff(id: number, input: StaffInput): Promise<ActionResult> {
   const user = await requireRole(STAFF_EDITORS)
+  if (!isValidStaffId(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
+
   const parsed = staffSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -65,7 +100,7 @@ export async function updateStaff(id: number, input: StaffInput): Promise<Action
     if (duplicate) return { ok: false, error: "รหัสพนักงานนี้มีอยู่แล้ว", fieldErrors: { code: ["รหัสซ้ำ"] } }
   }
 
-  await db.staff.update({
+  const updated = await db.staff.updateMany({
     where: { id },
     data: {
       ...raw,
@@ -74,44 +109,47 @@ export async function updateStaff(id: number, input: StaffInput): Promise<Action
       endDate: toDateOrNull(raw.endDate),
     },
   })
+  if (updated.count === 0) {
+    return { ok: false, error: "ไม่พบข้อมูลพนักงาน อาจถูกลบไปแล้ว" }
+  }
 
   await audit(user, "update", "staff", id)
   revalidatePath("/staff")
+  revalidatePath(`/staff/${id}/edit`)
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
 }
 
 export async function deleteStaff(id: number): Promise<ActionResult> {
   const user = await requireRole(STAFF_EDITORS)
+  if (!isValidStaffId(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
 
-  const staff = await db.staff.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: {
-          documentChecks: true,
-          interviews: true,
-          interviewReferralsMade: true,
-          assignmentLettersMade: true,
-        },
-      },
-    },
-  })
-
+  const staff = await findStaffForDelete(id)
   if (!staff) {
     return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
   }
 
-  const totalRelations =
-    staff._count.documentChecks +
-    staff._count.interviews +
-    staff._count.interviewReferralsMade +
-    staff._count.assignmentLettersMade
-
-  if (totalRelations > 0) {
+  if (hasRelatedStaffRecords(staff)) {
     return { ok: false, error: "ลบไม่ได้ เพราะพนักงานคนนี้มีประวัติการบันทึกเอกสารหรือสัมภาษณ์ในระบบแล้ว" }
   }
 
-  await db.staff.delete({ where: { id } })
+  const deleted = await db.staff.deleteMany({
+    where: {
+      id,
+      documentChecks: { none: {} },
+      interviews: { none: {} },
+      interviewReferralsMade: { none: {} },
+      assignmentLettersMade: { none: {} },
+    },
+  })
+  if (deleted.count === 0) {
+    const current = await findStaffForDelete(id)
+    if (!current) return { ok: false, error: "ไม่พบข้อมูลพนักงาน อาจถูกลบไปแล้ว" }
+    if (hasRelatedStaffRecords(current)) {
+      return { ok: false, error: "ลบไม่ได้ เพราะพนักงานคนนี้มีประวัติการบันทึกเอกสารหรือสัมภาษณ์ในระบบแล้ว" }
+    }
+    return { ok: false, error: "ไม่พบข้อมูลพนักงาน อาจถูกลบไปแล้ว" }
+  }
+
   // ลบไฟล์หลังลบข้อมูลสำเร็จแล้วเท่านั้น
   await Promise.all([deleteUpload(staff.photoPath), deleteUpload(staff.signaturePath)])
   await audit(user, "delete", "staff", id)
@@ -127,7 +165,7 @@ export async function deleteStaff(id: number): Promise<ActionResult> {
 export async function saveStaffImages(id: number, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
   const user = await requireRole(STAFF_EDITORS)
-  if (!Number.isInteger(id) || id <= 0 || id > MAX_DB_INT) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
+  if (!isValidStaffId(id)) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }
 
   const staff = await db.staff.findUnique({ where: { id }, select: { photoPath: true, signaturePath: true } })
   if (!staff) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }

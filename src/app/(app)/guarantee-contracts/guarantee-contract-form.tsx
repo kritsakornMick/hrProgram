@@ -34,7 +34,9 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
     defaultValues,
   })
   const { control } = form
+  const { isDirty } = form.formState
   const values = { ...createEmptyGuaranteeContract(""), ...useWatch({ control }) }
+  const canPrint = Boolean(recordId) && !isDirty
 
   const [loadedParties, setLoadedParties] = useState(initialParties)
   const parties = loadedParties && String(loadedParties.interviewId) === values.interviewId ? loadedParties : null
@@ -188,15 +190,16 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
             <div>
               <p className="font-semibold">ตัวอย่างเอกสาร (A4)</p>
               <p className="text-xs text-muted-foreground">
-                {recordId ? "บันทึกก่อนพิมพ์ เพื่อให้เอกสารตรงกับที่เก็บ" : "บันทึกก่อน จึงจะพิมพ์ได้"}
+                {canPrint ? "ตรงกับข้อมูลที่บันทึกไว้ กดพิมพ์ได้เลย" : "บันทึกก่อน จึงจะพิมพ์ได้"}
               </p>
             </div>
-            {recordId ? (
+            {canPrint ? (
               <Link
                 href={`/guarantee-contracts/${recordId}/print`}
                 // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด
                 prefetch={false}
                 target="_blank"
+                rel="noopener"
                 className={buttonVariants({ size: "sm" })}
               >
                 <Printer />

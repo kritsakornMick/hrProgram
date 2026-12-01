@@ -5,7 +5,7 @@ import { Briefcase, Landmark, PenLine, PhoneCall, Save, UserRound, UsersRound, X
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, type UseFormReturn } from "react-hook-form"
 import { toast } from "sonner"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -21,6 +21,7 @@ import {
   STAFF_POSITIONS,
   STAFF_STATUSES,
   staffSchema,
+  type StaffFormInput,
   type StaffInput,
 } from "./schema"
 import { hasImageChange, type ImageChange, NO_IMAGE_CHANGE, StaffImagePicker } from "./staff-image-picker"
@@ -40,7 +41,7 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
   const [pending, startTransition] = useTransition()
   const [photo, setPhoto] = useState<ImageChange>(NO_IMAGE_CHANGE)
   const [signature, setSignature] = useState<ImageChange>(NO_IMAGE_CHANGE)
-  const form = useForm<StaffInput>({ resolver: zodResolver(staffSchema), defaultValues })
+  const form = useForm<StaffFormInput, unknown, StaffInput>({ resolver: zodResolver(staffSchema), defaultValues })
 
   function onSubmit(values: StaffInput) {
     startTransition(async () => {
@@ -245,8 +246,8 @@ function TextField({
   required,
   ...inputProps
 }: {
-  form: ReturnType<typeof useForm<StaffInput>>
-  name: keyof StaffInput
+  form: UseFormReturn<StaffFormInput, unknown, StaffInput>
+  name: keyof StaffFormInput
   label: string
   description?: string
   required?: boolean
@@ -261,7 +262,7 @@ function TextField({
             {label}
             {required && <span className="text-destructive">*</span>}
           </FieldLabel>
-          <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} />
+          <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} value={field.value ?? ""} />
           {description && <FieldDescription>{description}</FieldDescription>}
           <FieldError errors={[fieldState.error]} />
         </Field>
@@ -279,8 +280,8 @@ function SelectField({
   placeholder,
   required,
 }: {
-  form: ReturnType<typeof useForm<StaffInput>>
-  name: keyof StaffInput
+  form: UseFormReturn<StaffFormInput, unknown, StaffInput>
+  name: keyof StaffFormInput
   label: string
   options: readonly string[]
   placeholder?: string

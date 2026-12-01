@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { optionalEmail, optionalNationalId, optionalText, requiredText } from "@/lib/validators"
+import { optionalDate, optionalEmail, optionalNationalId, optionalText, requiredText } from "@/lib/validators"
 
 export const STAFF_POSITIONS = [
   "ผู้จัดการฝ่ายบุคคล",
@@ -45,8 +45,8 @@ export const staffSchema = z.object({
   phone: optionalText(50),
   email: optionalEmail,
   status: optionalText(50),
-  startDate: optionalText(20),
-  endDate: optionalText(20),
+  startDate: optionalDate,
+  endDate: optionalDate,
   bankName: optionalText(100),
   bankAccountType: optionalText(50),
   bankAccountNo: optionalText(30),
@@ -57,6 +57,7 @@ export const staffSchema = z.object({
 })
 
 export type StaffInput = z.infer<typeof staffSchema>
+export type StaffFormInput = z.input<typeof staffSchema>
 
 export const emptyStaff: StaffInput = {
   code: "",

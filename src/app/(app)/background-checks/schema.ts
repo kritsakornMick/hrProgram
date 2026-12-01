@@ -19,6 +19,7 @@ export const backgroundCheckSchema = z.object({
 })
 
 export type BackgroundCheckInput = z.infer<typeof backgroundCheckSchema>
+export type BackgroundCheckFormInput = z.input<typeof backgroundCheckSchema>
 
 export const emptyBackgroundCheck: BackgroundCheckInput = {
   interviewId: "",

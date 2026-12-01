@@ -47,8 +47,13 @@ export function RequiredFieldsProvider({
 
 export type FieldLayout = "vertical" | "horizontal"
 
-type BaseProps<T extends FieldValues, V> = {
-  control: Control<T>
+type BaseProps<
+  T extends FieldValues,
+  V,
+  TContext = unknown,
+  TTransformedValues extends FieldValues = T,
+> = {
+  control: Control<T, TContext, TTransformedValues>
   name: FieldPathByValue<T, V>
   label: string
   description?: React.ReactNode
@@ -118,7 +123,7 @@ type InputExtraProps = Omit<
 // ---------------------------------------------------------------------------
 
 /** ช่องกรอกข้อความ 1 บรรทัด */
-export function TextField<T extends FieldValues>({
+export function TextField<T extends FieldValues, TContext = unknown, TTransformedValues extends FieldValues = T>({
   control,
   name,
   label,
@@ -134,7 +139,7 @@ export function TextField<T extends FieldValues>({
   parse,
   inputClassName,
   ...inputProps
-}: BaseProps<T, string> &
+}: BaseProps<T, string, TContext, TTransformedValues> &
   InputExtraProps & {
     type?: "text" | "email" | "tel" | "number"
     /** ไอคอนด้านซ้ายในช่อง เช่น Phone */
@@ -323,7 +328,7 @@ function ThaiDateInput({
 }
 
 /** ช่องวันที่: พิมพ์/แสดงเป็น พ.ศ. (วว/ดด/ปปปป) หรือกดปุ่มปฏิทิน ค่าที่เก็บเป็น YYYY-MM-DD */
-export function DateField<T extends FieldValues>({
+export function DateField<T extends FieldValues, TContext = unknown, TTransformedValues extends FieldValues = T>({
   control,
   name,
   label,
@@ -332,7 +337,7 @@ export function DateField<T extends FieldValues>({
   disabled,
   layout,
   className,
-}: BaseProps<T, string>) {
+}: BaseProps<T, string | null, TContext, TTransformedValues>) {
   return (
     <Controller
       control={control}
@@ -374,7 +379,7 @@ export type SelectOption = string | { value: string; label: string }
  * ช่องเลือกจากรายการ (native select ใช้ง่ายบนมือถือ)
  * ถ้าค่าในฐานข้อมูลไม่อยู่ในรายการ (เช่นข้อมูลเก่าจาก Access) จะแสดงค่านั้นเพิ่มให้ ไม่ให้ข้อมูลหาย
  */
-export function SelectField<T extends FieldValues>({
+export function SelectField<T extends FieldValues, TContext = unknown, TTransformedValues extends FieldValues = T>({
   control,
   name,
   label,
@@ -385,7 +390,7 @@ export function SelectField<T extends FieldValues>({
   className,
   options,
   placeholder = "-- เลือก --",
-}: BaseProps<T, string> & { options: readonly SelectOption[]; placeholder?: string }) {
+}: BaseProps<T, string, TContext, TTransformedValues> & { options: readonly SelectOption[]; placeholder?: string }) {
   const normalized = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o))
   return (
     <Controller
@@ -432,14 +437,14 @@ export function SelectField<T extends FieldValues>({
 }
 
 /** ช่องติ๊ก (ค่าเป็น boolean) */
-export function CheckboxField<T extends FieldValues>({
+export function CheckboxField<T extends FieldValues, TContext = unknown, TTransformedValues extends FieldValues = T>({
   control,
   name,
   label,
   description,
   disabled,
   className,
-}: Omit<BaseProps<T, boolean>, "required" | "layout">) {
+}: Omit<BaseProps<T, boolean, TContext, TTransformedValues>, "required" | "layout">) {
   return (
     <Controller
       control={control}
@@ -468,7 +473,7 @@ export function CheckboxField<T extends FieldValues>({
 }
 
 /** ช่องกรอกข้อความหลายบรรทัด */
-export function TextareaField<T extends FieldValues>({
+export function TextareaField<T extends FieldValues, TContext = unknown, TTransformedValues extends FieldValues = T>({
   control,
   name,
   label,
@@ -479,7 +484,7 @@ export function TextareaField<T extends FieldValues>({
   className,
   rows = 3,
   placeholder,
-}: BaseProps<T, string> & { rows?: number; placeholder?: string }) {
+}: BaseProps<T, string, TContext, TTransformedValues> & { rows?: number; placeholder?: string }) {
   return (
     <Controller
       control={control}
