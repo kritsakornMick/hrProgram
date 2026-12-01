@@ -514,6 +514,34 @@ model BackgroundCheckAuthorization {
   grantorIdIssuedBy  String?
   /// วันที่ทำหนังสือ
   documentDate       DateTime? @db.Date
+  /// ข้อมูลที่พิมพ์ลงหนังสือ ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในหนังสือได้โดยไม่กระทบใบสมัคร)
+  /// null ทั้งหมด = หนังสือที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
+  /// ทำที่
+  place              String?
+  /// ชื่อผู้มอบอำนาจ
+  grantorName        String?
+  /// เลขบัตรผู้มอบ
+  grantorNationalId  String?
+  /// วันที่บัตรหมดอายุ (ผู้มอบ)
+  grantorIdExpiresAt DateTime? @db.Date
+  /// ที่อยู่ผู้มอบ: บ้านเลขที่
+  grantorAddressNo   String?
+  /// หมู่
+  grantorMoo         String?
+  /// ถนน
+  grantorRoad        String?
+  /// ตำบล/แขวง
+  grantorSubdistrict String?
+  /// อำเภอ/เขต
+  grantorDistrict    String?
+  /// จังหวัด
+  grantorProvince    String?
+  /// โทรศัพท์ผู้มอบ
+  grantorPhone       String?
+  /// หน่วยงานที่ได้รับความยินยอมให้ตรวจประวัติ
+  consentToName      String?
+  /// ที่ตั้งหน่วยงานที่ได้รับความยินยอม
+  consentToAddress   String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

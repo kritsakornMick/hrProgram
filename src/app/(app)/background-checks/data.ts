@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { parseDateInput, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
-import type { BackgroundCheckInput } from "./schema"
+import { type BackgroundCheckInput, partyFieldsFrom } from "./schema"
 import type { DocumentParties } from "./types"
 
 /** ส่วนของ query ที่ต้องใช้เติมข้อมูลผู้มอบอำนาจและหน่วยงานลงในหนังสือ */
@@ -68,7 +68,20 @@ export function toBackgroundCheckData(d: BackgroundCheckInput) {
   return {
     interviewId: Number(d.interviewId),
     documentDate: parseDateInput(d.documentDate),
+    place: d.place || null,
+    grantorName: d.grantorName || null,
+    grantorNationalId: d.grantorNationalId || null,
     grantorIdIssuedBy: d.grantorIdIssuedBy || null,
+    grantorIdExpiresAt: parseDateInput(d.grantorIdExpiresAt),
+    grantorAddressNo: d.grantorAddressNo || null,
+    grantorMoo: d.grantorMoo || null,
+    grantorRoad: d.grantorRoad || null,
+    grantorSubdistrict: d.grantorSubdistrict || null,
+    grantorDistrict: d.grantorDistrict || null,
+    grantorProvince: d.grantorProvince || null,
+    grantorPhone: d.grantorPhone || null,
+    consentToName: d.consentToName || null,
+    consentToAddress: d.consentToAddress || null,
     granteeName: d.granteeName || null,
     granteeNationalId: d.granteeNationalId || null,
     granteeIdIssuedBy: d.granteeIdIssuedBy || null,
@@ -80,11 +93,30 @@ export function toBackgroundCheckData(d: BackgroundCheckInput) {
 
 type BackgroundCheckRow = Prisma.BackgroundCheckAuthorizationGetPayload<object>
 
-/** แปลงข้อมูลจากฐานข้อมูลเป็นค่าในฟอร์ม */
-export function toBackgroundCheckInput(row: BackgroundCheckRow): BackgroundCheckInput {
+/**
+ * แปลงข้อมูลจากฐานข้อมูลเป็นค่าในฟอร์ม
+ * หนังสือที่บันทึกก่อนมีช่องผู้มอบอำนาจ (grantorName เป็น null) ใช้ข้อมูลจากใบสมัคร (parties) แทน
+ */
+export function toBackgroundCheckInput(row: BackgroundCheckRow, parties: DocumentParties | null): BackgroundCheckInput {
+  const saved = {
+    place: row.place ?? "",
+    grantorName: row.grantorName ?? "",
+    grantorNationalId: row.grantorNationalId ?? "",
+    grantorIdExpiresAt: toDateInput(row.grantorIdExpiresAt),
+    grantorAddressNo: row.grantorAddressNo ?? "",
+    grantorMoo: row.grantorMoo ?? "",
+    grantorRoad: row.grantorRoad ?? "",
+    grantorSubdistrict: row.grantorSubdistrict ?? "",
+    grantorDistrict: row.grantorDistrict ?? "",
+    grantorProvince: row.grantorProvince ?? "",
+    grantorPhone: row.grantorPhone ?? "",
+    consentToName: row.consentToName ?? "",
+    consentToAddress: row.consentToAddress ?? "",
+  }
   return {
     interviewId: String(row.interviewId),
     documentDate: toDateInput(row.documentDate),
+    ...(row.grantorName === null && parties ? partyFieldsFrom(parties) : saved),
     grantorIdIssuedBy: row.grantorIdIssuedBy ?? "",
     granteeName: row.granteeName ?? "",
     granteeNationalId: row.granteeNationalId ?? "",
