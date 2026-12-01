@@ -72,7 +72,8 @@ docs/design/                ภาพดีไซน์อ้างอิง
    (`src/proxy.ts` ปล่อย Server Action ผ่านโดยไม่เช็ค cookie การเช็คนี้จึงเป็นด่านเดียว ห้ามลืม)
 2. `schema.safeParse(input)` ตรวจข้อมูลซ้ำฝั่ง server
 3. บันทึกด้วย `db` (ใช้ `emptyToNull` แปลงช่องว่างเป็น null)
-4. `audit(user, action, entity, id)` บันทึกประวัติ
+4. `audit(user, action, entity, id)` บันทึกประวัติ (โมดูลใหม่ให้ทำใน `db.$transaction` แล้วส่ง `tx` เป็นตัวสุดท้าย
+   ข้อมูลกับประวัติจะสำเร็จหรือยกเลิกพร้อมกัน ดูตัวอย่าง `employment-contracts/actions.ts`)
 5. `revalidatePath(...)`
 6. คืนค่าแบบ `ActionResult` (`{ ok: true, message }` หรือ `{ ok: false, error, fieldErrors }`)
 
