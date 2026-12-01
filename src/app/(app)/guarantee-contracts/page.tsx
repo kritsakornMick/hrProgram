@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { maskNationalId } from "@/lib/pdpa"
+import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { deleteGuaranteeContract } from "./actions"
@@ -29,13 +29,14 @@ export default async function GuaranteeContractsPage({ searchParams }: PageProps
   const query = typeof q === "string" ? q.trim() : ""
 
   const numericId = query ? parsePositiveInt(query.replace(/^GC-0*/i, "")) : null
+  const guarantorNationalId = nationalIdSearchTerm(query)
 
   const where: Prisma.GuaranteeContractWhereInput | undefined = query
     ? {
         OR: [
           ...(numericId ? [{ id: numericId }] : []),
           { guarantorName: { contains: query, mode: "insensitive" } },
-          { guarantorNationalId: { contains: query } },
+          ...(guarantorNationalId ? [{ guarantorNationalId }] : []),
           { guarantorPhone: { contains: query } },
           { interview: { documentCheck: { applicant: { fullNameTh: { contains: query, mode: "insensitive" } } } } },
           { interview: { customer: { name: { contains: query, mode: "insensitive" } } } },

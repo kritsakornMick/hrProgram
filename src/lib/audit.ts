@@ -17,13 +17,15 @@ export async function audit(
   entityId?: string | number,
   detail?: Record<string, unknown>,
 ) {
+  // admin ที่สวมรอยเป็นผู้ใช้อื่น ต้องรู้ว่าใครทำจริง (ไม่อย่างนั้นประวัติจะเป็นชื่อผู้ถูกสวมรอยคนเดียว)
+  const fullDetail = user.impersonatedBy ? { ...detail, impersonatedBy: user.impersonatedBy } : detail
   await db.auditLog.create({
     data: {
       userId: user.id,
       action,
       entity,
       entityId: entityId === undefined ? null : String(entityId),
-      detail: detail ? JSON.parse(JSON.stringify(detail)) : undefined,
+      detail: fullDetail ? JSON.parse(JSON.stringify(fullDetail)) : undefined,
     },
   })
 }

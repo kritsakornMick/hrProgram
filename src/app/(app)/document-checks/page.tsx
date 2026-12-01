@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole, toRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { deleteDocumentCheck } from "./actions"
@@ -51,7 +52,7 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
   const canEdit = hasRole(toRole(user.role), DOCUMENT_CHECK_EDITORS)
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
-  const digits = query.replace(/[\s-]/g, "")
+  const nationalId = nationalIdSearchTerm(query)
   const parsedInt = /^\d+$/.test(query) ? Number(query) : null
   const numericQuery = parsedInt !== null && parsedInt > 0 && parsedInt <= MAX_PG_INT ? parsedInt : null
 
@@ -59,7 +60,7 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
     ? {
         OR: [
           ...(numericQuery ? [{ id: numericQuery }, { applicantId: numericQuery }] : []),
-          ...(/^\d+$/.test(digits) ? [{ applicant: { nationalId: { contains: digits } } }] : []),
+          ...(nationalId ? [{ applicant: { nationalId } }] : []),
           { applicant: { fullNameTh: { contains: query, mode: "insensitive" } } },
           { applicant: { position: { contains: query, mode: "insensitive" } } },
           { checkedBy: { name: { contains: query, mode: "insensitive" } } },

@@ -2,25 +2,25 @@ import { UsersRound } from "lucide-react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import { auditView } from "@/lib/audit"
+import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
+import { isValidInt4Id } from "@/lib/validators"
 import { StaffForm } from "../../staff-form"
 
 export const metadata: Metadata = { title: "แก้ไขพนักงานบริษัท" }
 
-function formatDateInput(date: Date | null) {
-  if (!date) return ""
-  return date.toISOString().slice(0, 10)
-}
-
 export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/edit">) {
-  await requirePageRole(["admin", "hr"])
+  const user = await requirePageRole(["admin", "hr"])
   const { id } = await params
   const staffId = Number(id)
-  if (!Number.isInteger(staffId) || staffId <= 0 || staffId > 2_147_483_647) notFound()
+  if (!isValidInt4Id(staffId)) notFound()
   const staff = await db.staff.findUnique({ where: { id: staffId } })
   if (!staff) notFound()
+  // หน้านี้แสดงเลขบัตรและเลขบัญชีเต็ม (PDPA)
+  await auditView(user, "staff", staff.id)
 
   return (
     <>
@@ -39,8 +39,8 @@ export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/e
           phone: staff.phone ?? "",
           email: staff.email ?? "",
           status: staff.status ?? "ปฏิบัติงาน",
-          startDate: formatDateInput(staff.startDate),
-          endDate: formatDateInput(staff.endDate),
+          startDate: toDateInput(staff.startDate),
+          endDate: toDateInput(staff.endDate),
           bankName: staff.bankName ?? "",
           bankAccountType: staff.bankAccountType ?? "ออมทรัพย์",
           bankAccountNo: staff.bankAccountNo ?? "",

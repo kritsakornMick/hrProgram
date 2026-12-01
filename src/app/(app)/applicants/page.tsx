@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { maskNationalId } from "@/lib/pdpa"
+import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { cn } from "@/lib/utils"
@@ -45,6 +45,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const digits = query.replace(/[\s-]/g, "")
+  const nationalId = nationalIdSearchTerm(query)
 
   const where: Prisma.ApplicantWhereInput | undefined = query
     ? {
@@ -52,10 +53,9 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
           { fullNameTh: { contains: query, mode: "insensitive" } },
           { fullNameEn: { contains: query, mode: "insensitive" } },
           { mobilePhone: { contains: query } },
-          // พิมพ์เลขบัตร/เบอร์โทรแบบมีขีดหรือเว้นวรรคก็ค้นเจอ
-          ...(/^\d+$/.test(digits)
-            ? [{ nationalId: { contains: digits } }, { mobilePhone: { contains: digits } }]
-            : []),
+          // เบอร์โทรพิมพ์แบบมีขีดหรือเว้นวรรคก็ค้นเจอ ส่วนเลขบัตรต้องครบ 13 หลัก (ดู nationalIdSearchTerm)
+          ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
+          ...(nationalId ? [{ nationalId }] : []),
         ],
       }
     : undefined
