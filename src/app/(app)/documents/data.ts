@@ -1,5 +1,6 @@
 import "server-only"
 import { toAssignmentInput } from "@/app/(app)/assignment-letters/data"
+import { assignmentPartyFields, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
 import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { createEmptyGuaranteeContract } from "@/app/(app)/guarantee-contracts/schema"
@@ -344,7 +345,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           assignmentLetterDoc: asgRow
             ? {
                 no: asgRow.id,
-                values: toAssignmentInput(asgRow),
+                values: toAssignmentInput(asgRow, refParties),
                 parties: refParties,
                 issuer: asgRow.issuedBy ? { name: asgRow.issuedBy.name, position: asgRow.issuedBy.position ?? "" } : null,
               }
@@ -352,11 +353,9 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
               ? {
                   no: null,
                   values: {
+                    ...emptyAssignment,
                     interviewId: String(interview.id),
-                    letterNo: "",
-                    documentDate: "",
-                    addressedTo: "",
-                    issuedById: "",
+                    ...assignmentPartyFields(refParties, ""),
                   },
                   parties: refParties,
                   issuer: null,

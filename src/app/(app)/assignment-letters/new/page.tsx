@@ -10,7 +10,7 @@ import { parseId } from "@/lib/validators"
 import { AssignmentForm } from "../assignment-form"
 import { AssignmentFormHeader } from "../form-header"
 import { ASSIGNMENT_EDITORS } from "../permissions"
-import { emptyAssignment } from "../schema"
+import { assignmentPartyFields, emptyAssignment } from "../schema"
 
 export const metadata: Metadata = { title: "ทำหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
 
@@ -36,6 +36,8 @@ export default async function NewAssignmentPage({ searchParams }: PageProps<"/as
   // มีเลขบัตรและที่อยู่ของผู้สมัครในตัวอย่างหนังสือ ต้องบันทึกประวัติการเปิดดู (PDPA)
   if (initialParties) await auditView(user, "applicant", initialParties.applicantId)
 
+  const documentDate = todayInputValue()
+
   return (
     <>
       <AssignmentFormHeader
@@ -46,8 +48,10 @@ export default async function NewAssignmentPage({ searchParams }: PageProps<"/as
       <AssignmentForm
         defaultValues={{
           ...emptyAssignment,
+          // เปิดจาก ?interviewId=: เติมข้อมูลพนักงานให้เลย (ฟอร์มจะไม่โหลดซ้ำเพราะเป็นการสัมภาษณ์เดิม)
+          ...(initialParties ? assignmentPartyFields(initialParties, documentDate) : {}),
           interviewId: initialParties ? String(initialParties.interviewId) : "",
-          documentDate: todayInputValue(),
+          documentDate,
           issuedById: currentStaff ? String(currentStaff.id) : "",
         }}
         interviewOptions={interviewOptions}

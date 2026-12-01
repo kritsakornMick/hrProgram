@@ -1,26 +1,34 @@
 import { z } from "zod"
-import { optionalIdString, optionalText, requiredDate, requiredIdString, requiredText } from "@/lib/validators"
+import {
+  emptyReferral,
+  letterFieldsShape,
+  referralPartyFields,
+  type ReferralPartyFields,
+} from "@/app/(app)/interview-referrals/schema"
+import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
+import { optionalDateInput } from "@/lib/validators"
 
 /*
  * กติกาตรวจข้อมูลหนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (#10) — ใช้ทั้งในฟอร์มและใน Server Action
  * ทุกช่องเป็น string (ช่องว่าง = "") แปลงเป็นตัวเลข/วันที่/null ตอนบันทึก (ดู data.ts)
- * ข้อมูลพนักงาน (ชื่อ ที่อยู่ เลขบัตร อายุ วุฒิ โทรศัพท์ วันที่เริ่มงาน) ไม่ได้กรอกที่นี่ ดึงจากการสัมภาษณ์ที่เลือก
+ * ทุกช่องว่างบนหนังสือกรอกได้ในฟอร์ม ยกเว้นลายเซ็น
+ * ช่องร่วมกับหนังสือส่งตัวเพื่อเข้าสัมภาษณ์ (letterFieldsShape) + วันที่เริ่มงาน
+ * ค่าเริ่มต้นดึงจากใบสมัครและการสัมภาษณ์ที่เลือก แก้ในหนังสือได้ และเก็บแยกในหนังสือ (ไม่แก้ใบสมัคร)
  */
 
 export const assignmentSchema = z.object({
-  interviewId: requiredIdString("การสัมภาษณ์"),
-  letterNo: optionalText(50),
-  documentDate: requiredDate("วันที่ทำหนังสือ"),
-  addressedTo: requiredText("เรียน (ผู้รับหนังสือ)", 200),
-  issuedById: optionalIdString("กรุณาเลือกพนักงานจากรายการ"),
+  ...letterFieldsShape,
+  startDate: optionalDateInput,
 })
 
 export type AssignmentInput = z.infer<typeof assignmentSchema>
 
-export const emptyAssignment: AssignmentInput = {
-  interviewId: "",
-  letterNo: "",
-  documentDate: "",
-  addressedTo: "",
-  issuedById: "",
+export const emptyAssignment: AssignmentInput = { ...emptyReferral, startDate: "" }
+
+/** ช่องที่ดึงจากใบสมัคร/การสัมภาษณ์ได้ (เติมให้เมื่อเลือกการสัมภาษณ์) */
+export type AssignmentPartyFields = ReferralPartyFields & Pick<AssignmentInput, "startDate">
+
+/** ค่าของช่องพนักงาน/หน่วยงาน/วันที่เริ่มงานจากการสัมภาษณ์ (อายุนับถึงวันที่ทำหนังสือ) */
+export function assignmentPartyFields(parties: ReferralParties, documentDate: string): AssignmentPartyFields {
+  return { ...referralPartyFields(parties, documentDate), startDate: parties.startDate }
 }
