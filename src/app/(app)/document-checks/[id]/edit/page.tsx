@@ -2,12 +2,14 @@ import { FileCheck2 } from "lucide-react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import type { AttachmentKind } from "@/generated/prisma/enums"
 import { auditView } from "@/lib/audit"
 import { todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
+import type { ExistingAttachment } from "../../attachments"
 import { DocumentCheckForm } from "../../document-check-form"
 import { findApplicantOptions } from "../../options"
 import { DOCUMENT_CHECK_EDITORS } from "../../permissions"
@@ -23,19 +25,25 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
   const record = await db.documentCheck.findUnique({ where: { id: documentCheckId } })
   if (!record) notFound()
 
-  const [applicants, staffList, photo] = await Promise.all([
+  const [applicants, staffList, attachments] = await Promise.all([
     findApplicantOptions({ includeId: record.applicantId }),
     db.staff.findMany({
       orderBy: [{ code: "asc" }, { name: "asc" }],
       select: { id: true, code: true, name: true, position: true },
     }),
-    // รูปถ่ายผู้สมัคร (หัวข้อที่ 1) เก็บไว้ 1 รูปต่อแบบตรวจ
-    db.documentAttachment.findFirst({
-      where: { documentCheckId: record.id, kind: "PHOTO" },
-      orderBy: { uploadedAt: "desc" },
-      select: { filePath: true, originalName: true },
+    // ไฟล์แนบทุกช่อง (ช่องละ 1 ไฟล์ ถ้ามีข้อมูลเก่าซ้ำ ใช้ไฟล์ล่าสุด)
+    db.documentAttachment.findMany({
+      where: { documentCheckId: record.id },
+      orderBy: { uploadedAt: "asc" },
+      select: { kind: true, filePath: true, originalName: true, mimeType: true, sizeBytes: true },
     }),
   ])
+
+  const existingAttachments: Partial<Record<AttachmentKind, ExistingAttachment>> = {}
+  for (const a of attachments) {
+    const url = uploadUrl(a.filePath)
+    if (url) existingAttachments[a.kind] = { url, name: a.originalName, mimeType: a.mimeType, sizeBytes: a.sizeBytes }
+  }
 
   await auditView(user, "document_check", record.id)
 
@@ -67,8 +75,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
         }}
         applicants={applicants}
         staffList={staffList}
-        existingPhotoUrl={uploadUrl(photo?.filePath)}
-        existingPhotoName={photo?.originalName ?? null}
+        existingAttachments={existingAttachments}
       />
     </>
   )

@@ -2,7 +2,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { MAX_IMAGE_BYTES } from "./upload-rules"
+import { MAX_ATTACHMENT_BYTES, MAX_IMAGE_BYTES } from "./upload-rules"
 
 /*
  * ที่เก็บไฟล์อัปโหลด (รูปพนักงาน ลายเซ็น และไฟล์แนบอื่นๆ ในอนาคต)
@@ -44,7 +44,12 @@ const IMAGE_TYPES = [
   },
 ] as const
 
-const CONTENT_TYPES: Record<string, string> = Object.fromEntries(IMAGE_TYPES.map((t) => [t.ext, t.mime]))
+/** PDF (สแกนเอกสาร) ไฟล์ต้องขึ้นต้นด้วย "%PDF-" */
+const PDF_TYPE = { ext: "pdf", mime: "application/pdf", matches: (b: Uint8Array) => ascii(b, 0, 5) === "%PDF-" } as const
+
+const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
+  [...IMAGE_TYPES, PDF_TYPE].map((t) => [t.ext, t.mime]),
+)
 
 function ascii(bytes: Uint8Array, from: number, to: number) {
   return String.fromCharCode(...bytes.subarray(from, to))
@@ -73,13 +78,35 @@ export type SaveImageResult =
  * ตรวจขนาดและชนิดจากเนื้อไฟล์จริง และตั้งชื่อไฟล์ใหม่แบบสุ่ม (ไม่ใช้ชื่อเดิมของผู้ใช้)
  */
 export async function saveImage(file: File, folder: string): Promise<SaveImageResult> {
+  return saveFile(file, folder, IMAGE_TYPES, MAX_IMAGE_BYTES, "รองรับเฉพาะรูป JPG, PNG หรือ WEBP")
+}
+
+/**
+ * บันทึกไฟล์แนบเอกสาร (รูป หรือ PDF ถ้า allowPdf) ตรวจชนิดจากเนื้อไฟล์จริงเหมือน saveImage
+ * รูปถูกย่อมาจาก browser แล้ว (src/lib/compress-image.ts) แต่ server ยังจำกัดขนาดเองเสมอ
+ */
+export async function saveAttachment(file: File, folder: string, allowPdf: boolean): Promise<SaveImageResult> {
+  return allowPdf
+    ? saveFile(file, folder, [...IMAGE_TYPES, PDF_TYPE], MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG, WEBP หรือไฟล์ PDF")
+    : saveFile(file, folder, IMAGE_TYPES, MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG หรือ WEBP")
+}
+
+type FileType = { ext: string; mime: string; matches: (b: Uint8Array) => boolean }
+
+async function saveFile(
+  file: File,
+  folder: string,
+  types: readonly FileType[],
+  maxBytes: number,
+  typeError: string,
+): Promise<SaveImageResult> {
   if (!FOLDER_PATTERN.test(folder)) throw new Error(`โฟลเดอร์ไม่ถูกต้อง: ${folder}`)
-  if (file.size === 0) return { ok: false, error: "ไฟล์รูปว่างเปล่า" }
-  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "รูปต้องมีขนาดไม่เกิน 5 MB" }
+  if (file.size === 0) return { ok: false, error: "ไฟล์ว่างเปล่า" }
+  if (file.size > maxBytes) return { ok: false, error: `ไฟล์ต้องมีขนาดไม่เกิน ${Math.round(maxBytes / 1024 / 1024)} MB` }
 
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const type = IMAGE_TYPES.find((t) => t.matches(bytes))
-  if (!type) return { ok: false, error: "รองรับเฉพาะรูป JPG, PNG หรือ WEBP" }
+  const type = types.find((t) => t.matches(bytes))
+  if (!type) return { ok: false, error: typeError }
 
   const relativePath = `${folder}/${randomUUID()}.${type.ext}`
   const absolute = resolveUploadPath(relativePath)
