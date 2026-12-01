@@ -42,8 +42,12 @@ export async function requirePageRole(allowed: readonly Role[]): Promise<Current
 }
 
 /**
- * ใช้ใน Server Action ทุกตัวที่แก้ข้อมูล
- * คืน error ที่คาดหมายได้เป็นผลลัพธ์ เพื่อให้ฟอร์มแจ้งผู้ใช้โดยไม่ทำข้อมูลที่กรอกหาย
+ * ใช้ใน Server Action ทุกตัว เป็นขั้นแรกก่อนตรวจข้อมูลหรือแตะฐานข้อมูล
+ * คืน error ที่คาดหมายได้เป็นผลลัพธ์ (ไม่ throw) เพื่อให้ฟอร์มแจ้งผู้ใช้โดยไม่ทำข้อมูลที่กรอกหาย
+ * ตัวอย่าง:
+ *   const access = await requireRole(["admin", "hr"])
+ *   if (!access.ok) return access
+ *   const user = access.user
  */
 export async function requireRole(allowed: readonly Role[]): Promise<ActionRoleResult> {
   const user = await getCurrentUser()
