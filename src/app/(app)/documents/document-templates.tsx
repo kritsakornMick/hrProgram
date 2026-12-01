@@ -316,7 +316,6 @@ export function DocumentPreviewSheet({
       <GuaranteeContractDocument
         no={gcDoc?.no ?? null}
         values={gcDoc?.values ?? createEmptyGuaranteeContract("")}
-        parties={gcDoc?.parties ?? null}
         size={sheetSize}
         isPrint={isPrint}
       />

@@ -663,6 +663,38 @@ model GuaranteeContract {
   province           String?
   /// โทรศัพท์ผู้ค้ำ
   guarantorPhone     String?
+  /// ข้อมูลที่พิมพ์ลงสัญญา ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในสัญญาได้โดยไม่กระทบใบสมัคร)
+  /// employeeName เป็น null = สัญญาที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
+  /// เลขที่สัญญา
+  contractNo          String?
+  /// ทำที่
+  place               String?
+  /// บริษัทผู้รับประกัน
+  companyName         String?
+  /// ผู้ถูกค้ำประกัน: ชื่อ
+  employeeName        String?
+  /// อายุ (ปี)
+  employeeAge         Int?
+  /// เลขบัตรประชาชน
+  employeeNationalId  String?
+  /// บ้านเลขที่
+  employeeAddressNo   String?
+  /// หมู่
+  employeeMoo         String?
+  /// ถนน
+  employeeRoad        String?
+  /// ตำบล-แขวง
+  employeeSubdistrict String?
+  /// อำเภอ-เขต
+  employeeDistrict    String?
+  /// จังหวัด
+  employeeProvince    String?
+  /// โทรศัพท์
+  employeePhone       String?
+  /// ตำแหน่งที่เข้าทำงาน
+  employeePosition    String?
+  /// เข้าทำงานตั้งแต่วันที่
+  employeeStartDate   DateTime? @db.Date
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -3,13 +3,38 @@ import type { GuaranteeContract } from "@/generated/prisma/client"
 import { parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { emptyToNull, parseId, toInt } from "@/lib/validators"
-import type { GuaranteeContractInput, GuaranteeContractParsed } from "./schema"
+import { guaranteePartyFields, type GuaranteeContractInput, type GuaranteeContractParsed } from "./schema"
 import type { GuaranteeContractParties } from "./types"
 
-export function toGuaranteeContractInput(record: GuaranteeContract): GuaranteeContractInput {
+/**
+ * แปลงข้อมูลจากฐานข้อมูลเป็นค่าในฟอร์ม
+ * สัญญาที่บันทึกก่อนมีช่องผู้ถูกค้ำประกัน (employeeName เป็น null) ใช้ข้อมูลจากใบสมัคร (parties) แทน
+ */
+export function toGuaranteeContractInput(
+  record: GuaranteeContract,
+  parties: GuaranteeContractParties | null,
+): GuaranteeContractInput {
+  const contractDate = toDateInput(record.contractDate) || todayInputValue()
+  const saved = {
+    place: record.place ?? "",
+    companyName: record.companyName ?? "",
+    employeeName: record.employeeName ?? "",
+    employeeAge: record.employeeAge !== null ? String(record.employeeAge) : "",
+    employeeNationalId: record.employeeNationalId ?? "",
+    employeeAddressNo: record.employeeAddressNo ?? "",
+    employeeMoo: record.employeeMoo ?? "",
+    employeeRoad: record.employeeRoad ?? "",
+    employeeSubdistrict: record.employeeSubdistrict ?? "",
+    employeeDistrict: record.employeeDistrict ?? "",
+    employeeProvince: record.employeeProvince ?? "",
+    employeePhone: record.employeePhone ?? "",
+    employeePosition: record.employeePosition ?? "",
+    employeeStartDate: toDateInput(record.employeeStartDate),
+  }
   return {
     interviewId: String(record.interviewId),
-    contractDate: toDateInput(record.contractDate) || todayInputValue(),
+    contractNo: record.contractNo ?? "",
+    contractDate,
     guarantorName: record.guarantorName ?? "",
     guarantorAge: record.guarantorAge !== null ? String(record.guarantorAge) : "",
     guarantorNationalId: record.guarantorNationalId ?? "",
@@ -20,11 +45,15 @@ export function toGuaranteeContractInput(record: GuaranteeContract): GuaranteeCo
     district: record.district ?? "",
     province: record.province ?? "",
     guarantorPhone: record.guarantorPhone ?? "",
+    ...(record.employeeName === null && parties ? guaranteePartyFields(parties, contractDate) : saved),
   }
 }
 
 export function toGuaranteeContractData(parsed: GuaranteeContractParsed) {
   const normalized = emptyToNull({
+    contractNo: parsed.contractNo,
+    place: parsed.place,
+    companyName: parsed.companyName,
     guarantorName: parsed.guarantorName,
     guarantorNationalId: parsed.guarantorNationalId,
     addressNo: parsed.addressNo,
@@ -34,21 +63,25 @@ export function toGuaranteeContractData(parsed: GuaranteeContractParsed) {
     district: parsed.district,
     province: parsed.province,
     guarantorPhone: parsed.guarantorPhone,
+    employeeName: parsed.employeeName,
+    employeeNationalId: parsed.employeeNationalId,
+    employeeAddressNo: parsed.employeeAddressNo,
+    employeeMoo: parsed.employeeMoo,
+    employeeRoad: parsed.employeeRoad,
+    employeeSubdistrict: parsed.employeeSubdistrict,
+    employeeDistrict: parsed.employeeDistrict,
+    employeeProvince: parsed.employeeProvince,
+    employeePhone: parsed.employeePhone,
+    employeePosition: parsed.employeePosition,
   })
 
   return {
+    ...normalized,
     interviewId: Number(parsed.interviewId),
     contractDate: parseDateInput(parsed.contractDate),
-    guarantorName: normalized.guarantorName,
     guarantorAge: toInt(parsed.guarantorAge),
-    guarantorNationalId: normalized.guarantorNationalId,
-    addressNo: normalized.addressNo,
-    moo: normalized.moo,
-    road: normalized.road,
-    subdistrict: normalized.subdistrict,
-    district: normalized.district,
-    province: normalized.province,
-    guarantorPhone: normalized.guarantorPhone,
+    employeeAge: toInt(parsed.employeeAge),
+    employeeStartDate: parseDateInput(parsed.employeeStartDate),
   }
 }
 

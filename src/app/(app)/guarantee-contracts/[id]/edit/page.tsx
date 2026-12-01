@@ -46,7 +46,7 @@ export default async function EditGuaranteeContractPage({ params }: PageProps<"/
       />
       <GuaranteeContractForm
         recordId={record.id}
-        defaultValues={toGuaranteeContractInput(record)}
+        defaultValues={toGuaranteeContractInput(record, initialParties)}
         interviewOptions={interviewOptions}
         initialParties={initialParties}
       />
