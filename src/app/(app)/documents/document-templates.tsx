@@ -9,9 +9,10 @@ import type { GuaranteeContractParties } from "@/app/(app)/guarantee-contracts/t
 import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-document"
 import { emptyReferral, type ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
-import { A4Frame, A4Sheet } from "@/components/document/a4-sheet"
+import { A4Frame, A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
-import { formatThaiDate, formatThaiDateLong, toDateInput } from "@/lib/dates"
+import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
+import { formatNationalId } from "@/lib/format"
 import { SITE } from "@/lib/site"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
 
@@ -149,11 +150,16 @@ function formatAddress(addr: {
     addr.addressNo && `บ้านเลขที่ ${addr.addressNo}`,
     addr.moo && `หมู่ ${addr.moo}`,
     addr.road && `ถนน${addr.road}`,
-    addr.subdistrict && `แขวง/ตำบล${addr.subdistrict}`,
-    addr.district && `เขต/อำเภอ${addr.district}`,
-    addr.province && `จังหวัด${addr.province}`,
+    addr.subdistrict && withPrefix(addr.subdistrict, /^(ตำบล|แขวง|ต\.)/, "ตำบล/แขวง "),
+    addr.district && withPrefix(addr.district, /^(อำเภอ|เขต|อ\.)/, "อำเภอ/เขต "),
+    addr.province && withPrefix(addr.province, /^(จังหวัด|จ\.|กรุงเทพ)/, "จังหวัด"),
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(" ") : "...................................................................."
+}
+
+/** ใส่คำนำหน้า (ตำบล/อำเภอ/จังหวัด) เฉพาะเมื่อข้อมูลยังไม่มีคำนี้ จะได้ไม่ซ้ำ เช่น "ตำบลตำบล..." */
+function withPrefix(value: string, already: RegExp, prefix: string) {
+  return already.test(value) ? value : `${prefix}${value}`
 }
 
 function formatMoney(val: string | null) {
@@ -162,40 +168,41 @@ function formatMoney(val: string | null) {
   return Number.isFinite(num) ? num.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : val
 }
 
-function valOrDots(val: string | number | null | undefined, dots = "............................") {
-  if (val === null || val === undefined || val === "") return dots
-  return String(val)
-}
-
-function dateLongOrDots(date: Date | null | undefined) {
-  if (!date) return "......../................/........"
-  return formatThaiDateLong(date)
-}
-
-function SignatureBlock({
-  leftLabel,
-  leftName,
-  rightLabel,
-  rightName,
+/** ลงชื่อ 2 ช่องซ้าย-ขวา แบบเดียวกับเอกสารฉบับอื่น (ลงชื่อ ....... บทบาท / (ชื่อ) / วันที่) */
+function SignaturePair({
+  left,
+  right,
 }: {
-  leftLabel: string
-  leftName: string
-  rightLabel: string
-  rightName: string
+  left: { role: string; name?: string | null }
+  right: { role: string; name?: string | null }
 }) {
   return (
-    <div className="mt-[1.8em] grid grid-cols-1 gap-[1em] pt-[1em] text-center text-[0.9em] sm:grid-cols-2 sm:gap-[2em]">
-      <div className="space-y-[0.375em]">
-        <p>ลงชื่อ ...................................................... {leftLabel}</p>
-        <p>({leftName})</p>
-        <p className="text-[0.75em] text-muted-foreground">วันที่ ........./................/...........</p>
-      </div>
-      <div className="space-y-[0.375em]">
-        <p>ลงชื่อ ...................................................... {rightLabel}</p>
-        <p>({rightName})</p>
-        <p className="text-[0.75em] text-muted-foreground">วันที่ ........./................/...........</p>
-      </div>
+    <div className="mt-[2.5em] grid grid-cols-2 gap-x-[2em]">
+      {[left, right].map((s, i) => (
+        <div key={i}>
+          <Signature role={s.role} name={s.name} />
+          <p className="text-center">
+            วันที่
+            <Blank width={9} />
+          </p>
+        </div>
+      ))}
     </div>
+  )
+}
+
+/** หัวข้อย่อยในเอกสาร (ตัวหนา ขีดเส้นใต้) */
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <p className="mt-[0.8em] font-bold underline underline-offset-[0.2em]">{children}</p>
+}
+
+/** ช่องทำเครื่องหมายในเอกสาร */
+function Check({ checked, children }: { checked: boolean | undefined; children: React.ReactNode }) {
+  return (
+    <p>
+      <span className="mr-[0.4em] inline-block w-[1em] text-center">{checked ? "☑" : "☐"}</span>
+      {children}
+    </p>
   )
 }
 
@@ -372,342 +379,366 @@ export function DocumentPreviewSheet({
     )
   }
 
-  const companyName =
-    applicant.latestInterview?.companyNameTh || applicant.defaultCompany?.nameTh || "บริษัท สปีดี้แพคเก็จ เอ็กซ์เพรส จำกัด"
-  const companyAddress = applicant.latestInterview?.companyAddress || applicant.defaultCompany?.address || "-"
-  const companyPhone = applicant.latestInterview?.companyPhone || applicant.defaultCompany?.phone || "-"
-  const appCode = `APP-${String(applicant.id).padStart(4, "0")}`
-  const applicantAddress = formatAddress(applicant)
+  // เอกสารแนบท้ายใบสมัครที่เหลือ: รูปแบบเดียวกับเอกสารฉบับอื่น (หัวเรื่องกลางหน้า ช่องเส้นประ ลงชื่อแบบเดียวกัน)
+  const companyName = interview?.companyNameTh || applicant.defaultCompany?.nameTh || SITE.companyName
+  const applicantAddress = formatAddressLine(applicant)
   const docCheck = applicant.latestDocCheck
+  const nationalId = applicant.nationalId ? formatNationalId(applicant.nationalId) : ""
+  const position = interview?.position || applicant.position
+  const appliedAt = formatThaiDateFull(applicant.appliedAt)
 
   const sheet = (
-      <A4Sheet
-        size={sheetSize}
-        className={isPrint ? "[overflow-wrap:anywhere]" : "rounded-xl [overflow-wrap:anywhere] print:rounded-none print:shadow-none"}
-      >
-        {/* หัวกระดาษบริษัท */}
-        <div className="border-b-2 border-foreground pb-[1em] text-center">
-          <h2 className="text-[1.2em] font-bold tracking-tight">{companyName}</h2>
-          <p className="mt-[0.25em] text-[0.8em] text-muted-foreground">
-            {companyAddress} | โทร. {companyPhone}
-          </p>
-          <div className="mt-[0.75em] inline-block rounded-full bg-foreground px-[1.25em] py-[0.25em] text-[0.9em] font-semibold text-background">
-            {docType}
-          </div>
-        </div>
+    <A4Sheet size={sheetSize} className="[overflow-wrap:anywhere]">
+      <DocTitle>{docType}</DocTitle>
 
-        {/* เลขที่อ้างอิงและวันที่ */}
-        <div className="mt-[1em] flex flex-wrap items-center justify-between gap-[0.5em] text-[0.8em] text-muted-foreground">
-          <span>เลขที่เอกสารอ้างอิง: {appCode}</span>
-          <span>วันที่สมัครงาน: {formatThaiDate(applicant.appliedAt)}</span>
-        </div>
+      <div className="leading-[1.75]">
+        {docType === "ใบสมัครงาน" && (
+          <>
+            <div className="ml-auto w-fit">
+              <p>
+                วันที่สมัคร
+                <Blank value={appliedAt} width={10} />
+              </p>
+            </div>
+            <SectionTitle>ข้อมูลส่วนตัว</SectionTitle>
+            <p>
+              ตำแหน่งที่สมัคร
+              <Blank value={applicant.position} width={14} />
+              เงินเดือนที่ต้องการ
+              <Blank value={applicant.expectedSalary ? formatMoney(applicant.expectedSalary) : ""} width={7} />
+              บาท
+            </p>
+            <p>
+              ชื่อ-สกุล (ไทย)
+              <Blank value={applicant.fullNameTh} width={14} />
+              (อังกฤษ)
+              <Blank value={applicant.fullNameEn} width={13} />
+            </p>
+            <p>
+              เลขประจำตัวประชาชน
+              <Blank value={nationalId} width={11} />
+              วันเกิด
+              <Blank value={formatThaiDateFull(applicant.birthDate)} width={10} />
+            </p>
+            <p>
+              เชื้อชาติ
+              <Blank value={applicant.ethnicity} width={5} />
+              สัญชาติ
+              <Blank value={applicant.nationality} width={5} />
+              ศาสนา
+              <Blank value={applicant.religion} width={5} />
+              โทรศัพท์มือถือ
+              <Blank value={applicant.mobilePhone} width={8} />
+            </p>
+            <p>
+              ที่อยู่ปัจจุบัน
+              <Blank value={applicantAddress} width={32} />
+            </p>
 
-        {/* เนื้อหาตามประเภทเอกสาร */}
-        <div className="mt-[1em] space-y-[0.6em] text-[0.9em] leading-normal">
-          {docType === "ใบสมัครงาน" && (
-            <>
-              <div className="grid min-w-0 grid-cols-1 gap-[0.5em] rounded-lg border p-[0.8em] sm:grid-cols-2">
-                <p>
-                  <strong>ตำแหน่งที่สมัคร:</strong> {valOrDots(applicant.position)}
-                </p>
-                <p>
-                  <strong>เงินเดือนที่ต้องการ:</strong>{" "}
-                  {applicant.expectedSalary ? `${formatMoney(applicant.expectedSalary)} บาท` : "-"}
-                </p>
-                <p>
-                  <strong>ชื่อ-สกุล (ไทย):</strong> {applicant.fullNameTh}
-                </p>
-                <p>
-                  <strong>ชื่อ-สกุล (อังกฤษ):</strong> {valOrDots(applicant.fullNameEn)}
-                </p>
-                <p>
-                  <strong>เลขประจำตัวประชาชน:</strong> {valOrDots(applicant.nationalId)}
-                </p>
-                <p>
-                  <strong>วันเกิด:</strong> {applicant.birthDate ? formatThaiDate(applicant.birthDate) : "-"}
-                </p>
-                <p>
-                  <strong>เชื้อชาติ / สัญชาติ / ศาสนา:</strong> {valOrDots(applicant.ethnicity, "-")} /{" "}
-                  {valOrDots(applicant.nationality, "-")} / {valOrDots(applicant.religion, "-")}
-                </p>
-                <p>
-                  <strong>โทรศัพท์มือถือ:</strong> {valOrDots(applicant.mobilePhone)}
-                </p>
-                <p className="sm:col-span-2">
-                  <strong>ที่อยู่ปัจจุบัน:</strong> {applicantAddress}
-                </p>
-              </div>
+            <SectionTitle>ประวัติการศึกษาและการทำงาน</SectionTitle>
+            <p>
+              ระดับการศึกษา
+              <Blank value={applicant.educationLevel} width={8} />
+              สถานศึกษา
+              <Blank value={applicant.lastInstitution} width={16} />
+            </p>
+            <p>
+              สาขาวิชา
+              <Blank value={applicant.major} width={12} />
+              เกรด
+              <Blank value={applicant.gpa} width={4} />
+              ปีที่สำเร็จการศึกษา
+              <Blank value={applicant.graduationYear} width={5} />
+            </p>
+            <p>
+              สถานที่ทำงานล่าสุด
+              <Blank value={applicant.lastEmployer} width={14} />
+              ตำแหน่ง
+              <Blank value={applicant.lastPosition} width={10} />
+            </p>
 
-              <div className="grid min-w-0 grid-cols-1 gap-[0.5em] rounded-lg border p-[0.8em] sm:grid-cols-2">
-                <p className="font-semibold sm:col-span-2">ประวัติการศึกษาและการทำงาน</p>
-                <p>
-                  <strong>ระดับการศึกษา:</strong> {valOrDots(applicant.educationLevel, "-")}
-                </p>
-                <p>
-                  <strong>สถานศึกษา:</strong> {valOrDots(applicant.lastInstitution, "-")}
-                </p>
-                <p>
-                  <strong>สาขาวิชา:</strong> {valOrDots(applicant.major, "-")} (เกรด {valOrDots(applicant.gpa, "-")})
-                </p>
-                <p>
-                  <strong>ปีที่สำเร็จการศึกษา:</strong> {valOrDots(applicant.graduationYear, "-")}
-                </p>
-                <p>
-                  <strong>สถานที่ทำงานล่าสุด:</strong> {valOrDots(applicant.lastEmployer, "-")}
-                </p>
-                <p>
-                  <strong>ตำแหน่งล่าสุด:</strong> {valOrDots(applicant.lastPosition, "-")}
-                </p>
-              </div>
+            <SectionTitle>บุคคลติดต่อกรณีฉุกเฉิน</SectionTitle>
+            <p>
+              ชื่อ-สกุล
+              <Blank value={applicant.emergencyContactName} width={14} />
+              ความสัมพันธ์
+              <Blank value={applicant.emergencyContactRelation} width={6} />
+              โทรศัพท์
+              <Blank value={applicant.emergencyContactPhone} width={8} />
+            </p>
 
-              <div className="rounded-lg border p-[0.8em]">
-                <p>
-                  <strong>บุคคลติดต่อกรณีฉุกเฉิน:</strong> {valOrDots(applicant.emergencyContactName)} (ความสัมพันธ์:{" "}
-                  {valOrDots(applicant.emergencyContactRelation, "-")}) โทร. {valOrDots(applicant.emergencyContactPhone)}
-                </p>
-                <p className="mt-[0.25em]">
-                  <strong>ประวัติอาชญากรรม:</strong>{" "}
-                  {applicant.hasCriminalRecord
-                    ? `เคยต้องโทษ (${applicant.criminalRecordDetail || "ไม่ระบุ"})`
-                    : "ไม่เคยต้องโทษคดีอาญา"}
-                </p>
-              </div>
+            <SectionTitle>ประวัติการต้องโทษคดีอาญา</SectionTitle>
+            <div className="grid grid-cols-2">
+              <Check checked={!applicant.hasCriminalRecord}>ไม่เคยต้องโทษคดีอาญา</Check>
+              <Check checked={applicant.hasCriminalRecord}>
+                เคยต้องโทษ (ระบุ)
+                <Blank value={applicant.hasCriminalRecord ? applicant.criminalRecordDetail : ""} width={10} />
+              </Check>
+            </div>
 
-              <p className="indent-[2em]">
-                ข้าพเจ้าขอรับรองว่าข้อความข้างต้นทั้งหมดเป็นความจริงทุกประการ หากปรากฏภายหลังว่าข้อความใดไม่เป็นความจริง
-                ข้าพเจ้ายินยอมให้บริษัทเลิกจ้างได้ทันทีโดยไม่เรียกร้องค่าชดเชยใดๆ
-              </p>
-              <SignatureBlock
-                leftLabel="ผู้สมัครงาน"
-                leftName={applicant.fullNameTh}
-                rightLabel="เจ้าหน้าที่ฝ่ายบุคคล"
-                rightName={docCheck?.checkedByName || "........................................"}
-              />
-            </>
-          )}
+            <p className="mt-[0.8em] indent-[3em]">
+              ข้าพเจ้าขอรับรองว่าข้อความข้างต้นทั้งหมดเป็นความจริงทุกประการ หากปรากฏภายหลังว่าข้อความใดไม่เป็นความจริง
+              ข้าพเจ้ายินยอมให้บริษัทเลิกจ้างได้ทันทีโดยไม่เรียกร้องค่าชดเชยใดๆ
+            </p>
+            <SignaturePair
+              left={{ role: "ผู้สมัครงาน", name: applicant.fullNameTh }}
+              right={{ role: "เจ้าหน้าที่ฝ่ายบุคคล", name: docCheck?.checkedByName }}
+            />
+          </>
+        )}
 
-          {docType === "เอกสารแนบใบสมัคร" && (
-            <>
-              {!docCheck && <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีรายการตรวจเอกสารสมัครงาน" isPrint={isPrint} />}
-              <p className="indent-[2em]">
-                ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                ได้นำส่งสำเนาเอกสารประกอบการสมัครงานและบรรจุเป็นพนักงานให้แก่ <strong>{companyName}</strong> ดังรายการต่อไปนี้
-              </p>
-              <div className="grid min-w-0 grid-cols-1 gap-[0.5em] rounded-lg border p-[0.8em] sm:grid-cols-2">
-                <p>[ {docCheck?.hasPhoto ? "✓" : " "} ] รูปถ่ายหน้าตรง</p>
-                <p>[ {docCheck?.hasIdCard ? "✓" : " "} ] สำเนาบัตรประจำตัวประชาชน</p>
-                <p>[ {docCheck?.hasHouseRegistration ? "✓" : " "} ] สำเนาทะเบียนบ้าน</p>
-                <p>[ {docCheck?.hasEducationCert ? "✓" : " "} ] สำเนาวุฒิการศึกษา</p>
-                <p>
-                  [ {docCheck?.hasCarLicense ? "✓" : " "} ] สำเนาใบขับขี่รถยนต์{" "}
-                  {docCheck?.carLicenseType ? `(${docCheck.carLicenseType})` : ""}
-                </p>
-                <p>[ {docCheck?.hasMotorcycleLicense ? "✓" : " "} ] สำเนาใบขับขี่รถจักรยานยนต์</p>
-                <p>[ {docCheck?.hasMilitaryDoc ? "✓" : " "} ] สำเนาเอกสารทางทหาร (สด.8 / สด.43)</p>
-                <p>[ {docCheck?.hasDisabilityCard ? "✓" : " "} ] สำเนาบัตรประจำตัวคนพิการ</p>
-                <p className="sm:col-span-2">[ {docCheck?.hasOther ? "✓" : " "} ] เอกสารอื่นๆ</p>
-                {docCheck?.comment && (
-                  <p className="text-[0.75em] text-muted-foreground sm:col-span-2">
-                    <strong>หมายเหตุการตรวจ:</strong> {docCheck.comment}
-                  </p>
-                )}
-              </div>
-              <p className="indent-[2em]">
-                ข้าพเจ้าขอรับรองสำเนาถูกต้องของเอกสารทุกฉบับที่แนบมาพร้อมนี้
-                และยินยอมให้บริษัทเก็บรวบรวมเพื่อใช้ในกิจการด้านบริหารงานบุคคล
-              </p>
-              <SignatureBlock
-                leftLabel="เจ้าของเอกสาร"
-                leftName={applicant.fullNameTh}
-                rightLabel="ผู้ตรวจรับเอกสาร"
-                rightName={docCheck?.checkedByName || "........................................"}
-              />
-            </>
-          )}
+        {docType === "เอกสารแนบใบสมัคร" && (
+          <>
+            {!docCheck && <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีรายการตรวจเอกสารสมัครงาน" isPrint={isPrint} />}
+            <p className="indent-[3em]">
+              ข้าพเจ้า
+              <Blank value={applicant.fullNameTh} width={14} />
+              เลขประจำตัวประชาชน
+              <Blank value={nationalId} width={11} />
+              ได้นำส่งสำเนาเอกสารประกอบการสมัครงานและบรรจุเป็นพนักงานให้แก่
+              <Blank value={companyName} width={14} />
+              ดังรายการต่อไปนี้
+            </p>
+            <div className="mt-[0.5em] grid grid-cols-2 gap-x-[1.5em] pl-[3em]">
+              <Check checked={docCheck?.hasPhoto}>รูปถ่ายหน้าตรง</Check>
+              <Check checked={docCheck?.hasIdCard}>สำเนาบัตรประจำตัวประชาชน</Check>
+              <Check checked={docCheck?.hasHouseRegistration}>สำเนาทะเบียนบ้าน</Check>
+              <Check checked={docCheck?.hasEducationCert}>สำเนาวุฒิการศึกษา</Check>
+              <Check checked={docCheck?.hasCarLicense}>
+                สำเนาใบขับขี่รถยนต์ {docCheck?.carLicenseType ? `(${docCheck.carLicenseType})` : ""}
+              </Check>
+              <Check checked={docCheck?.hasMotorcycleLicense}>สำเนาใบขับขี่รถจักรยานยนต์</Check>
+              <Check checked={docCheck?.hasMilitaryDoc}>สำเนาเอกสารทางทหาร (สด.8 / สด.43)</Check>
+              <Check checked={docCheck?.hasDisabilityCard}>สำเนาบัตรประจำตัวคนพิการ</Check>
+              <Check checked={docCheck?.hasOther}>เอกสารอื่นๆ</Check>
+            </div>
+            <p className="pl-[3em]">
+              หมายเหตุการตรวจ
+              <Blank value={docCheck?.comment} width={24} />
+            </p>
+            <p className="mt-[0.8em] indent-[3em]">
+              ข้าพเจ้าขอรับรองสำเนาถูกต้องของเอกสารทุกฉบับที่แนบมาพร้อมนี้
+              และยินยอมให้บริษัทเก็บรวบรวมเพื่อใช้ในกิจการด้านบริหารงานบุคคล
+            </p>
+            <SignaturePair
+              left={{ role: "เจ้าของเอกสาร", name: applicant.fullNameTh }}
+              right={{ role: "ผู้ตรวจรับเอกสาร", name: docCheck?.checkedByName }}
+            />
+          </>
+        )}
 
-          {/* ตรงกับ qry-rpt-หนังสือแสดงความยินยอม ใน Access (ใช้ช่องยินยอม 4 ข้อของใบสมัคร) */}
-          {docType === "หนังสือยินยอมในการเก็บรวบรวมใช้ และ เปิดเผยข้อมูลส่วนบุคคลของผู้สมัครงาน" && (
-            <>
-              <p className="indent-[2em]">
-                เขียนที่ <strong>{companyName}</strong> วันที่ {formatThaiDateLong(applicant.appliedAt)}
+        {/* ตรงกับ qry-rpt-หนังสือแสดงความยินยอม ใน Access (ใช้ช่องยินยอม 4 ข้อของใบสมัคร) */}
+        {docType === "หนังสือยินยอมในการเก็บรวบรวมใช้ และ เปิดเผยข้อมูลส่วนบุคคลของผู้สมัครงาน" && (
+          <>
+            <div className="ml-auto w-fit">
+              <p>
+                เขียนที่
+                <Blank value={companyName} width={13} />
               </p>
-              <p className="indent-[2em]">
-                ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                อยู่บ้านเลขที่ {applicantAddress} โทรศัพท์ {valOrDots(applicant.mobilePhone)}
+              <p>
+                วันที่
+                <Blank value={appliedAt} width={10} />
               </p>
-              <p className="indent-[2em]">
-                ขอแสดงเจตนาให้ความยินยอมแก่ <strong>{companyName}</strong> ในการตรวจสอบประวัติอาชญากรรม ตรวจสุขภาพ
-                พิสูจน์ตัวตน และติดต่อสอบถามข้อมูลอ้างอิงจากบุคคลหรือหน่วยงานที่เกี่ยวข้อง
-                เพื่อประกอบการพิจารณารับเข้าทำงานและระหว่างการปฏิบัติงาน
+            </div>
+            <p className="mt-[0.5em] indent-[3em]">
+              ข้าพเจ้า
+              <Blank value={applicant.fullNameTh} width={14} />
+              เลขประจำตัวประชาชน
+              <Blank value={nationalId} width={11} />
+              อยู่บ้านเลขที่
+              <Blank value={applicantAddress} width={24} />
+              โทรศัพท์
+              <Blank value={applicant.mobilePhone} width={8} />
+            </p>
+            <p className="indent-[3em]">
+              ขอแสดงเจตนาให้ความยินยอมแก่
+              <Blank value={companyName} width={14} />
+              ในการตรวจสอบประวัติอาชญากรรม ตรวจสุขภาพ พิสูจน์ตัวตน และติดต่อสอบถามข้อมูลอ้างอิงจากบุคคลหรือหน่วยงานที่เกี่ยวข้อง
+              เพื่อประกอบการพิจารณารับเข้าทำงานและระหว่างการปฏิบัติงาน ดังนี้
+            </p>
+            <div className="pl-[3em]">
+              <p>
+                1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม
+                <Blank value={applicant.consentCriminalCheck} width={8} />
               </p>
-              <div className="rounded-lg border p-[0.8em]">
-                <p>
-                  1. ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรม:{" "}
-                  <strong>{valOrDots(applicant.consentCriminalCheck, "ยินยอม")}</strong>
-                </p>
-                <p>
-                  2. ความยินยอมเพื่อตรวจสุขภาพ: <strong>{valOrDots(applicant.consentHealthCheck, "ยินยอม")}</strong>
-                </p>
-                <p>
-                  3. ความยินยอมเพื่อพิสูจน์ตัวตน: <strong>{valOrDots(applicant.consentIdentity, "ยินยอม")}</strong>
-                </p>
-                <p>
-                  4. ความยินยอมเพื่ออ้างอิงประวัติการทำงาน: <strong>{valOrDots(applicant.consentReference, "ยินยอม")}</strong>
-                </p>
-              </div>
-              <SignatureBlock
-                leftLabel="ผู้ให้ความยินยอม"
-                leftName={applicant.fullNameTh}
-                rightLabel="พยาน / เจ้าหน้าที่ HR"
-                rightName={docCheck?.checkedByName || "........................................"}
-              />
-            </>
-          )}
+              <p>
+                2. ความยินยอมเพื่อตรวจสุขภาพ
+                <Blank value={applicant.consentHealthCheck} width={8} />
+              </p>
+              <p>
+                3. ความยินยอมเพื่อพิสูจน์ตัวตน
+                <Blank value={applicant.consentIdentity} width={8} />
+              </p>
+              <p>
+                4. ความยินยอมเพื่ออ้างอิงประวัติการทำงาน
+                <Blank value={applicant.consentReference} width={8} />
+              </p>
+            </div>
+            <SignaturePair
+              left={{ role: "ผู้ให้ความยินยอม", name: applicant.fullNameTh }}
+              right={{ role: "พยาน / เจ้าหน้าที่ HR", name: docCheck?.checkedByName }}
+            />
+          </>
+        )}
 
-          {/*
-            TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
-            แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
-            ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
-          */}
-          {docType === "หนังสือให้ความยินยอม" && (
-            <>
-              <p className="indent-[2em]">
-                ข้าพเจ้า <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                ตำแหน่ง <strong>{valOrDots(interview?.position || applicant.position)}</strong>
-              </p>
-              <p className="indent-[2em]">
-                ขอแสดงความยินยอมให้ <strong>{companyName}</strong> ดำเนินการหักเงินค่าจ้างหรือเงินอื่นใดที่ข้าพเจ้าพึงได้รับจากบริษัท
-                เพื่อชำระเงินสมทบกองทุนประกันสังคม ภาษีเงินได้หัก ณ ที่จ่าย ค่าเบี้ยประกันอุบัติเหตุกลุ่ม ค่าชุดยูนิฟอร์ม
-                หรือค่าเสียหายที่เกิดจากการปฏิบัติงานโดยประมาทเลินเล่อของข้าพเจ้าตามที่กฎหมายแรงงานอนุญาต
-              </p>
-              <p className="indent-[2em]">
-                ทั้งนี้ ข้าพเจ้าได้อ่านและเข้าใจข้อความในหนังสือให้ความยินยอมนี้โดยตลอดแล้ว จึงลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน
-              </p>
-              <SignatureBlock
-                leftLabel="ผู้แสดงความยินยอม"
-                leftName={applicant.fullNameTh}
-                rightLabel="ผู้มีอำนาจลงนาม"
-                rightName={companyName}
-              />
-            </>
-          )}
+        {/*
+          TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
+          แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+          ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
+        */}
+        {docType === "หนังสือให้ความยินยอม" && (
+          <>
+            <p className="indent-[3em]">
+              ข้าพเจ้า
+              <Blank value={applicant.fullNameTh} width={14} />
+              เลขประจำตัวประชาชน
+              <Blank value={nationalId} width={11} />
+              ตำแหน่ง
+              <Blank value={position} width={10} />
+            </p>
+            <p className="indent-[3em]">
+              ขอแสดงความยินยอมให้
+              <Blank value={companyName} width={14} />
+              ดำเนินการหักเงินค่าจ้างหรือเงินอื่นใดที่ข้าพเจ้าพึงได้รับจากบริษัท เพื่อชำระเงินสมทบกองทุนประกันสังคม
+              ภาษีเงินได้หัก ณ ที่จ่าย ค่าเบี้ยประกันอุบัติเหตุกลุ่ม ค่าชุดยูนิฟอร์ม
+              หรือค่าเสียหายที่เกิดจากการปฏิบัติงานโดยประมาทเลินเล่อของข้าพเจ้าตามที่กฎหมายแรงงานอนุญาต
+            </p>
+            <p className="indent-[3em]">
+              ทั้งนี้ ข้าพเจ้าได้อ่านและเข้าใจข้อความในหนังสือให้ความยินยอมนี้โดยตลอดแล้ว จึงลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน
+            </p>
+            <SignaturePair
+              left={{ role: "ผู้แสดงความยินยอม", name: applicant.fullNameTh }}
+              right={{ role: "ผู้มีอำนาจลงนาม" }}
+            />
+          </>
+        )}
 
-          {/*
-            TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
-            แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
-            ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
-          */}
-          {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
-            <>
-              <p className="indent-[2em]">
-                <strong>{companyName}</strong> (“บริษัท”)
-                ให้ความสำคัญกับการคุ้มครองข้อมูลส่วนบุคคลของท่านตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)
-                จึงขอแจ้งรายละเอียดการเก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของท่าน ดังนี้
+        {/*
+          TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
+          แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
+          ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
+        */}
+        {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
+          <>
+            <p className="indent-[3em]">
+              <Blank value={companyName} width={14} />
+              (“บริษัท”) ให้ความสำคัญกับการคุ้มครองข้อมูลส่วนบุคคลของท่านตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
+              (PDPA) จึงขอแจ้งรายละเอียดการเก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของท่าน ดังนี้
+            </p>
+            <div className="pl-[3em]">
+              <p>
+                1. เจ้าของข้อมูลส่วนบุคคล
+                <Blank value={applicant.fullNameTh} width={14} />
+                เลขบัตรประชาชน
+                <Blank value={nationalId} width={11} />
               </p>
-              <div className="space-y-[0.375em] rounded-lg border p-[0.8em]">
-                <p>
-                  <strong>1. เจ้าของข้อมูลส่วนบุคคล:</strong> {applicant.fullNameTh} (เลขบัตรประชาชน {valOrDots(applicant.nationalId)})
-                </p>
-                <p>
-                  <strong>2. ข้อมูลที่เก็บรวบรวม:</strong> ข้อมูลระบุตัวตน ที่อยู่ เบอร์ติดต่อ วุฒิการศึกษา บัญชีธนาคาร (
-                  {valOrDots(interview?.bankName, "-")} เลขที่ {valOrDots(interview?.bankAccountNo, "-")}) ข้อมูลสุขภาพ
-                  และประวัติอาชญากรรม
-                </p>
-                <p>
-                  <strong>3. วัตถุประสงค์:</strong> เพื่อการสรรหาบุคลากร การจัดทำสัญญาจ้าง การจ่ายค่าจ้างและสวัสดิการ
-                  การยื่นประกันสังคม และส่งตัวปฏิบัติงานให้หน่วยงานลูกค้า
-                </p>
-                <p>
-                  <strong>4. ระยะเวลาจัดเก็บ:</strong> ตลอดระยะเวลาการเป็นพนักงาน
-                  และจัดเก็บต่อเนื่องตามระยะเวลาที่กฎหมายแรงงานและประมวลรัษฎากรกำหนด
-                </p>
-              </div>
-              <p className="indent-[2em]">ข้าพเจ้าได้รับทราบรายละเอียดตามหนังสือแจ้งการเก็บข้อมูลส่วนบุคคลฉบับนี้เรียบร้อยแล้ว</p>
-              <SignatureBlock
-                leftLabel="ผู้รับทราบ / เจ้าของข้อมูล"
-                leftName={applicant.fullNameTh}
-                rightLabel="เจ้าหน้าที่คุ้มครองข้อมูล / HR"
-                rightName={interview?.interviewerName || "........................................"}
-              />
-            </>
-          )}
+              <p>
+                2. ข้อมูลที่เก็บรวบรวม: ข้อมูลระบุตัวตน ที่อยู่ เบอร์ติดต่อ วุฒิการศึกษา บัญชีธนาคาร
+                <Blank value={interview?.bankName} width={7} />
+                เลขที่
+                <Blank value={interview?.bankAccountNo} width={8} />
+                ข้อมูลสุขภาพ และประวัติอาชญากรรม
+              </p>
+              <p>
+                3. วัตถุประสงค์: เพื่อการสรรหาบุคลากร การจัดทำสัญญาจ้าง การจ่ายค่าจ้างและสวัสดิการ การยื่นประกันสังคม
+                และส่งตัวปฏิบัติงานให้หน่วยงานลูกค้า
+              </p>
+              <p>
+                4. ระยะเวลาจัดเก็บ: ตลอดระยะเวลาการเป็นพนักงาน
+                และจัดเก็บต่อเนื่องตามระยะเวลาที่กฎหมายแรงงานและประมวลรัษฎากรกำหนด
+              </p>
+            </div>
+            <p className="indent-[3em]">ข้าพเจ้าได้รับทราบรายละเอียดตามหนังสือแจ้งการเก็บข้อมูลส่วนบุคคลฉบับนี้เรียบร้อยแล้ว</p>
+            <SignaturePair
+              left={{ role: "ผู้รับทราบ / เจ้าของข้อมูล", name: applicant.fullNameTh }}
+              right={{ role: "เจ้าหน้าที่คุ้มครองข้อมูล / HR", name: interview?.interviewerName }}
+            />
+          </>
+        )}
 
-          {docType === "หนังสือรับเข้าทดลองงาน" && (
-            <>
-              {!interview && (
-                <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีข้อมูลผลการสัมภาษณ์และวันเริ่มทดลองงาน" isPrint={isPrint} />
-              )}
-              <p className="indent-[2em]">
-                ตามที่ <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                ได้เข้ารับการสัมภาษณ์งานกับ <strong>{companyName}</strong> เมื่อวันที่{" "}
-                {dateLongOrDots(interview?.interviewedAt)} นั้น
-              </p>
-              <p className="indent-[2em]">
-                บริษัทมีความยินดีแจ้งให้ทราบว่า ท่านผ่านการพิจารณาคัดเลือกเข้าปฏิบัติงานในตำแหน่ง{" "}
-                <strong>{valOrDots(interview?.position || applicant.position)}</strong> ประจำหน่วยงาน{" "}
-                <strong>{valOrDots(interview?.customerName)}</strong> อัตราค่าจ้าง{" "}
-                <strong>{interview?.wageRate ? `${formatMoney(interview.wageRate)} บาท` : ".................... บาท"}</strong>
-              </p>
-              <p className="indent-[2em]">
-                ทั้งนี้ ท่านจะต้องเข้ารับการทดลองปฏิบัติงานเป็นเวลา{" "}
-                <strong>{valOrDots(interview?.probationDays, "119")} วัน</strong> เริ่มตั้งแต่วันที่{" "}
-                <strong>{dateLongOrDots(interview?.probationStartDate || interview?.startDate)}</strong> ถึงวันที่{" "}
-                <strong>{dateLongOrDots(interview?.probationEndDate)}</strong> หากผลการประเมินผ่านเกณฑ์ที่บริษัทกำหนด
-                จึงจะได้รับการบรรจุเป็นพนักงานประจำต่อไป
-              </p>
-              <SignatureBlock
-                leftLabel="ผู้รับทราบเงื่อนไขทดลองงาน"
-                leftName={applicant.fullNameTh}
-                rightLabel="ผู้จัดการฝ่ายทรัพยากรบุคคล"
-                rightName={interview?.interviewerName || companyName}
-              />
-            </>
-          )}
+        {docType === "หนังสือรับเข้าทดลองงาน" && (
+          <>
+            {!interview && (
+              <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีข้อมูลผลการสัมภาษณ์และวันเริ่มทดลองงาน" isPrint={isPrint} />
+            )}
+            <p className="indent-[3em]">
+              ตามที่
+              <Blank value={applicant.fullNameTh} width={14} />
+              เลขประจำตัวประชาชน
+              <Blank value={nationalId} width={11} />
+              ได้เข้ารับการสัมภาษณ์งานกับ
+              <Blank value={companyName} width={14} />
+              เมื่อวันที่
+              <Blank value={formatThaiDateFull(interview?.interviewedAt)} width={10} />
+              นั้น
+            </p>
+            <p className="indent-[3em]">
+              บริษัทมีความยินดีแจ้งให้ทราบว่า ท่านผ่านการพิจารณาคัดเลือกเข้าปฏิบัติงานในตำแหน่ง
+              <Blank value={position} width={10} />
+              ประจำหน่วยงาน
+              <Blank value={interview?.customerName} width={12} />
+              อัตราค่าจ้าง
+              <Blank value={interview?.wageRate ? formatMoney(interview.wageRate) : ""} width={7} />
+              บาท
+            </p>
+            <p className="indent-[3em]">
+              ทั้งนี้ ท่านจะต้องเข้ารับการทดลองปฏิบัติงานเป็นเวลา
+              <Blank value={interview?.probationDays ? String(interview.probationDays) : ""} width={3} />
+              วัน เริ่มตั้งแต่วันที่
+              <Blank value={formatThaiDateFull(interview?.probationStartDate || interview?.startDate)} width={10} />
+              ถึงวันที่
+              <Blank value={formatThaiDateFull(interview?.probationEndDate)} width={10} />
+              หากผลการประเมินผ่านเกณฑ์ที่บริษัทกำหนด จึงจะได้รับการบรรจุเป็นพนักงานประจำต่อไป
+            </p>
+            <SignaturePair
+              left={{ role: "ผู้รับทราบเงื่อนไขทดลองงาน", name: applicant.fullNameTh }}
+              right={{ role: "ผู้จัดการฝ่ายทรัพยากรบุคคล", name: interview?.interviewerName }}
+            />
+          </>
+        )}
 
-          {docType === "รายชื่อผู้ประกันตน" && (
-            <>
-              <p className="indent-[2em]">
-                เอกสารประกอบการขึ้นทะเบียนผู้ประกันตน (สปส. 1-03) สำนักงานประกันสังคม ของสถานประกอบการ{" "}
-                <strong>{companyName}</strong> เลขประจำตัวผู้เสียภาษี {valOrDots(applicant.defaultCompany?.taxId)}
-              </p>
-              <div className="max-w-full overflow-x-auto">
-                <table className="w-full table-fixed border-collapse border text-[0.75em]">
-                  <thead>
-                    <tr className="bg-muted">
-                      <th className="border px-[0.5em] py-[0.35em] text-center">ลำดับ</th>
-                      <th className="border px-[0.5em] py-[0.35em] text-left">เลขบัตรประชาชน</th>
-                      <th className="border px-[0.5em] py-[0.35em] text-left">ชื่อ-สกุล ผู้ประกันตน</th>
-                      <th className="border px-[0.5em] py-[0.35em] text-left">ตำแหน่ง</th>
-                      <th className="border px-[0.5em] py-[0.35em] text-center">วันที่เริ่มงาน</th>
-                      <th className="border px-[0.5em] py-[0.35em] text-right">ค่าจ้าง (บาท)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="border px-[0.5em] py-[0.35em] text-center">1</td>
-                      <td className="border px-[0.5em] py-[0.35em]">{valOrDots(applicant.nationalId, "-")}</td>
-                      <td className="border px-[0.5em] py-[0.35em] font-medium">{applicant.fullNameTh}</td>
-                      <td className="border px-[0.5em] py-[0.35em]">{valOrDots(interview?.position || applicant.position, "-")}</td>
-                      <td className="border px-[0.5em] py-[0.35em] text-center">
-                        {interview?.startDate ? formatThaiDate(interview.startDate) : "-"}
-                      </td>
-                      <td className="border px-[0.5em] py-[0.35em] text-right">
-                        {formatMoney(interview?.wageRate ?? applicant.expectedSalary)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <SignatureBlock
-                leftLabel="ผู้ประกันตน"
-                leftName={applicant.fullNameTh}
-                rightLabel="นายจ้าง / ผู้ยื่นแบบ"
-                rightName={companyName}
-              />
-            </>
-          )}
-        </div>
-      </A4Sheet>
+        {docType === "รายชื่อผู้ประกันตน" && (
+          <>
+            <p className="indent-[3em]">
+              เอกสารประกอบการขึ้นทะเบียนผู้ประกันตน (สปส. 1-03) สำนักงานประกันสังคม ของสถานประกอบการ
+              <Blank value={companyName} width={14} />
+              เลขประจำตัวผู้เสียภาษี
+              <Blank value={interview?.companyTaxId || applicant.defaultCompany?.taxId} width={10} />
+            </p>
+            <table className="mt-[0.8em] w-full table-fixed border-collapse text-[0.85em] leading-snug">
+              <thead>
+                <tr>
+                  <th className="w-[3.6em] border border-current px-[0.4em] py-[0.3em] text-center">ลำดับ</th>
+                  <th className="w-[10.5em] border border-current px-[0.4em] py-[0.3em]">เลขบัตรประชาชน</th>
+                  <th className="border border-current px-[0.4em] py-[0.3em]">ชื่อ-สกุล ผู้ประกันตน</th>
+                  <th className="border border-current px-[0.4em] py-[0.3em]">ตำแหน่ง</th>
+                  <th className="w-[7em] border border-current px-[0.4em] py-[0.3em]">วันที่เริ่มงาน</th>
+                  <th className="w-[6.5em] border border-current px-[0.4em] py-[0.3em]">ค่าจ้าง (บาท)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border border-current px-[0.4em] py-[0.3em] text-center">1</td>
+                  <td className="border border-current px-[0.4em] py-[0.3em] whitespace-nowrap">{nationalId || "-"}</td>
+                  <td className="border border-current px-[0.4em] py-[0.3em]">{applicant.fullNameTh}</td>
+                  <td className="border border-current px-[0.4em] py-[0.3em]">{position || "-"}</td>
+                  <td className="border border-current px-[0.4em] py-[0.3em] text-center">
+                    {interview?.startDate ? formatThaiDate(interview.startDate) : "-"}
+                  </td>
+                  <td className="border border-current px-[0.4em] py-[0.3em] text-right">
+                    {formatMoney(interview?.wageRate ?? applicant.expectedSalary)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <SignaturePair
+              left={{ role: "ผู้ประกันตน", name: applicant.fullNameTh }}
+              right={{ role: "นายจ้าง / ผู้ยื่นแบบ" }}
+            />
+          </>
+        )}
+      </div>
+    </A4Sheet>
   )
 
   if (isPrint) return sheet
