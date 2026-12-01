@@ -12,6 +12,10 @@ export type CurrentUser = {
   role: Role
 }
 
+export type ActionRoleResult =
+  | { ok: true; user: CurrentUser }
+  | { ok: false; error: string }
+
 /** ดึงผู้ใช้ที่ล็อกอินอยู่ (null ถ้ายังไม่ล็อกอิน) */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
@@ -39,12 +43,17 @@ export async function requirePageRole(allowed: readonly Role[]): Promise<Current
 
 /**
  * ใช้ใน Server Action ทุกตัวที่แก้ข้อมูล
- * ตัวอย่าง: const user = await requireRole(["admin", "hr"])
+ * คืน error ที่คาดหมายได้เป็นผลลัพธ์ เพื่อให้ฟอร์มแจ้งผู้ใช้โดยไม่ทำข้อมูลที่กรอกหาย
  */
-export async function requireRole(allowed: readonly Role[]): Promise<CurrentUser> {
-  const user = await requireUser()
-  if (!hasRole(user.role, allowed)) {
-    throw new Error("คุณไม่มีสิทธิ์ทำรายการนี้")
+export async function requireRole(allowed: readonly Role[]): Promise<ActionRoleResult> {
+  const user = await getCurrentUser()
+  if (!user) {
+    return { ok: false, error: "เซสชันหมดอายุหรือไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่ก่อนทำรายการ" }
   }
-  return user
+
+  if (!hasRole(user.role, allowed)) {
+    return { ok: false, error: "บัญชีนี้ไม่มีสิทธิ์ทำรายการ กรุณาติดต่อผู้ดูแลระบบ" }
+  }
+
+  return { ok: true, user }
 }

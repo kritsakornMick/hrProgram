@@ -37,7 +37,9 @@ function interviewNotFound(): ActionResult<never> {
 }
 
 export async function createBackgroundCheck(input: BackgroundCheckInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  const access = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   const parsed = backgroundCheckSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
@@ -54,7 +56,9 @@ export async function createBackgroundCheck(input: BackgroundCheckInput): Promis
 }
 
 export async function updateBackgroundCheck(id: number, input: BackgroundCheckInput): Promise<ActionResult> {
-  const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  const access = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหนังสือไม่ถูกต้อง" }
 
   const parsed = backgroundCheckSchema.safeParse(input)
@@ -75,7 +79,9 @@ export async function updateBackgroundCheck(id: number, input: BackgroundCheckIn
 }
 
 export async function deleteBackgroundCheck(id: number): Promise<ActionResult> {
-  const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  const access = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหนังสือไม่ถูกต้อง" }
 
   const deleted = await db.backgroundCheckAuthorization.deleteMany({ where: { id } })
@@ -91,7 +97,9 @@ export async function deleteBackgroundCheck(id: number): Promise<ActionResult> {
  * เป็นการเปิดดูข้อมูลส่วนบุคคลของผู้สมัคร จึงบันทึก audit "view" ด้วย (PDPA)
  */
 export async function loadDocumentParties(interviewId: number): Promise<ActionResult<DocumentParties>> {
-  const user = await requireRole(BACKGROUND_CHECK_EDITORS)
+  const access = await requireRole(BACKGROUND_CHECK_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }
 
   const parties = await getDocumentParties(interviewId)

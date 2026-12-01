@@ -19,7 +19,9 @@ function revalidateGuaranteeContracts() {
 }
 
 export async function loadGuaranteeParties(interviewId: number): Promise<ActionResult<GuaranteeContractParties>> {
-  const user = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!parsePositiveInt(interviewId)) return { ok: false, error: "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
 
   const parties = await getGuaranteeContractParties(interviewId)
@@ -30,7 +32,9 @@ export async function loadGuaranteeParties(interviewId: number): Promise<ActionR
 }
 
 export async function createGuaranteeContract(raw: GuaranteeContractInput): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
 
   const parsed = guaranteeContractSchema.safeParse(raw)
   if (!parsed.success) {
@@ -68,7 +72,9 @@ export async function createGuaranteeContract(raw: GuaranteeContractInput): Prom
 }
 
 export async function updateGuaranteeContract(id: number, raw: GuaranteeContractInput): Promise<ActionResult> {
-  const user = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!parsePositiveInt(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
 
   const parsed = guaranteeContractSchema.safeParse(raw)
@@ -108,7 +114,9 @@ export async function updateGuaranteeContract(id: number, raw: GuaranteeContract
 }
 
 export async function deleteGuaranteeContract(id: number): Promise<ActionResult> {
-  const user = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!parsePositiveInt(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
 
   const { count } = await db.guaranteeContract.deleteMany({ where: { id } })

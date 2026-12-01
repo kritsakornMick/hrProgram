@@ -55,7 +55,9 @@ export async function createApplicant(
   input: ApplicantInput,
   mode: SaveMode = "submit",
 ): Promise<ActionResult<{ id: number }>> {
-  const user = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   const saveMode = parseMode(mode)
   const parsed = schemaFor(saveMode).safeParse(input)
   if (!parsed.success) {
@@ -87,7 +89,9 @@ export async function createApplicant(
 }
 
 export async function updateApplicant(id: number, input: ApplicantInput, mode: SaveMode = "submit"): Promise<ActionResult> {
-  const user = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
 
   const existing = await db.applicant.findUnique({ where: { id }, select: { isDraft: true } })
@@ -121,7 +125,9 @@ export async function updateApplicant(id: number, input: ApplicantInput, mode: S
 }
 
 export async function deleteApplicant(id: number): Promise<ActionResult> {
-  const user = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS)
+  if (!access.ok) return access
+  const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
 
   // ตรวจเอกสารแล้ว = มีประวัติต่อเนื่อง (สัมภาษณ์ สัญญา ฯลฯ) ห้ามลบ
