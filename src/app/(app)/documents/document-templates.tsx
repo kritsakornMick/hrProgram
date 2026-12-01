@@ -3,6 +3,7 @@ import type { AssignmentInput } from "@/app/(app)/assignment-letters/schema"
 import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
 import type { BackgroundCheckInput } from "@/app/(app)/background-checks/schema"
 import type { DocumentParties } from "@/app/(app)/background-checks/types"
+import { EmploymentContractDocument } from "@/app/(app)/employment-contracts/employment-contract-document"
 import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guarantee-contract-document"
 import { createEmptyGuaranteeContract, type GuaranteeContractInput } from "@/app/(app)/guarantee-contracts/schema"
 import type { GuaranteeContractParties } from "@/app/(app)/guarantee-contracts/types"
@@ -11,7 +12,8 @@ import type { ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { A4Frame, A4Sheet } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
-import { formatThaiDate, formatThaiDateLong } from "@/lib/dates"
+import { formatThaiDate, formatThaiDateLong, toDateInput } from "@/lib/dates"
+import { SITE } from "@/lib/site"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
 
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number]
@@ -131,6 +133,12 @@ export type FullApplicantDocumentData = {
   } | null
 }
 
+/** ที่อยู่บรรทัดเดียว (ไม่มีข้อมูล = "") */
+function formatAddressLine(addr: Parameters<typeof formatAddress>[0]) {
+  const text = formatAddress(addr)
+  return text.startsWith(".") ? "" : text
+}
+
 function formatAddress(addr: {
   addressNo: string | null
   moo: string | null
@@ -210,7 +218,6 @@ const DRAFT_NOTICES: Partial<Record<DocumentTypeName, string>> = {
   หนังสือให้ความยินยอม: "ข้อความยินยอมให้หักค่าจ้างเขียนขึ้นชั่วคราว ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access",
   บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ:
     "ตอนนี้ยังเป็นข้อความหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล (PDPA) ชั่วคราว รอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR",
-  สัญญาจ้างงาน: "ข้อสัญญายังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท ต้องยืนยันกับ HR ก่อนให้ลงนาม",
 }
 
 export function DocumentPreviewSheet({
@@ -354,6 +361,45 @@ export function DocumentPreviewSheet({
           </div>
         )}
         {isPrint ? guaranteeDocument : <A4Frame className={frameClassName}>{guaranteeDocument}</A4Frame>}
+      </>
+    )
+  }
+
+  // 5. สัญญาจ้างงาน ตามแบบฟอร์มของ Access (component เดียวกับที่ใช้พิมพ์)
+  if (docType === "สัญญาจ้างงาน") {
+    const contractDocument = (
+      <EmploymentContractDocument
+        data={{
+          contractDate: interview?.employmentContract?.contractDate ?? null,
+          company: {
+            name: interview?.companyNameTh || applicant.defaultCompany?.nameTh || SITE.companyName,
+            address: interview?.companyAddress || applicant.defaultCompany?.address || null,
+          },
+          employee: {
+            fullName: applicant.fullNameTh,
+            nationalId: applicant.nationalId,
+            birthDate: toDateInput(applicant.birthDate) || null,
+            address: formatAddressLine(applicant),
+          },
+          position: interview?.position || applicant.position,
+          workplace: interview?.customerName ?? null,
+          wageRate: interview?.wageRate ?? null,
+          probationDays: interview?.probationDays ?? null,
+          probationStartDate: interview?.probationStartDate ?? interview?.startDate ?? null,
+        }}
+        size={sheetSize}
+        isPrint={isPrint}
+      />
+    )
+
+    return (
+      <>
+        {!interview?.employmentContract && !isPrint && (
+          <div className="mx-auto max-w-[210mm]">
+            <MissingRecordBanner message="ยังไม่มีบันทึกสัญญาจ้างงาน (เมนู บันทึกข้อมูล > สัญญาจ้างงาน)" isPrint={false} />
+          </div>
+        )}
+        {isPrint ? contractDocument : <A4Frame className={frameClassName}>{contractDocument}</A4Frame>}
       </>
     )
   }
@@ -614,47 +660,6 @@ export function DocumentPreviewSheet({
                 leftName={applicant.fullNameTh}
                 rightLabel="เจ้าหน้าที่คุ้มครองข้อมูล / HR"
                 rightName={interview?.interviewerName || "........................................"}
-              />
-            </>
-          )}
-
-          {/*
-            TODO(HR): ข้อสัญญาด้านล่างเขียนขึ้นตอนทำหน้าเอกสาร ยังไม่ได้เทียบกับสัญญาจ้างฉบับจริงของบริษัท
-            ยืนยันแล้วให้ลบ "สัญญาจ้างงาน" ออกจาก DRAFT_NOTICES
-          */}
-          {docType === "สัญญาจ้างงาน" && (
-            <>
-              {!interview?.employmentContract && (
-                <MissingRecordBanner message="ยังไม่มีบันทึกวันที่ทำสัญญาจ้างงานในระบบ" isPrint={isPrint} />
-              )}
-              <p className="indent-[2em]">
-                สัญญาฉบับนี้ทำขึ้น ณ <strong>{companyName}</strong> เมื่อวันที่{" "}
-                <strong>{dateLongOrDots(interview?.employmentContract?.contractDate || interview?.startDate)}</strong> ระหว่าง{" "}
-                <strong>{companyName}</strong> ซึ่งต่อไปในสัญญานี้เรียกว่า “นายจ้าง” ฝ่ายหนึ่ง กับ{" "}
-                <strong>{applicant.fullNameTh}</strong> เลขประจำตัวประชาชน <strong>{valOrDots(applicant.nationalId)}</strong>{" "}
-                อยู่บ้านเลขที่ {applicantAddress} ซึ่งต่อไปในสัญญานี้เรียกว่า “ลูกจ้าง” อีกฝ่ายหนึ่ง
-              </p>
-              <p className="indent-[2em]">
-                <strong>ข้อ 1. การจ้างและตำแหน่งงาน:</strong> นายจ้างตกลงรับลูกจ้างเข้าทำงานในตำแหน่ง{" "}
-                <strong>{valOrDots(interview?.position || applicant.position)}</strong> ประจำหน่วยงานลูกค้า{" "}
-                <strong>{valOrDots(interview?.customerName)}</strong> ตั้งแต่วันที่{" "}
-                <strong>{dateLongOrDots(interview?.startDate)}</strong> เป็นต้นไป
-              </p>
-              <p className="indent-[2em]">
-                <strong>ข้อ 2. อัตราค่าจ้างและการจ่ายค่าจ้าง:</strong> นายจ้างตกลงจ่ายค่าจ้างให้แก่ลูกจ้างในอัตรา{" "}
-                <strong>{interview?.wageRate ? `${formatMoney(interview.wageRate)} บาท` : ".................... บาท"}</strong>{" "}
-                โดยโอนเข้าบัญชี {valOrDots(interview?.bankName)} เลขที่บัญชี <strong>{valOrDots(interview?.bankAccountNo)}</strong>
-              </p>
-              <p className="indent-[2em]">
-                <strong>ข้อ 3. การทดลองงาน:</strong> ลูกจ้างตกลงทดลองงานเป็นระยะเวลา{" "}
-                <strong>{valOrDots(interview?.probationDays, "119")} วัน</strong> ตั้งแต่วันที่{" "}
-                {dateLongOrDots(interview?.probationStartDate)} ถึงวันที่ {dateLongOrDots(interview?.probationEndDate)}
-              </p>
-              <SignatureBlock
-                leftLabel="ลูกจ้าง"
-                leftName={applicant.fullNameTh}
-                rightLabel="นายจ้าง / ผู้มีอำนาจลงนาม"
-                rightName={companyName}
               />
             </>
           )}

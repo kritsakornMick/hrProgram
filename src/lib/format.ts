@@ -28,6 +28,45 @@ export function ageOn(birthDate: string | null | undefined, onDate?: string | nu
   return years >= 0 ? years : null
 }
 
+const THAI_DIGITS = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"]
+const THAI_PLACES = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"]
+
+/** อ่านจำนวนเต็มบวกเป็นภาษาไทย (ไม่มีคำว่าบาท) เช่น 21 → ยี่สิบเอ็ด, 1000001 → หนึ่งล้านเอ็ด */
+function readThaiNumber(n: number, hasHigherPart = false): string {
+  if (n === 0) return ""
+  if (n >= 1_000_000) {
+    const rest = n % 1_000_000
+    return `${readThaiNumber(Math.floor(n / 1_000_000))}ล้าน${rest > 0 ? readThaiNumber(rest, true) : ""}`
+  }
+  const digits = String(n).split("").map(Number)
+  let text = ""
+  digits.forEach((d, i) => {
+    const place = digits.length - 1 - i
+    if (d === 0) return
+    if (place === 0 && d === 1 && (digits.length > 1 || hasHigherPart)) text += "เอ็ด"
+    else if (place === 1 && d === 1) text += "สิบ"
+    else if (place === 1 && d === 2) text += "ยี่สิบ"
+    else text += THAI_DIGITS[d] + THAI_PLACES[place]
+  })
+  return text
+}
+
+/**
+ * จำนวนเงินเป็นตัวอักษรภาษาไทยแบบที่ใช้ในเอกสาร (แทน BahtText ใน Access)
+ * 15000 → "หนึ่งหมื่นห้าพันบาทถ้วน", 350.50 → "สามร้อยห้าสิบบาทห้าสิบสตางค์"
+ * ค่าว่างหรือไม่ใช่ตัวเลข = ""
+ */
+export function bahtText(amount: string | number | null | undefined): string {
+  if (amount === null || amount === undefined || amount === "") return ""
+  const value = typeof amount === "number" ? amount : Number(String(amount).replaceAll(",", ""))
+  if (!Number.isFinite(value) || value < 0 || value >= 1e12) return ""
+  const satangTotal = Math.round(value * 100)
+  const baht = Math.floor(satangTotal / 100)
+  const satang = satangTotal % 100
+  const bahtPart = baht > 0 ? `${readThaiNumber(baht)}บาท` : satang > 0 ? "" : "ศูนย์บาท"
+  return satang > 0 ? `${bahtPart}${readThaiNumber(satang)}สตางค์` : `${bahtPart}ถ้วน`
+}
+
 /** อายุเป็นข้อความสำหรับเอกสาร เช่น ageText(birth, date, " ปี") → "25 ปี" (คำนวณไม่ได้ = "") */
 export function ageText(birthDate: string | null | undefined, onDate?: string | null, suffix = "") {
   const years = ageOn(birthDate, onDate)
