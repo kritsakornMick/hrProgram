@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { CompanyForm } from "../../company-form"
 
 export const metadata: Metadata = { title: "แก้ไขบริษัท" }
@@ -11,7 +12,10 @@ export const metadata: Metadata = { title: "แก้ไขบริษัท" }
 export default async function EditCompanyPage({ params }: PageProps<"/companies/[id]/edit">) {
   await requirePageRole(["admin"])
   const { id } = await params
-  const company = await db.company.findUnique({ where: { id: Number(id) } })
+  const companyId = Number(id)
+  if (!isValidInt4Id(companyId)) notFound()
+
+  const company = await db.company.findUnique({ where: { id: companyId } })
   if (!company) notFound()
 
   return (

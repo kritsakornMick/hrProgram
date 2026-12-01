@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
@@ -17,7 +18,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
   await requirePageRole(["admin", "hr"])
   const { id } = await params
   const customerId = Number(id)
-  if (Number.isNaN(customerId)) notFound()
+  if (!isValidInt4Id(customerId)) notFound()
 
   const [customer, companies] = await Promise.all([
     db.customer.findUnique({
