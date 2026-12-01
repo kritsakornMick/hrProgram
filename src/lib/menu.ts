@@ -10,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   Handshake,
+  History,
   IdCard,
   Landmark,
   Send,
@@ -106,6 +107,7 @@ export const MENU: MenuGroup[] = [
     tone: "green",
     items: [
       { title: "ผู้ใช้งานระบบ", href: "/settings/users", icon: Users, screen: "#0", owner: "Tech Lead", ready: true },
+      { title: "ประวัติการใช้งาน", href: "/settings/audit-log", icon: History, screen: "#0", owner: "Tech Lead", ready: true },
     ],
   },
 ]
