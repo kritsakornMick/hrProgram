@@ -71,6 +71,34 @@ export const optionalDate = z
   .transform((value) => value ?? "")
   .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
 
+/** วันที่ไม่บังคับ (YYYY-MM-DD หรือ "") แบบไม่รับ null ใช้กับฟอร์มที่ค่าเริ่มต้นเป็น "" */
+export const optionalDateInput = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
+
+/** รหัส (id) ที่เลือกจาก dropdown เก็บเป็น string ในฟอร์ม: ว่างได้ หรือเป็นเลขในช่วง int4 ของ PostgreSQL */
+export const optionalIdString = (message = "ข้อมูลที่เลือกไม่ถูกต้อง") =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (/^\d+$/.test(v) && isValidInt4Id(Number(v))), message)
+
+/** รหัส (id) ที่ต้องเลือก */
+export const requiredIdString = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `กรุณาเลือก${label}`)
+    .refine((v) => /^\d+$/.test(v) && isValidInt4Id(Number(v)), `${label}ไม่ถูกต้อง`)
+
+/** ค่าที่ต้องเป็นหนึ่งในตัวเลือก (ว่างได้) เช่น สถานะ ผลสัมภาษณ์ */
+export const optionalChoice = (options: readonly string[], message = "ตัวเลือกไม่ถูกต้อง") =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || options.includes(v), message)
+
 /** วันที่บังคับกรอก */
 export const requiredDate = (label: string) =>
   z
