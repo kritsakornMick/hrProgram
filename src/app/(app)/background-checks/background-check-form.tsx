@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Eye, FileSignature, Loader2, PencilLine, Printer, Save, UserRound, UserRoundCheck, X } from "lucide-react"
+import { Building2, Eye, FileSignature, Loader2, PencilLine, Printer, Save, UserRound, UserRoundCheck, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
@@ -12,7 +12,6 @@ import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
 import { DateField, type SearchOption, SearchSelectField, TextareaField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { maskNationalId } from "@/lib/pdpa"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
 import { createBackgroundCheck, loadDocumentParties, updateBackgroundCheck } from "./actions"
@@ -20,8 +19,10 @@ import { AuthorizationDocument } from "./authorization-document"
 import {
   backgroundCheckSchema,
   emptyBackgroundCheck,
+  partyFieldsFrom,
   type BackgroundCheckFormInput,
   type BackgroundCheckInput,
+  type PartyFields,
 } from "./schema"
 import type { DocumentParties } from "./types"
 
@@ -52,28 +53,34 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
   const values = {
     ...emptyBackgroundCheck,
     ...watchedValues,
+    grantorIdExpiresAt: watchedValues.grantorIdExpiresAt ?? "",
     granteeIdExpiresAt: watchedValues.granteeIdExpiresAt ?? "",
     effectiveDate: watchedValues.effectiveDate ?? "",
   }
   const { isDirty } = form.formState
 
-  // ข้อมูลผู้มอบอำนาจ: โหลดใหม่เมื่อเปลี่ยนการสัมภาษณ์ (แสดงเฉพาะที่ตรงกับตัวที่เลือกอยู่)
+  // ข้อมูลผู้มอบอำนาจจากใบสมัคร: โหลดเมื่อเปลี่ยนการสัมภาษณ์ แล้วเติมลงช่องในฟอร์ม (แก้ต่อได้)
+  // หน้าแก้ไขเปิดมาด้วยการสัมภาษณ์เดิม ไม่โหลดซ้ำ จึงไม่ทับค่าที่บันทึกไว้
   const [loadedParties, setLoadedParties] = useState(initialParties)
-  const parties = loadedParties && String(loadedParties.interviewId) === values.interviewId ? loadedParties : null
-  const loadingParties = values.interviewId !== "" && !parties
+  const loadingParties = values.interviewId !== "" && String(loadedParties?.interviewId) !== values.interviewId
 
   useEffect(() => {
     if (!values.interviewId || String(loadedParties?.interviewId) === values.interviewId) return
     let cancelled = false
     void runAction(() => loadDocumentParties(Number(values.interviewId))).then((result) => {
       if (cancelled) return
-      if (result.ok && result.data) setLoadedParties(result.data)
-      else if (!result.ok) toast.error(result.error)
+      if (result.ok && result.data) {
+        setLoadedParties(result.data)
+        const fields = partyFieldsFrom(result.data)
+        for (const key of Object.keys(fields) as (keyof PartyFields)[]) {
+          form.setValue(key, fields[key], { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
+        }
+      } else if (!result.ok) toast.error(result.error)
     })
     return () => {
       cancelled = true
     }
-  }, [values.interviewId, loadedParties?.interviewId])
+  }, [values.interviewId, loadedParties?.interviewId, form])
 
   function onSubmit(data: BackgroundCheckInput) {
     startTransition(async () => {
@@ -138,16 +145,41 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
               search={(q) => searchInterviewOptions(q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
-            <GrantorSummary parties={parties} loading={loadingParties} />
+            <PartiesNote loading={loadingParties} />
             <div className="grid gap-4 sm:grid-cols-2">
               <DateField control={control} name="documentDate" label="วันที่ทำหนังสือ" required />
+              <TextField control={control} name="place" label="ทำที่" placeholder="เช่น ชื่อบริษัท" />
+            </div>
+          </FormSection>
+
+          <FormSection icon={UserRound} title="ผู้มอบอำนาจ / ผู้ให้ความยินยอม" contentClassName="space-y-4">
+            <TextField control={control} name="grantorName" label="ชื่อ-สกุล" required />
+            <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 control={control}
-                name="grantorIdIssuedBy"
-                label="บัตรผู้มอบออกให้ ณ"
-                placeholder="เช่น อำเภอเมืองนนทบุรี"
+                name="grantorNationalId"
+                label="เลขบัตรประชาชน"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="ตัวเลข 13 หลัก"
               />
+              <DateField control={control} name="grantorIdExpiresAt" label="บัตรหมดอายุ" />
             </div>
+            <TextField
+              control={control}
+              name="grantorIdIssuedBy"
+              label="บัตรออกให้ ณ"
+              placeholder="เช่น อำเภอเมืองนนทบุรี"
+            />
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <TextField control={control} name="grantorAddressNo" label="บ้านเลขที่" />
+              <TextField control={control} name="grantorMoo" label="หมู่" />
+              <TextField control={control} name="grantorRoad" label="ถนน" />
+              <TextField control={control} name="grantorSubdistrict" label="ตำบล/แขวง" />
+              <TextField control={control} name="grantorDistrict" label="อำเภอ/เขต" />
+              <TextField control={control} name="grantorProvince" label="จังหวัด" />
+            </div>
+            <TextField control={control} name="grantorPhone" label="โทรศัพท์" inputMode="tel" />
           </FormSection>
 
           <FormSection icon={UserRoundCheck} title="ผู้รับมอบอำนาจ" contentClassName="space-y-4">
@@ -174,6 +206,11 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
               placeholder="เช่น ยื่นคำขอตรวจสอบประวัติอาชญากรรม ณ สำนักงานตำรวจแห่งชาติ"
             />
             <DateField control={control} name="effectiveDate" label="มีผลบังคับใช้ตั้งแต่" />
+          </FormSection>
+
+          <FormSection icon={Building2} title="หนังสือยินยอมตรวจประวัติ" contentClassName="space-y-4">
+            <TextField control={control} name="consentToName" label="ยินยอมให้ (หน่วยงาน/บริษัท)" />
+            <TextareaField control={control} name="consentToAddress" label="ตั้งอยู่ที่" />
           </FormSection>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
@@ -206,7 +243,7 @@ export function BackgroundCheckForm({ recordId, defaultValues, interviewOptions,
             <PrintButton recordId={recordId} enabled={canPrint} />
           </div>
           <A4Frame>
-            <AuthorizationDocument no={recordId ?? null} values={values} parties={parties} />
+            <AuthorizationDocument no={recordId ?? null} values={values} />
           </A4Frame>
         </div>
       </div>
@@ -239,29 +276,19 @@ function PrintButton({ recordId, enabled }: { recordId?: number; enabled: boolea
   )
 }
 
-/** สรุปผู้มอบอำนาจจากการสัมภาษณ์ที่เลือก (เลขบัตรซ่อนบางส่วน ตัวเต็มอยู่ในตัวอย่างเอกสาร) */
-function GrantorSummary({ parties, loading }: { parties: DocumentParties | null; loading: boolean }) {
+/** บอกที่มาของข้อมูลผู้มอบอำนาจ และแสดงสถานะตอนกำลังดึงจากใบสมัคร */
+function PartiesNote({ loading }: { loading: boolean }) {
   if (loading) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        กำลังโหลดข้อมูลผู้มอบอำนาจ...
+        กำลังดึงข้อมูลผู้มอบอำนาจจากใบสมัคร...
       </p>
     )
   }
-  if (!parties) return null
-  const g = parties.grantor
   return (
-    <div className="flex gap-3 rounded-lg border border-tint-green bg-tint-green/50 px-3 py-2 text-sm">
-      <UserRound className="mt-0.5 size-5 shrink-0 text-primary" />
-      <div className="min-w-0">
-        <p className="font-semibold">{g.fullName}</p>
-        <p className="text-muted-foreground">
-          {g.nationalId ? maskNationalId(g.nationalId) : "ไม่มีเลขบัตรในใบสมัคร"}
-          {parties.customer && ` · ${parties.customer.name}`}
-        </p>
-        <p className="text-xs text-muted-foreground">ชื่อ เลขบัตร ที่อยู่ ดึงจากใบสมัครอัตโนมัติ (แก้ที่ใบสมัคร)</p>
-      </div>
-    </div>
+    <p className="text-xs text-muted-foreground">
+      เลือกการสัมภาษณ์แล้วระบบเติมชื่อ เลขบัตร ที่อยู่ และหน่วยงานจากใบสมัครให้ แก้ในหนังสือนี้ได้โดยไม่กระทบใบสมัคร
+    </p>
   )
 }

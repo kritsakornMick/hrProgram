@@ -1,8 +1,7 @@
 import { AssignmentDocument } from "@/app/(app)/assignment-letters/assignment-document"
 import { type AssignmentInput, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
 import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
-import type { BackgroundCheckInput } from "@/app/(app)/background-checks/schema"
-import type { DocumentParties } from "@/app/(app)/background-checks/types"
+import { type BackgroundCheckInput, emptyBackgroundCheck } from "@/app/(app)/background-checks/schema"
 import { EmploymentContractDocument } from "@/app/(app)/employment-contracts/employment-contract-document"
 import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guarantee-contract-document"
 import { createEmptyGuaranteeContract, type GuaranteeContractInput } from "@/app/(app)/guarantee-contracts/schema"
@@ -105,7 +104,6 @@ export type FullApplicantDocumentData = {
     backgroundCheckDoc: {
       no: number | null
       values: BackgroundCheckInput
-      parties: DocumentParties | null
     } | null
     interviewReferralDoc: {
       no: number | null
@@ -241,20 +239,7 @@ export function DocumentPreviewSheet({
     const authorizationDocument = (
       <AuthorizationDocument
         no={bgDoc?.no ?? null}
-        values={
-          bgDoc?.values ?? {
-            interviewId: "",
-            documentDate: "",
-            grantorIdIssuedBy: "",
-            granteeName: "",
-            granteeNationalId: "",
-            granteeIdIssuedBy: "",
-            granteeIdExpiresAt: "",
-            effectiveDate: "",
-            purpose: "",
-          }
-        }
-        parties={bgDoc?.parties ?? null}
+        values={bgDoc?.values ?? emptyBackgroundCheck}
         size={sheetSize}
         isPrint={isPrint}
       />

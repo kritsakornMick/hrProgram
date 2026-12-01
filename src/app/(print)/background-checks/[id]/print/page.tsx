@@ -38,7 +38,7 @@ export default async function PrintBackgroundCheckPage({
       <PrintToolbar title={`หนังสือมอบอำนาจและตรวจประวัติ เลขที่ ${record.id}`} autoPrint={auto === "1"} />
       {/* กว้าง 210 มม. (ขนาดจริง) จอแคบย่อให้พอดี ตอนพิมพ์เป็นขนาดจริงเสมอ */}
       <A4Frame className="mx-auto w-[210mm] max-w-[calc(100vw-2rem)] print:w-auto print:max-w-none">
-        <AuthorizationDocument no={record.id} values={toBackgroundCheckInput(record)} parties={parties} isPrint />
+        <AuthorizationDocument no={record.id} values={toBackgroundCheckInput(record, parties)} isPrint />
       </A4Frame>
     </>
   )
