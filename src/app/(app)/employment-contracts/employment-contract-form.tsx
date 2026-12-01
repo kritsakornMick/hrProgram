@@ -55,7 +55,7 @@ export function EmploymentContractForm({ recordId, defaultValues, interviewOptio
   const canPrint = Boolean(recordId && printHref) && !isDirty
 
   return (
-    <form
+    <form method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"

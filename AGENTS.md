@@ -81,7 +81,10 @@ docs/design/                ภาพดีไซน์อ้างอิง
 - เรียก action ผ่าน `runAction` จาก `@/lib/run-action` เสมอ เช่น
   `const result = await runAction(() => (id ? updateX(id, values) : createX(values)))`
   (ถ้าเน็ตหลุดหรือ server ล่ม ฟอร์มจะแสดงข้อความแทนการพังทั้งหน้า และข้อมูลที่กรอกไม่หาย)
+- `<form>` ที่กรอกข้อมูลใส่ `method="post"` เสมอ (ถ้ากดบันทึกก่อน JS โหลดเสร็จ เบราว์เซอร์จะส่งฟอร์มเอง
+  แบบ GET ทำให้รหัสผ่าน/เลขบัตรไปอยู่ใน URL, history และ log) ยกเว้นช่องค้นหาในหน้ารายการที่ตั้งใจใช้ GET
 - ปุ่มลบใช้ `<DeleteButton action={deleteX.bind(null, id)} ... />` จาก `@/components/delete-button` ห้ามสร้างปุ่มลบใหม่
+- ช่องเลือกจากตารางที่ข้อมูลเยอะ (ผู้สมัคร การสัมภาษณ์) ใช้ `SearchSelectField` ห้าม `findMany` ทั้งตารางส่งไปฟอร์ม
 - ค่าเริ่มต้น "วันนี้" ของช่องวันที่ใช้ `todayInputValue()` จาก `@/lib/dates` (ห้ามใช้ `new Date()` หรือ `dayjs()` ตรงๆ)
 
 ## สิทธิ์ (src/lib/permissions.ts)

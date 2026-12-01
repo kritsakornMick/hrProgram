@@ -46,7 +46,7 @@ export function AccountPanel({ userId, banned, isSelf }: { userId: string; banne
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <FormSection icon={KeyRound} title="ตั้งรหัสผ่านใหม่" tone="orange">
-        <form onSubmit={form.handleSubmit(onResetPassword)} noValidate className="space-y-3">
+        <form method="post" onSubmit={form.handleSubmit(onResetPassword)} noValidate className="space-y-3">
           <TextField
             control={form.control}
             name="password"

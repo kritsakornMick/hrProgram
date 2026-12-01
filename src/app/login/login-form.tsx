@@ -38,7 +38,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit}>
+    <form method="post" onSubmit={onSubmit}>
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="email">อีเมล</FieldLabel>

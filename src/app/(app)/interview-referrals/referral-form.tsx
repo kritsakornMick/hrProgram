@@ -84,7 +84,7 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   const canPrint = Boolean(recordId) && !isDirty
 
   return (
-    <form
+    <form method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"

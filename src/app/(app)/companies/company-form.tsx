@@ -44,7 +44,7 @@ export function CompanyForm({ companyId, defaultValues }: Props) {
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
       {/* การ์ดที่ 1: ข้อมูลบริษัทหลัก */}
       <Card className="overflow-hidden pt-0">
         <div className="flex items-center gap-2.5 bg-primary px-6 py-3.5 text-primary-foreground">

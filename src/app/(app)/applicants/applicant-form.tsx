@@ -156,7 +156,7 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
 
   return (
     <RequiredFieldsProvider isRequired={isRequiredField}>
-      <form
+      <form method="post"
         onSubmit={(e) => {
           e.preventDefault()
           save("submit")

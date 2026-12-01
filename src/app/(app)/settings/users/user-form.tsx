@@ -67,7 +67,7 @@ export function CreateUserForm({ defaultValues, staffOptions }: { defaultValues:
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
       <FormSection icon={UserCog} title="ข้อมูลผู้ใช้" contentClassName="grid gap-4 sm:grid-cols-2">
         <TextField control={control} name="name" label="ชื่อ-สกุล" required autoComplete="off" />
         <TextField control={control} name="email" label="อีเมล (ใช้เข้าสู่ระบบ)" type="email" required autoComplete="off" />
@@ -124,7 +124,7 @@ export function EditUserForm({
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
       <FormSection icon={UserCog} title="สิทธิ์และพนักงานที่ผูก" contentClassName="grid gap-4 sm:grid-cols-2">
         <SelectField
           control={control}
