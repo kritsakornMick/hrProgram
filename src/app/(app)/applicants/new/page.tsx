@@ -1,5 +1,5 @@
-import dayjs from "dayjs"
 import type { Metadata } from "next"
+import { todayInputValue } from "@/lib/dates"
 import { requirePageRole } from "@/lib/session"
 import { ApplicantForm } from "../applicant-form"
 import { ApplicantFormHeader } from "../form-header"
@@ -17,7 +17,7 @@ export default async function NewApplicantPage() {
         title="ใบสมัครงาน : Application Form"
         description="โปรดกรอกข้อมูลให้ครบถ้วนและถูกต้อง เพื่อใช้ในการพิจารณาการรับเข้าทำงาน"
       />
-      <ApplicantForm defaultValues={{ ...emptyApplicant, appliedAt: dayjs().format("YYYY-MM-DD") }} />
+      <ApplicantForm defaultValues={{ ...emptyApplicant, appliedAt: todayInputValue() }} />
     </>
   )
 }

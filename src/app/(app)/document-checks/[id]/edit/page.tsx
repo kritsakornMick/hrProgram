@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { auditView } from "@/lib/audit"
-import { formatThaiDate, toDateInput } from "@/lib/dates"
+import { formatThaiDate, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
@@ -53,7 +53,7 @@ export default async function EditDocumentCheckPage({ params }: PageProps<"/docu
         defaultValues={{
           applicantId: String(record.applicantId),
           checkedById: record.checkedById ? String(record.checkedById) : "",
-          checkedAt: toDateInput(record.checkedAt) || toDateInput(new Date()),
+          checkedAt: toDateInput(record.checkedAt) || todayInputValue(),
           hasPhoto: record.hasPhoto,
           hasIdCard: record.hasIdCard,
           hasHouseRegistration: record.hasHouseRegistration,

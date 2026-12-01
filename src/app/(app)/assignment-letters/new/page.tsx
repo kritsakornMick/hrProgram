@@ -1,7 +1,7 @@
-import dayjs from "dayjs"
 import type { Metadata } from "next"
 import { getInterviewOptions, getReferralParties, getStaffOptions } from "@/app/(app)/interview-referrals/data"
 import { auditView } from "@/lib/audit"
+import { todayInputValue } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { AssignmentForm } from "../assignment-form"
@@ -47,7 +47,7 @@ export default async function NewAssignmentPage({ searchParams }: PageProps<"/as
         defaultValues={{
           ...emptyAssignment,
           interviewId: initialParties ? String(initialParties.interviewId) : "",
-          documentDate: dayjs().format("YYYY-MM-DD"),
+          documentDate: todayInputValue(),
           issuedById: currentStaff ? String(currentStaff.id) : "",
         }}
         interviewOptions={interviewOptions}

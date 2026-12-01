@@ -1,5 +1,5 @@
-import dayjs from "dayjs"
 import type { Metadata } from "next"
+import { todayInputValue } from "@/lib/dates"
 import { requirePageRole } from "@/lib/session"
 import { BackgroundCheckForm } from "../background-check-form"
 import { getInterviewOptions } from "../data"
@@ -21,7 +21,7 @@ export default async function NewBackgroundCheckPage() {
         description="เลือกการสัมภาษณ์ กรอกข้อมูลผู้รับมอบอำนาจ แล้วบันทึกเพื่อพิมพ์"
       />
       <BackgroundCheckForm
-        defaultValues={{ ...emptyBackgroundCheck, documentDate: dayjs().format("YYYY-MM-DD") }}
+        defaultValues={{ ...emptyBackgroundCheck, documentDate: todayInputValue() }}
         interviewOptions={interviewOptions}
         initialParties={null}
       />

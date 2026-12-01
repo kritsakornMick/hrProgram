@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
-import { toDateInput } from "@/lib/dates"
+import { todayInputValue } from "@/lib/dates"
 import { requirePageRole } from "@/lib/session"
 import { getGuaranteeContractParties, getInterviewSelectOptions } from "../data"
 import { GuaranteeContractForm } from "../guarantee-contract-form"
@@ -25,7 +25,7 @@ export default async function NewGuaranteeContractPage({
   ])
 
   const defaultValues = {
-    ...createEmptyGuaranteeContract(toDateInput(new Date())),
+    ...createEmptyGuaranteeContract(todayInputValue()),
     interviewId: initialParties ? String(initialParties.interviewId) : "",
   }
 

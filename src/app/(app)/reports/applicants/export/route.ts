@@ -1,6 +1,6 @@
 import { audit } from "@/lib/audit"
 import { type CsvColumn, toCsv } from "@/lib/csv"
-import { toDateInput } from "@/lib/dates"
+import { todayInputValue } from "@/lib/dates"
 import { requirePageRole } from "@/lib/session"
 import {
   type ApplicantReportValues,
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     rowCount: rows.length,
   })
 
-  const filename = `applicants-report-${toDateInput(new Date())}.csv`
+  const filename = `applicants-report-${todayInputValue()}.csv`
   return new Response(csv, {
     headers: {
       "Cache-Control": "no-store, private",

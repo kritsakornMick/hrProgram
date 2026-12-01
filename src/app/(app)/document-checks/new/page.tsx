@@ -1,7 +1,7 @@
 import { FileCheck2 } from "lucide-react"
 import type { Metadata } from "next"
 import { PageHeader } from "@/components/page-header"
-import { formatThaiDate, toDateInput } from "@/lib/dates"
+import { formatThaiDate, todayInputValue } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { DocumentCheckForm } from "../document-check-form"
@@ -29,7 +29,7 @@ export default async function NewDocumentCheckPage() {
     }),
   ])
 
-  const defaultValues = createEmptyDocumentCheck(toDateInput(new Date()))
+  const defaultValues = createEmptyDocumentCheck(todayInputValue())
   if (currentStaff) {
     defaultValues.checkedById = String(currentStaff.id)
   }

@@ -1,5 +1,5 @@
-import dayjs from "dayjs"
 import type { Metadata } from "next"
+import { todayInputValue } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
 import { getInterviewOptions, getStaffOptions } from "../data"
@@ -29,7 +29,7 @@ export default async function NewReferralPage() {
       <ReferralForm
         defaultValues={{
           ...emptyReferral,
-          documentDate: dayjs().format("YYYY-MM-DD"),
+          documentDate: todayInputValue(),
           issuedById: currentStaff ? String(currentStaff.id) : "",
         }}
         interviewOptions={interviewOptions}

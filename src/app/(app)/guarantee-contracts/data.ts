@@ -1,6 +1,6 @@
 import type { SelectOption } from "@/components/form/fields"
 import type { GuaranteeContract } from "@/generated/prisma/client"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { formatThaiDate, parseDateInput, todayInputValue, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { emptyToNull, toInt } from "@/lib/validators"
 import { type GuaranteeContractInput, type GuaranteeContractParsed, parsePositiveInt } from "./schema"
@@ -9,7 +9,7 @@ import type { GuaranteeContractParties } from "./types"
 export function toGuaranteeContractInput(record: GuaranteeContract): GuaranteeContractInput {
   return {
     interviewId: String(record.interviewId),
-    contractDate: toDateInput(record.contractDate) || toDateInput(new Date()),
+    contractDate: toDateInput(record.contractDate) || todayInputValue(),
     guarantorName: record.guarantorName ?? "",
     guarantorAge: record.guarantorAge !== null ? String(record.guarantorAge) : "",
     guarantorNationalId: record.guarantorNationalId ?? "",
