@@ -113,7 +113,8 @@ docs/design/                ภาพดีไซน์อ้างอิง
 
 ```bash
 npm run dev          # เปิดเว็บที่ http://localhost:3000
-npm run check        # lint + typecheck (ต้องผ่านก่อนเปิด PR)
+npm run check        # lint + typecheck + unit test (ต้องผ่านก่อนเปิด PR)
+npm test             # unit test อย่างเดียว (ไฟล์ *.test.ts ข้างไฟล์ที่ทดสอบ)
 npm run db:migrate   # หลัง git pull ถ้ามี migration ใหม่
 npm run db:seed      # ใส่ข้อมูลปลอมใหม่
 npm run db:reset     # ล้างฐานข้อมูลในเครื่องแล้วสร้างใหม่ทั้งหมด
@@ -124,5 +125,5 @@ npm run db:studio    # ดูข้อมูลในตาราง
 
 - ทำครบตามสเปกใน GitHub issue
 - ทดสอบในเครื่องแล้ว ทั้งเพิ่ม/แก้/ลบ และกรอกข้อมูลผิด
-- `npm run check` ผ่าน
+- `npm run check` ผ่าน (ฟังก์ชันใหม่ใน `src/lib` ต้องมี test ใน `*.test.ts`)
 - เปิด PR พร้อมแคปหน้าจอ และอธิบายได้ว่าโค้ดทำงานอย่างไร
