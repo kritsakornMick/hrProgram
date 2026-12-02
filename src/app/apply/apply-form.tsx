@@ -1,8 +1,8 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { CheckCircle2, Loader2, Send, TriangleAlert } from "lucide-react"
-import { useState, useTransition } from "react"
+import { CheckCircle2, Loader2, ScanText, Send, TriangleAlert } from "lucide-react"
+import { useRef, useState, useTransition } from "react"
 import { Controller, useForm, useWatch, type Control } from "react-hook-form"
 import { toast } from "sonner"
 import {
@@ -37,10 +37,13 @@ import { FieldError } from "@/components/ui/field"
 import { todayInputValue } from "@/lib/dates"
 import { ageOn } from "@/lib/format"
 import { runAction } from "@/lib/run-action"
+import { isImageType } from "@/lib/upload-rules"
 import { cn } from "@/lib/utils"
 import type { AttachmentKind } from "@/generated/prisma/enums"
 import { submitApplication, uploadApplicationFile } from "./actions"
 import { ApplyAttachment, type PickedFile } from "./apply-attachment"
+import { ID_CARD_FIELD_LABELS, ID_CARD_FIELDS, parseThaiIdCard, type IdCardField } from "./id-card-ocr"
+import { readImageText, type OcrProgress } from "./id-card-ocr-runner"
 import { emptyPublicApply, publicApplySchema, type PublicApplyFormInput, type PublicApplyInput } from "./schema"
 
 /*
@@ -49,12 +52,20 @@ import { emptyPublicApply, publicApplySchema, type PublicApplyFormInput, type Pu
  * 2. ข้อมูลส่วนตัว ที่อยู่ ครอบครัว การศึกษา ความสามารถ งานล่าสุด ผู้ติดต่อฉุกเฉิน
  * 3. ประวัติต้องโทษ ความยินยอม รับรองข้อมูล แล้วส่ง
  * ส่งแล้ว: ส่งใบสมัคร (submitApplication) แล้วส่งไฟล์ทีละช่อง (uploadApplicationFile) จากนั้นแสดงเลขอ้างอิง
- * ช่องที่ "ช่วยกรอกให้" ตอนนี้ทำจากข้อมูลที่แน่นอน (แนบใบขับขี่ = ติ๊กมีใบขับขี่, วันเกิด = อายุ)
- * การอ่านตัวอักษรจากรูปบัตร (OCR) ทำในขั้นถัดไป
+ * ช่วยกรอกให้:
+ * - แนบรูปบัตรประชาชน → อ่านตัวอักษร (OCR ในเบราว์เซอร์) แล้วเติมเฉพาะช่องที่ยังว่าง ช่องที่เติมมีป้ายให้ตรวจ
+ *   (id-card-ocr.ts แยกข้อความ, id-card-ocr-runner.ts เรียก OCR)
+ * - แนบใบขับขี่ = ติ๊กมีใบขับขี่, วันเกิด = อายุ
  */
 
 type Picked = Partial<Record<AttachmentKind, PickedFile>>
 type Done = { reference: string; failed: string[] }
+type OcrState =
+  | { status: "idle" }
+  | { status: "pdf" }
+  | { status: "running"; progress: OcrProgress | null }
+  | { status: "done"; filled: IdCardField[]; skipped: IdCardField[] }
+  | { status: "failed" }
 
 const PHOTO_SLOT = ATTACHMENT_SLOTS.find((s) => s.kind === "PHOTO") as AttachmentSlot
 const DOCUMENT_SLOTS = ATTACHMENT_SLOTS.filter((s) => s.kind !== "PHOTO")
@@ -79,6 +90,52 @@ export function ApplyForm() {
     name: ["birthDate", "hasCarLicense", "hasCriminalRecord", "maritalStatus"],
   })
   const age = ageOn(birthDate ?? "")
+  const [ocr, setOcr] = useState<OcrState>({ status: "idle" })
+  const [ocrFilled, setOcrFilled] = useState<ReadonlySet<IdCardField>>(new Set())
+  // เปลี่ยน/เอารูปบัตรออกระหว่างอ่าน → ทิ้งผลของรูปเก่า
+  const ocrRun = useRef(0)
+
+  /** ป้ายใต้ช่องที่เติมจากรูปบัตร */
+  const ocrHint = (name: IdCardField) =>
+    ocrFilled.has(name) ? (
+      <span className="inline-flex items-center gap-1 text-brand-orange">
+        <ScanText className="size-3.5" aria-hidden />
+        อ่านจากรูปบัตร กรุณาตรวจ
+      </span>
+    ) : undefined
+
+  async function readIdCard(file: File) {
+    const run = ++ocrRun.current
+    if (!isImageType(file.type)) {
+      setOcr({ status: "pdf" })
+      return
+    }
+    setOcr({ status: "running", progress: null })
+    try {
+      const text = await readImageText(file, (progress) => {
+        if (run === ocrRun.current) setOcr({ status: "running", progress })
+      })
+      if (run !== ocrRun.current) return
+      const data = parseThaiIdCard(text, todayInputValue())
+      const filled: IdCardField[] = []
+      const skipped: IdCardField[] = []
+      for (const name of ID_CARD_FIELDS) {
+        const value = data[name]
+        if (!value) continue
+        // ไม่ทับช่องที่ผู้สมัครกรอกเองแล้ว
+        if (form.getValues(name)) {
+          if (form.getValues(name) !== value) skipped.push(name)
+          continue
+        }
+        form.setValue(name, value, { shouldDirty: true, shouldValidate: true })
+        filled.push(name)
+      }
+      setOcrFilled((prev) => new Set([...prev, ...filled]))
+      setOcr({ status: "done", filled, skipped })
+    } catch {
+      if (run === ocrRun.current) setOcr({ status: "failed" })
+    }
+  }
 
   function pickFile(kind: AttachmentKind, value: PickedFile | null) {
     setFiles((prev) => {
@@ -91,6 +148,13 @@ export function ApplyForm() {
     // แนบใบขับขี่ = มีใบขับขี่แน่นอน ติ๊กให้เลย
     if (value && kind === "CAR_LICENSE") form.setValue("hasCarLicense", true, { shouldDirty: true })
     if (value && kind === "MOTORCYCLE_LICENSE") form.setValue("hasMotorcycleLicense", true, { shouldDirty: true })
+    if (kind === "ID_CARD") {
+      if (value) void readIdCard(value.file)
+      else {
+        ocrRun.current++
+        setOcr({ status: "idle" })
+      }
+    }
   }
 
   function onSubmit(data: PublicApplyInput) {
@@ -161,7 +225,8 @@ export function ApplyForm() {
           />
         </div>
 
-        <Section id="attachments" title="แนบเอกสาร" note="ถ่ายรูปให้เห็นตัวอักษรชัด แนบใบขับขี่แล้วระบบติ๊กให้ในหัวข้อความสามารถ">
+        <Section id="attachments" title="แนบเอกสาร" note="แนบรูปบัตรประชาชนแล้วระบบช่วยกรอกข้อมูลส่วนตัวและที่อยู่ให้">
+          <OcrNotice state={ocr} />
           <div className="grid gap-3 sm:grid-cols-2">
             {DOCUMENT_SLOTS.map((slot) => (
               <ApplyAttachment
@@ -179,15 +244,15 @@ export function ApplyForm() {
 
         <Section title="1. ข้อมูลส่วนตัว">
           <div className="grid gap-4 sm:grid-cols-6">
-            <SelectField control={control} name="titleTh" label="คำนำหน้า" options={NAME_TITLES.map((t) => t.th)} placeholder="-- เลือก --" className="sm:col-span-2" />
-            <TextField control={control} name="firstNameTh" label="ชื่อ (ไทย)" className="sm:col-span-2" />
-            <TextField control={control} name="lastNameTh" label="นามสกุล (ไทย)" className="sm:col-span-2" />
+            <SelectField control={control} name="titleTh" description={ocrHint("titleTh")} label="คำนำหน้า" options={NAME_TITLES.map((t) => t.th)} placeholder="-- เลือก --" className="sm:col-span-2" />
+            <TextField control={control} name="firstNameTh" description={ocrHint("firstNameTh")} label="ชื่อ (ไทย)" className="sm:col-span-2" />
+            <TextField control={control} name="lastNameTh" description={ocrHint("lastNameTh")} label="นามสกุล (ไทย)" className="sm:col-span-2" />
             <TextField control={control} name="firstNameEn" label="ชื่อ (อังกฤษ)" className="sm:col-span-3" />
             <TextField control={control} name="lastNameEn" label="นามสกุล (อังกฤษ)" className="sm:col-span-3" />
-            <TextField control={control} name="nationalId" label="เลขบัตรประชาชน" inputMode="numeric" maxLength={13} placeholder="ตัวเลข 13 หลัก" className="sm:col-span-2" />
-            <DateField control={control} name="idCardIssuedAt" label="วันออกบัตร" className="sm:col-span-2" />
-            <DateField control={control} name="idCardExpiresAt" label="วันบัตรหมดอายุ" className="sm:col-span-2" />
-            <DateField control={control} name="birthDate" label="วันเกิด" className="sm:col-span-2" />
+            <TextField control={control} name="nationalId" description={ocrHint("nationalId")} label="เลขบัตรประชาชน" inputMode="numeric" maxLength={13} placeholder="ตัวเลข 13 หลัก" className="sm:col-span-2" />
+            <DateField control={control} name="idCardIssuedAt" description={ocrHint("idCardIssuedAt")} label="วันออกบัตร" className="sm:col-span-2" />
+            <DateField control={control} name="idCardExpiresAt" description={ocrHint("idCardExpiresAt")} label="วันบัตรหมดอายุ" className="sm:col-span-2" />
+            <DateField control={control} name="birthDate" description={ocrHint("birthDate")} label="วันเกิด" className="sm:col-span-2" />
             <div className="flex flex-col gap-1.5 sm:col-span-1">
               <span className="text-[0.8rem] font-semibold">อายุ</span>
               <span className="flex h-9 items-center rounded-md bg-muted px-3 text-sm" aria-live="polite">
@@ -198,18 +263,18 @@ export function ApplyForm() {
             <NumberField control={control} name="heightCm" label="ส่วนสูง (ซม.)" decimal className="sm:col-span-2" />
             <SelectField control={control} name="ethnicity" label="เชื้อชาติ" options={ETHNICITIES} className="sm:col-span-2" />
             <SelectField control={control} name="nationality" label="สัญชาติ" options={NATIONALITIES} className="sm:col-span-2" />
-            <SelectField control={control} name="religion" label="ศาสนา" options={RELIGIONS} placeholder="-- เลือก --" className="sm:col-span-2" />
+            <SelectField control={control} name="religion" description={ocrHint("religion")} label="ศาสนา" options={RELIGIONS} placeholder="-- เลือก --" className="sm:col-span-2" />
           </div>
         </Section>
 
         <Section title="2. ที่อยู่ที่ติดต่อได้">
           <div className="grid gap-4 sm:grid-cols-6">
-            <TextField control={control} name="addressNo" label="บ้านเลขที่" className="sm:col-span-2" />
-            <TextField control={control} name="moo" label="หมู่" className="sm:col-span-1" />
-            <TextField control={control} name="road" label="ถนน / ซอย" className="sm:col-span-3" />
-            <TextField control={control} name="subdistrict" label="ตำบล / แขวง" className="sm:col-span-2" />
-            <TextField control={control} name="district" label="อำเภอ / เขต" className="sm:col-span-2" />
-            <SelectField control={control} name="province" label="จังหวัด" options={PROVINCES} placeholder="-- เลือกจังหวัด --" className="sm:col-span-2" />
+            <TextField control={control} name="addressNo" description={ocrHint("addressNo")} label="บ้านเลขที่" className="sm:col-span-2" />
+            <TextField control={control} name="moo" description={ocrHint("moo")} label="หมู่" className="sm:col-span-1" />
+            <TextField control={control} name="road" description={ocrHint("road")} label="ถนน / ซอย" className="sm:col-span-3" />
+            <TextField control={control} name="subdistrict" description={ocrHint("subdistrict")} label="ตำบล / แขวง" className="sm:col-span-2" />
+            <TextField control={control} name="district" description={ocrHint("district")} label="อำเภอ / เขต" className="sm:col-span-2" />
+            <SelectField control={control} name="province" description={ocrHint("province")} label="จังหวัด" options={PROVINCES} placeholder="-- เลือกจังหวัด --" className="sm:col-span-2" />
             <TextField control={control} name="mobilePhone" label="โทรศัพท์มือถือ" type="tel" inputMode="tel" placeholder="08x-xxx-xxxx" className="sm:col-span-3" />
             <TextField control={control} name="homePhone" label="โทรศัพท์บ้าน" type="tel" inputMode="tel" className="sm:col-span-3" />
           </div>
@@ -344,6 +409,74 @@ export function ApplyForm() {
       </div>
     </form>
   )
+}
+
+/** สถานะการอ่านรูปบัตรประชาชน (แสดงเหนือช่องแนบไฟล์) */
+function OcrNotice({ state }: { state: OcrState }) {
+  const box = "mb-3 flex gap-2 rounded-lg border p-3 text-sm"
+  const labels = (fields: IdCardField[]) => fields.map((f) => ID_CARD_FIELD_LABELS[f]).join(", ")
+
+  switch (state.status) {
+    case "idle":
+      return (
+        <p className={cn(box, "border-border bg-muted/40 text-muted-foreground")}>
+          <ScanText className="mt-0.5 size-4 shrink-0" aria-hidden />
+          ถ่ายรูปบัตรด้านหน้าให้ตรง เต็มกรอบ ตัวอักษรชัด ไม่มีแสงสะท้อน ระบบจะอ่านแล้วกรอกให้ (รูปอ่านในเครื่องของคุณ ไม่ถูกส่งไปที่อื่น)
+        </p>
+      )
+    case "running": {
+      const progress = state.progress
+      const text =
+        !progress || progress.stage === "loading"
+          ? "กำลังเตรียมตัวอ่าน (ครั้งแรกอาจใช้เวลาสักครู่)…"
+          : `กำลังอ่านข้อมูลจากบัตร… ${progress.percent}%`
+      return (
+        <p role="status" className={cn(box, "border-primary/40 bg-tint-green/50")}>
+          <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" aria-hidden />
+          <span>
+            {text} <span className="text-muted-foreground">กรอกช่องอื่นไปก่อนได้</span>
+          </span>
+        </p>
+      )
+    }
+    case "done":
+      if (!state.filled.length) {
+        return (
+          <p role="status" className={cn(box, "border-brand-orange/40 bg-tint-orange text-brand-orange")}>
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {state.skipped.length
+              ? "ช่องที่อ่านได้ คุณกรอกไว้แล้ว ระบบไม่ได้แก้ให้"
+              : "อ่านข้อมูลจากรูปบัตรไม่ได้ กรุณากรอกเอง หรือลองถ่ายรูปใหม่ให้ตรงและชัดขึ้น"}
+          </p>
+        )
+      }
+      return (
+        <p role="status" className={cn(box, "border-primary/40 bg-tint-green/50")}>
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <span>
+            กรอกจากรูปบัตรให้แล้ว: {labels(state.filled)}{" "}
+            <strong className="text-brand-orange">กรุณาตรวจให้ตรงกับบัตรอีกครั้ง</strong>
+            {state.skipped.length > 0 && (
+              <span className="text-muted-foreground"> (ไม่ได้แก้ช่องที่คุณกรอกไว้แล้ว: {labels(state.skipped)})</span>
+            )}
+          </span>
+        </p>
+      )
+    case "pdf":
+      return (
+        <p role="status" className={cn(box, "border-border bg-muted/40 text-muted-foreground")}>
+          <ScanText className="mt-0.5 size-4 shrink-0" aria-hidden />
+          ไฟล์ PDF ยังอ่านอัตโนมัติไม่ได้ กรุณากรอกข้อมูลเอง (แนบเป็นรูปถ่ายบัตรแทน ระบบจะช่วยกรอกให้)
+        </p>
+      )
+    case "failed":
+      return (
+        <p role="status" className={cn(box, "border-brand-orange/40 bg-tint-orange text-brand-orange")}>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          อ่านรูปบัตรไม่สำเร็จ (อาจเพราะอินเทอร์เน็ต) กรุณากรอกเอง หรือลองแนบรูปใหม่
+        </p>
+      )
+  }
 }
 
 function Section({ id, title, note, children }: { id?: string; title: string; note?: string; children: React.ReactNode }) {

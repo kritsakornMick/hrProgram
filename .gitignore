@@ -52,3 +52,6 @@ next-env.d.ts
 
 # ไฟล์อัปโหลด (รูปพนักงาน ลายเซ็น) ห้าม commit
 /storage
+
+# ไฟล์ OCR คัดลอกจาก node_modules ตอน dev/build (scripts/copy-ocr-assets.mjs)
+/public/ocr

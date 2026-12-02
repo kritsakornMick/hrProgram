@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // ไฟล์ OCR ที่คัดลอกจาก node_modules (scripts/copy-ocr-assets.mjs) ไม่ใช่โค้ดของเรา
+    "public/ocr/**",
   ]),
 ]);
 
