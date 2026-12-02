@@ -178,16 +178,54 @@ function normalizeTitle(raw: string) {
   return NAME_TITLES.some((t) => t.th === raw) ? raw : undefined
 }
 
+/**
+ * คำที่น่าจะเป็นคำนำหน้าที่ OCR อ่านเพี้ยน 1 ตัว
+ * - ใกล้แบบเดียว (นางสาร → นางสาว) = ได้คำนำหน้า
+ * - ใกล้หลายแบบ (นาข ใกล้ทั้ง นาย และ นาง) = รู้ว่าเป็นคำนำหน้า แต่ไม่เดาว่าแบบไหน (title ว่าง)
+ * - ไม่ใกล้เลย = ไม่ใช่คำนำหน้า (null)
+ */
+function fuzzyTitle(word: string): { title?: string } | null {
+  const titles = NAME_TITLES.map((t) => t.th)
+  const distances = titles.map((title) => editDistance(word, title))
+  const best = Math.min(...distances)
+  if (best > 1) return null
+  return distances.filter((d) => d === best).length === 1 ? { title: titles[distances.indexOf(best)] } : {}
+}
+
+/** ป้ายบรรทัดชื่อ "ชื่อตัวและชื่อสกุล" (OCR มักอ่านเพี้ยนเป็น ชือ ซื่อ ซื้อ) */
+const NAME_LABEL_HINT = /[ชซ]\S?อ|สกุล/
+
 function findThaiName(lines: string[]): IdCardData {
-  // คำนำหน้าต้องขึ้นต้นคำ (กัน "นาง" ในชื่อตำบล เช่น บางนางเกรง)
+  const thaiWord = new RegExp(`^${THAI_WORD}$`)
+  // บรรทัดชื่ออยู่ใต้เลขบัตร 1-3 บรรทัด หรือเป็นบรรทัดที่มีป้าย
+  const idLine = lines.findIndex((line) => /\d[\d\s-]{11,30}\d/.test(line))
+  const near = idLine >= 0 ? lines.slice(idLine + 1, idLine + 4) : []
+  const nameLines = [...new Set([...lines.filter((line) => NAME_LABEL_HINT.test(line)), ...near])]
+
+  const toName = (match: RegExpMatchArray): IdCardData => ({
+    titleTh: normalizeTitle(match[1].replace(/\s/g, "")),
+    firstNameTh: match[2],
+    lastNameTh: match[3],
+  })
+  for (const line of nameLines) {
+    // 1) คำนำหน้าเป็นคำของมันเอง "นาย ทดสอบ ระบบงาน" (ป้ายติดคำนำหน้าได้ เช่น …สกุลนาย จึงไม่บังคับขึ้นต้นคำ)
+    const spaced = line.match(new RegExp(`${TITLE_PATTERN}\\s+(${THAI_WORD})\\s+(${THAI_WORD})`))
+    if (spaced) return toName(spaced)
+    // 2) คำนำหน้าอ่านเพี้ยน: ดู 3 คำสุดท้ายที่เป็นภาษาไทย (คำนำหน้า ชื่อ นามสกุล)
+    //    ทำก่อนข้อ 3 เพื่อไม่ให้ "นางสาร" (นางสาว อ่านเพี้ยน) กลายเป็น นาง + ชื่อ "สาร"
+    const words = line.replace(/^.*สกุล/, "").split(" ").filter((word) => thaiWord.test(word))
+    const fuzzy = words.length >= 3 ? fuzzyTitle(words[words.length - 3]) : null
+    if (fuzzy) return { titleTh: fuzzy.title, firstNameTh: words[words.length - 2], lastNameTh: words[words.length - 1] }
+    // 3) คำนำหน้าติดกับชื่อ "นายทดสอบ ระบบงาน"
+    const glued = line.match(new RegExp(`${TITLE_PATTERN}(${THAI_WORD})\\s+(${THAI_WORD})`))
+    if (glued) return toName(glued)
+  }
+
+  // ไม่เจอบรรทัดชื่อ: หาทั้งบัตร แต่คำนำหน้าต้องขึ้นต้นคำ (กัน "นาง" ในชื่อตำบล เช่น บางนางเกรง)
   const pattern = new RegExp(`(?:^|\\s)${TITLE_PATTERN}\\s*(${THAI_WORD})\\s+(${THAI_WORD})`)
-  const nameLines = lines.filter((line) => line.includes("ชื่อ"))
-  for (const line of [...nameLines, ...lines]) {
-    // ตัดป้าย "ชื่อตัวและชื่อสกุล" ออกก่อน (ไม่ให้ป้ายถูกอ่านเป็นชื่อ)
-    const body = line.replace(new RegExp(`^.*?ชื่อ(?:ตัว)?(?:และ)?(?:ชื่อ)?สกุล`), "")
-    const match = body.match(pattern)
-    if (!match) continue
-    return { titleTh: normalizeTitle(match[1].replace(/\s/g, "")), firstNameTh: match[2], lastNameTh: match[3] }
+  for (const line of lines) {
+    const match = line.match(pattern)
+    if (match) return toName(match)
   }
   return {}
 }
@@ -270,7 +308,8 @@ function findAddress(lines: string[]): IdCardData {
 
   return {
     addressNo: text.match(/^(\d+(?:\/\d+)?)/)?.[1],
-    moo: pick(`${B}(?:หมู่ที่|หมู่|ม\\.)\\s*(\\d{1,3})(?!\\d)`),
+    // "หมู่ที่" มักถูกอ่านเป็น "หมู่ที" / "หมูที่"
+    moo: pick(`${B}(?:หม[ู่]{1,2}(?:\\s*ท[ั-๎]*)?|ม\\.)\\s*(\\d{1,3})(?!\\d)`),
     road: roadText || undefined,
     subdistrict: pick(`${B}(?:ตำบล|แขวง|ต\\.)\\s*(${THAI_WORD})`),
     district: pick(`${B}(?:อำเภอ|เขต|อ\\.)\\s*(${THAI_WORD})`),

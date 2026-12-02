@@ -64,7 +64,7 @@ type OcrState =
   | { status: "idle" }
   | { status: "pdf" }
   | { status: "running"; progress: OcrProgress | null }
-  | { status: "done"; filled: IdCardField[]; skipped: IdCardField[] }
+  | { status: "done"; filled: IdCardField[]; skipped: IdCardField[]; text: string }
   | { status: "failed" }
 
 const PHOTO_SLOT = ATTACHMENT_SLOTS.find((s) => s.kind === "PHOTO") as AttachmentSlot
@@ -131,7 +131,7 @@ export function ApplyForm() {
         filled.push(name)
       }
       setOcrFilled((prev) => new Set([...prev, ...filled]))
-      setOcr({ status: "done", filled, skipped })
+      setOcr({ status: "done", filled, skipped, text })
     } catch {
       if (run === ocrRun.current) setOcr({ status: "failed" })
     }
@@ -440,27 +440,37 @@ function OcrNotice({ state }: { state: OcrState }) {
       )
     }
     case "done":
-      if (!state.filled.length) {
-        return (
-          <p role="status" className={cn(box, "border-brand-orange/40 bg-tint-orange text-brand-orange")}>
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {state.skipped.length
-              ? "ช่องที่อ่านได้ คุณกรอกไว้แล้ว ระบบไม่ได้แก้ให้"
-              : "อ่านข้อมูลจากรูปบัตรไม่ได้ กรุณากรอกเอง หรือลองถ่ายรูปใหม่ให้ตรงและชัดขึ้น"}
-          </p>
-        )
-      }
       return (
-        <p role="status" className={cn(box, "border-primary/40 bg-tint-green/50")}>
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-          <span>
-            กรอกจากรูปบัตรให้แล้ว: {labels(state.filled)}{" "}
-            <strong className="text-brand-orange">กรุณาตรวจให้ตรงกับบัตรอีกครั้ง</strong>
-            {state.skipped.length > 0 && (
-              <span className="text-muted-foreground"> (ไม่ได้แก้ช่องที่คุณกรอกไว้แล้ว: {labels(state.skipped)})</span>
-            )}
-          </span>
-        </p>
+        <>
+          {state.filled.length ? (
+            <p role="status" className={cn(box, "border-primary/40 bg-tint-green/50")}>
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <span>
+                กรอกจากรูปบัตรให้แล้ว: {labels(state.filled)}{" "}
+                <strong className="text-brand-orange">กรุณาตรวจให้ตรงกับบัตรอีกครั้ง</strong>
+                {state.skipped.length > 0 && (
+                  <span className="text-muted-foreground"> (ไม่ได้แก้ช่องที่คุณกรอกไว้แล้ว: {labels(state.skipped)})</span>
+                )}
+              </span>
+            </p>
+          ) : (
+            <p role="status" className={cn(box, "border-brand-orange/40 bg-tint-orange text-brand-orange")}>
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {state.skipped.length
+                ? "ช่องที่อ่านได้ คุณกรอกไว้แล้ว ระบบไม่ได้แก้ให้"
+                : "อ่านข้อมูลจากรูปบัตรไม่ได้ กรุณากรอกเอง หรือลองถ่ายรูปใหม่ให้ตรงและชัดขึ้น"}
+            </p>
+          )}
+          {/* ตอนพัฒนาเท่านั้น (npm run dev): ดูข้อความดิบที่ OCR อ่านได้ ไว้ปรับ id-card-ocr.ts ขึ้น server จริงไม่แสดง */}
+          {process.env.NODE_ENV === "development" && (
+            <details className="mb-3 rounded-lg border border-dashed border-border p-3 text-xs">
+              <summary className="cursor-pointer font-semibold text-muted-foreground">
+                ข้อความที่ OCR อ่านได้ (เห็นเฉพาะตอนพัฒนา)
+              </summary>
+              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono">{state.text || "(ว่าง)"}</pre>
+            </details>
+          )}
+        </>
       )
     case "pdf":
       return (
