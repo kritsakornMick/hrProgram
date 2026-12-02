@@ -42,6 +42,29 @@ export async function audit(
   })
 }
 
+/**
+ * บันทึกประวัติของการกระทำที่ไม่มีผู้ใช้ล็อกอิน (เช่น ผู้สมัครส่งใบสมัครเองจากหน้า /apply)
+ * userId เป็น null และระบุที่มาใน detail.source
+ */
+export async function auditPublic(
+  source: string,
+  action: AuditAction,
+  entity: string,
+  entityId?: string | number,
+  detail?: Record<string, unknown>,
+  client: AuditClient = db,
+) {
+  await client.auditLog.create({
+    data: {
+      userId: null,
+      action,
+      entity,
+      entityId: entityId === undefined ? null : String(entityId),
+      detail: JSON.parse(JSON.stringify({ source, ...detail })),
+    },
+  })
+}
+
 const VIEW_DEDUPE_MS = 60_000
 
 /**

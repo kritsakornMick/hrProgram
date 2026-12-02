@@ -17,11 +17,13 @@ import {
  * - ความยาว/ทศนิยมของตัวเลขให้ตรงกับ @db.Decimal ใน prisma/schema.prisma
  * - เลขบัตรห้ามซ้ำ ตรวจใน Server Action (ต้องดูฐานข้อมูล)
  *
+ * หน้าสมัครงานออนไลน์ (src/app/apply) ใช้ applicantObject / checkRelatedFields / checkRequiredFields ชุดนี้ด้วย
+ *
  * มี 2 ระดับ:
  * - applicantDraftSchema : "บันทึกร่าง" ตรวจแค่รูปแบบข้อมูล + ต้องมีชื่อ
  * - applicantSchema      : "บันทึกใบสมัคร" ตรวจช่องบังคับครบตาม REQUIRED_FIELDS
  */
-const applicantObject = z.object({
+export const applicantObject = z.object({
   // --- ตำแหน่งที่สมัคร ---
   appliedAt: requiredDate("วันที่สมัคร"),
   position: optionalText(),
@@ -125,7 +127,7 @@ const applicantObject = z.object({
 
 export type ApplicantInput = z.infer<typeof applicantObject>
 export type ApplicantFormInput = z.input<typeof applicantObject>
-type StringField = { [K in keyof ApplicantInput]: ApplicantInput[K] extends string ? K : never }[keyof ApplicantInput]
+export type StringField = { [K in keyof ApplicantInput]: ApplicantInput[K] extends string ? K : never }[keyof ApplicantInput]
 
 /**
  * ช่องบังคับกรอกตอน "บันทึกใบสมัคร" ตามภาพดีไซน์ที่มีเครื่องหมาย * (ยืนยันใช้ตามดีไซน์แล้ว)
@@ -151,8 +153,8 @@ export function isRequiredField(name: string) {
   return name in REQUIRED_FIELDS
 }
 
-/** กติกาที่ต้องดูหลายช่องพร้อมกัน (ใช้ทั้งร่างและใบสมัครจริง) */
-function checkRelatedFields(d: ApplicantInput, ctx: z.RefinementCtx) {
+/** กติกาที่ต้องดูหลายช่องพร้อมกัน (ใช้ทั้งร่าง ใบสมัครจริง และหน้าสมัครงานออนไลน์ /apply) */
+export function checkRelatedFields(d: ApplicantInput, ctx: z.RefinementCtx) {
   // ค่าวันที่เป็น YYYY-MM-DD จึงเทียบแบบ string ได้เลย
   if (d.idCardIssuedAt && d.idCardExpiresAt && d.idCardExpiresAt <= d.idCardIssuedAt) {
     ctx.addIssue({ code: "custom", path: ["idCardExpiresAt"], message: "วันบัตรหมดอายุต้องหลังวันออกบัตร" })
@@ -174,12 +176,17 @@ export const applicantDraftSchema = applicantObject.superRefine((d, ctx) => {
   if (!d.firstNameTh) ctx.addIssue({ code: "custom", path: ["firstNameTh"], message: REQUIRED_FIELDS.firstNameTh })
 })
 
-/** บันทึกใบสมัคร: ตรวจครบทุกข้อ */
-export const applicantSchema = applicantObject.superRefine((d, ctx) => {
-  checkRelatedFields(d, ctx)
+/** ช่องบังคับตาม REQUIRED_FIELDS ครบไหม (ใช้กับใบสมัครจริงและหน้าสมัครงานออนไลน์) */
+export function checkRequiredFields(d: ApplicantInput, ctx: z.RefinementCtx) {
   for (const [field, message] of Object.entries(REQUIRED_FIELDS) as [StringField, string][]) {
     if (!d[field]) ctx.addIssue({ code: "custom", path: [field], message })
   }
+}
+
+/** บันทึกใบสมัคร: ตรวจครบทุกข้อ */
+export const applicantSchema = applicantObject.superRefine((d, ctx) => {
+  checkRelatedFields(d, ctx)
+  checkRequiredFields(d, ctx)
 })
 
 export const SAVE_MODES = ["draft", "submit"] as const
