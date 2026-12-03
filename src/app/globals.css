@@ -58,9 +58,9 @@
 }
 
 /*
- * ธีม Speedy (เขียว-ส้ม) — แก้สีของทั้งระบบที่นี่ที่เดียว
- * ห้ามใส่รหัสสีตรงๆ ใน component ให้ใช้ class ของ Tailwind ที่ผูกกับตัวแปรเหล่านี้
- * เช่น bg-primary, text-brand-orange, bg-tint-green
+- ธีม Speedy (น้ำเงินที่ Sidebar + ส้ม) — แก้สีของทั้งระบบที่นี่ที่เดียว
+- ห้ามใส่รหัสสีตรงๆ ใน component ให้ใช้ class ของ Tailwind ที่ผูกกับตัวแปรเหล่านี้
+- เช่น bg-primary, text-brand-orange, bg-tint-green
  */
 :root {
   --background: #f6f8f5;
@@ -69,10 +69,10 @@
   --card-foreground: #1f2a24;
   --popover: #ffffff;
   --popover-foreground: #1f2a24;
-  --primary: #138a3e;
+  --primary: #0b2475;
   --primary-foreground: #ffffff;
-  --secondary: #eef6f0;
-  --secondary-foreground: #0f6e31;
+  --secondary: #e8edf8;
+  --secondary-foreground: #010026;
   --muted: #f1f4f1;
   --muted-foreground: #5f6b63;
   --accent: #fff1e6;
@@ -80,8 +80,8 @@
   --destructive: #dc2626;
   --border: #e2e8e3;
   --input: #d5ddd7;
-  --ring: #138a3e;
-  --chart-1: #138a3e;
+  --ring: #0b2475;
+  --chart-1: #0b2475;
   --chart-2: #f26b1d;
   --chart-3: #2f6fd6;
   --chart-4: #8b5cf6;
@@ -89,20 +89,20 @@
   --radius: 0.75rem;
 
   /* แบรนด์ */
-  --brand-green: #138a3e;
-  --brand-green-dark: #0b6b2e;
+  --brand-green: #0b2475;
+  --brand-green-dark: #010026;
   --brand-orange: #f26b1d;
   --brand-orange-dark: #d9580f;
 
   /* พื้นอ่อนของการ์ดสถิติ */
-  --tint-green: #e8f6ec;
+  --tint-green: #e7ecf8;
   --tint-orange: #fff0e5;
   --tint-blue: #e8f1fd;
   --tint-purple: #f1ecfe;
   --tint-pink: #fdebf2;
 
-  /* เมนูซ้าย: พื้นเขียว เมนูที่เลือกอยู่เป็นส้ม */
-  --sidebar: #0f7d37;
+  /* เมนูซ้าย: พื้นน้ำเงิน #010026 เมนูที่เลือกอยู่เป็นส้ม */
+  --sidebar: #010026;
   --sidebar-foreground: #ffffff;
   --sidebar-primary: #f26b1d;
   --sidebar-primary-foreground: #ffffff;
@@ -116,30 +116,32 @@
   --paper-foreground: #000000;
 }
 
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }
+
   html {
     @apply font-sans;
   }
 }
 
 /*
- * กระดาษ A4 สำหรับตัวอย่างหนังสือและหน้าพิมพ์ (ใช้กับ src/components/document/a4-sheet.tsx)
- * ทุกขนาดในกระดาษคิดเป็น "มม." ผ่านตัวแปร --mm
- * - บนจอ: --mm = ความกว้างกล่อง / 210 กระดาษจึงย่อ/ขยายตามที่ว่าง หน้าตาเหมือนเดิมทุกขนาดจอ
- * - data-size="actual" และตอนพิมพ์: --mm = 1mm (ขนาดจริง)
- * ข้างในกระดาษให้ใช้หน่วย em (ตามขนาดตัวอักษร) เพื่อให้ย่อ/ขยายไปด้วยกัน
+- กระดาษ A4 สำหรับตัวอย่างหนังสือและหน้าพิมพ์ (ใช้กับ src/components/document/a4-sheet.tsx)
+- ทุกขนาดในกระดาษคิดเป็น "มม." ผ่านตัวแปร --mm
+- - บนจอ: --mm = ความกว้างกล่อง / 210 กระดาษจึงย่อ/ขยายตามที่ว่าง หน้าตาเหมือนเดิมทุกขนาดจอ
+- - data-size="actual" และตอนพิมพ์: --mm = 1mm (ขนาดจริง)
+- ข้างในกระดาษให้ใช้หน่วย em (ตามขนาดตัวอักษร) เพื่อให้ย่อ/ขยายไปด้วยกัน
  */
 @layer components {
   .a4-frame {
     container-type: inline-size;
   }
+
   .a4-sheet {
     --mm: calc(100cqw / 210);
     page: a4;
@@ -151,10 +153,12 @@
     font-size: calc(var(--mm) * 4.1);
     line-height: 1.8;
   }
+
   .a4-sheet[data-size="actual"] {
     --mm: 1mm;
     width: 210mm;
   }
+
   @media print {
     .a4-sheet {
       --mm: 1mm;
@@ -163,6 +167,7 @@
       box-shadow: none;
       break-after: page;
     }
+
     .a4-sheet:last-child {
       break-after: auto;
     }

@@ -26,8 +26,8 @@ export function AppSidebar() {
 
   return (
     <Sidebar
-      variant="floating"
-      className="top-(--header-height) h-[calc(100svh-var(--header-height))]! p-3 pr-0 *:data-[slot=sidebar-inner]:overflow-hidden *:data-[slot=sidebar-inner]:rounded-3xl *:data-[slot=sidebar-inner]:bg-linear-to-b *:data-[slot=sidebar-inner]:from-brand-green-dark *:data-[slot=sidebar-inner]:to-sidebar *:data-[slot=sidebar-inner]:shadow-lg *:data-[slot=sidebar-inner]:ring-0"
+      variant="sidebar"
+      className="top-(--header-height) h-[calc(100svh-var(--header-height))]! p-0 pr-0 *:data-[slot=sidebar-inner]:h-full *:data-[slot=sidebar-inner]:overflow-hidden *:data-[slot=sidebar-inner]:rounded-none *:data-[slot=sidebar-inner]:bg-linear-to-b *:data-[slot=sidebar-inner]:from-brand-green-dark *:data-[slot=sidebar-inner]:to-sidebar *:data-[slot=sidebar-inner]:shadow-none *:data-[slot=sidebar-inner]:ring-0"
     >
       <SidebarContent className="relative py-4">
         <SidebarGroup className="relative z-10 px-3">
@@ -79,25 +79,7 @@ export function AppSidebar() {
             })}
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarWave />
       </SidebarContent>
     </Sidebar>
-  )
-}
-
-/** ลายคลื่นส้ม-เขียวด้านล่างเมนู (ตกแต่งอย่างเดียว) */
-function SidebarWave() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 256 200"
-      preserveAspectRatio="none"
-      className="pointer-events-none mt-auto h-40 w-full shrink-0"
-    >
-      <path d="M0 70 C70 30 160 30 256 0 L256 200 L0 200 Z" className="fill-brand-orange" />
-      <path d="M0 92 C80 54 170 52 256 22 L256 200 L0 200 Z" className="fill-sidebar-foreground opacity-90" />
-      <path d="M0 110 C90 74 180 70 256 44 L256 200 L0 200 Z" className="fill-primary" />
-      <path d="M0 150 C90 116 180 108 256 86 L256 200 L0 200 Z" className="fill-brand-green-dark opacity-70" />
-    </svg>
   )
 }
