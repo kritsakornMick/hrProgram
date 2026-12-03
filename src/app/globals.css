@@ -7,6 +7,7 @@
 @theme inline {
   --color-brand-green: var(--brand-green);
   --color-brand-green-dark: var(--brand-green-dark);
+  --color-brand-navy: var(--brand-green-dark);
   --color-brand-orange: var(--brand-orange);
   --color-brand-orange-dark: var(--brand-orange-dark);
   --color-tint-green: var(--tint-green);
@@ -181,14 +182,6 @@
 
   .bg-speedy-banner {
     @apply border-brand-orange/30 bg-tint-orange;
-  }
-
-  .bg-brand-navy {
-    @apply bg-brand-green-dark hover:bg-primary;
-  }
-
-  .border-brand-navy {
-    @apply border-brand-green-dark;
   }
 }
 
