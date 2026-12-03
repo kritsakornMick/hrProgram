@@ -39,9 +39,6 @@ describe("parseApplicantOcrTexts", () => {
     )
 
     expect(fields).toMatchObject({
-      titleTh: "นาย",
-      firstNameTh: "ตัวอย่าง",
-      lastNameTh: "บุคคล",
       mobilePhone: "0800000000",
       currentAddress: "บ้านเลขที่ 12 หมู่ 3 ตำบลตัวอย่าง อำเภอเมือง จังหวัดกรุงเทพมหานคร",
       educationLevel: "ปริญญาตรี",
@@ -50,6 +47,10 @@ describe("parseApplicantOcrTexts", () => {
       weightKg: "72.5",
       heightCm: "170",
     })
+    // ชื่อไทยต้องมาจากบัตรประชาชนเท่านั้น ไม่ดึงจากเอกสารอื่น
+    expect(fields.titleTh).toBeUndefined()
+    expect(fields.firstNameTh).toBeUndefined()
+    expect(fields.lastNameTh).toBeUndefined()
     expect(fields.lastEmployer).toBeUndefined()
   })
 
@@ -76,10 +77,6 @@ describe("parseApplicantOcrTexts", () => {
     )
 
     expect(fields).toMatchObject({
-      titleTh: "นาย",
-      firstNameEn: "John",
-      lastNameEn: "Smith",
-      birthDate: "1991-10-15",
       mobilePhone: "0634969561",
       currentAddress: "อำเภอ Thung Song, จังหวัดนครศรีธรรมราช",
       district: "Thung Song",
@@ -96,28 +93,29 @@ describe("parseApplicantOcrTexts", () => {
       graduationYear: "2568",
       siblingsCount: "3",
     })
+    // ชื่อและวันเกิดต้องมาจากบัตรประชาชนเท่านั้น ไม่ดึงจากเอกสารอื่น
+    expect(fields.titleTh).toBeUndefined()
+    expect(fields.firstNameEn).toBeUndefined()
+    expect(fields.lastNameEn).toBeUndefined()
+    expect(fields.birthDate).toBeUndefined()
     expect(fields.firstNameTh).toBeUndefined()
     expect(fields.lastNameTh).toBeUndefined()
   })
 
   it("extracts common English resume header and inline education details", () => {
-    const fields = parseApplicantOcrTexts(
-      "Name: Mr. Misread\nLast name: Misread",
-      [
-        "SAMPLE APPLICANT",
-        "Address: Thung Song District, Nakhon Si Thammarat Province",
-        "Phone: 080-123-4567",
-        "Email: sample@example.com",
-        "OBJECTIVE",
-        "EDUCATION",
-        "Example University of Technology, Nakhon Si Thammarat Campus (Sample Campus)",
-        "Bachelor of Science in Information Technology | Expected Graduation: 2027 | Current GPA: 3.86",
-      ].join("\n"),
-    )
+    const resumeText = [
+      "SAMPLE APPLICANT",
+      "Address: Thung Song District, Nakhon Si Thammarat Province",
+      "Phone: 080-123-4567",
+      "Email: sample@example.com",
+      "OBJECTIVE",
+      "EDUCATION",
+      "Example University of Technology, Nakhon Si Thammarat Campus (Sample Campus)",
+      "Bachelor of Science in Information Technology | Expected Graduation: 2027 | Current GPA: 3.86",
+    ].join("\n")
+    const fields = parseApplicantOcrTexts("Name: Mr. Misread\nLast name: Misread", resumeText)
 
     expect(fields).toMatchObject({
-      firstNameEn: "SAMPLE",
-      lastNameEn: "APPLICANT",
       mobilePhone: "0801234567",
       currentAddress: "อำเภอ Thung Song, จังหวัดนครศรีธรรมราช",
       district: "Thung Song",
@@ -129,6 +127,14 @@ describe("parseApplicantOcrTexts", () => {
       graduationYear: "2570",
       gpa: "3.86",
     })
+    // ชื่ออังกฤษมาจากบัตรประชาชนเท่านั้น ชื่อบนหัวเรซูเม่ไม่ถูกนำมาใช้
+    expect(fields.firstNameEn).toBe("Misread")
+    expect(fields.lastNameEn).toBe("Misread")
+
+    // ไม่มีบัตรประชาชน → ไม่เดาชื่อจากหัวเอกสารเลย
+    const withoutIdCard = parseApplicantOcrTexts("", resumeText)
+    expect(withoutIdCard.firstNameEn).toBeUndefined()
+    expect(withoutIdCard.lastNameEn).toBeUndefined()
   })
 
   it("preserves unrecognized English values instead of guessing translations", () => {

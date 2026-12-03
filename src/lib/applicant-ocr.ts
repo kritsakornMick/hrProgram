@@ -7,6 +7,7 @@ import mammoth from "mammoth"
 import type { AttachmentKind } from "@/generated/prisma/enums"
 import { inspectApplicantDocument, type ApplicantDocumentFormat } from "@/lib/storage"
 import {
+  looksLikeIdCardDocument,
   parseApplicantOcrDocuments,
   parseApplicantOcrTexts,
   type ApplicantOcrDocumentText,
@@ -17,6 +18,41 @@ const MAX_PDF_PAGES = 10
 const MAX_TEXT_CHARACTERS = 150_000
 const COMMAND_TIMEOUT_MS = 45_000
 const COMMAND_OUTPUT_LIMIT = 4 * 1024 * 1024
+const MAX_CONCURRENT_OCR_JOBS = 2
+
+// เก็บตัวนับไว้ที่ globalThis เพื่อให้ทุก route/bundle ใน process เดียวกันใช้ตัวจำกัดชุดเดียวกัน
+const globalForOcr = globalThis as typeof globalThis & {
+  __applicantOcrQueue?: { active: number; waiting: Array<() => void> }
+}
+const ocrQueue = (globalForOcr.__applicantOcrQueue ??= { active: 0, waiting: [] })
+
+function acquireOcrSlot(): Promise<void> {
+  if (ocrQueue.active < MAX_CONCURRENT_OCR_JOBS) {
+    ocrQueue.active += 1
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    ocrQueue.waiting.push(() => {
+      ocrQueue.active += 1
+      resolve()
+    })
+  })
+}
+
+function releaseOcrSlot() {
+  ocrQueue.active = Math.max(0, ocrQueue.active - 1)
+  const next = ocrQueue.waiting.shift()
+  if (next) next()
+}
+
+async function withOcrConcurrencyLimit<T>(task: () => Promise<T>): Promise<T> {
+  await acquireOcrSlot()
+  try {
+    return await task()
+  } finally {
+    releaseOcrSlot()
+  }
+}
 
 export class ApplicantOcrError extends Error {
   constructor(message: string) {
@@ -36,7 +72,8 @@ type ApplicantOcrInputDocument = {
 type ValidatedDocument = {
   label: string
   filename: string
-  isIdCard: boolean
+  isIdCardSlot: boolean
+  isPhotoSlot: boolean
   kind?: AttachmentKind
   bytes: Buffer
   format: ApplicantDocumentFormat
@@ -56,35 +93,38 @@ export async function extractApplicantOcrResult(input: { documents: ApplicantOcr
     documents.push({
       label: document.label,
       filename: `document-${index + 1}`,
-      isIdCard: document.isIdCard ?? false,
+      isIdCardSlot: Boolean(document.isIdCard || document.kind === "ID_CARD"),
+      isPhotoSlot: document.kind === "PHOTO",
       kind: document.kind,
       bytes: inspected.bytes,
       format: inspected.format,
     })
   }
 
-  const workingDirectory = await mkdtemp(path.join(tmpdir(), "hr-applicant-ocr-"))
-  try {
-    const extractedDocuments: ApplicantOcrResult["documents"] = []
-    const parsedDocuments: ApplicantOcrDocumentText[] = []
-    for (const document of documents) {
-      const text = await extractDocumentText(document, workingDirectory)
-      extractedDocuments.push({ label: document.label, text })
-      parsedDocuments.push({
-        label: document.label,
-        text,
-        isIdCard: document.isIdCard,
-        kind: document.kind,
-      })
+  return withOcrConcurrencyLimit(async () => {
+    const workingDirectory = await mkdtemp(path.join(tmpdir(), "hr-applicant-ocr-"))
+    try {
+      const extractedDocuments: ApplicantOcrResult["documents"] = []
+      const parsedDocuments: ApplicantOcrDocumentText[] = []
+      for (const document of documents) {
+        const text = await extractDocumentText(document, workingDirectory)
+        extractedDocuments.push({ label: document.label, text })
+        parsedDocuments.push({
+          label: document.label,
+          text,
+          isIdCard: document.isIdCardSlot,
+          kind: document.kind,
+        })
+      }
+      checkTextLength(extractedDocuments.map((document) => `${document.label}\n${document.text}`).join("\n\n"))
+      return {
+        fields: parseApplicantOcrDocuments(parsedDocuments),
+        documents: extractedDocuments,
+      }
+    } finally {
+      await rm(workingDirectory, { recursive: true, force: true })
     }
-    checkTextLength(extractedDocuments.map((document) => `${document.label}\n${document.text}`).join("\n\n"))
-    return {
-      fields: parseApplicantOcrDocuments(parsedDocuments),
-      documents: extractedDocuments,
-    }
-  } finally {
-    await rm(workingDirectory, { recursive: true, force: true })
-  }
+  })
 }
 
 async function extractDocumentText(document: ValidatedDocument, workingDirectory: string) {
@@ -111,23 +151,28 @@ async function extractDocumentText(document: ValidatedDocument, workingDirectory
       },
     )
     if (text.replace(/\s/g, "").length >= 30) return checkTextLength(text)
-    return extractScannedPdfText(filePath, workingDirectory, document.filename, document.isIdCard)
+    return extractScannedPdfText(filePath, workingDirectory, document.filename, document.isIdCardSlot)
   }
 
-  return recognizeImage(filePath, document.isIdCard)
+  // ทำรอบอ่านซ้ำเฉพาะไฟล์รูปภาพในช่องบัตรประชาชนหรือช่องรูปถ่ายเท่านั้น
+  const allowRetryPass = document.isIdCardSlot || document.isPhotoSlot
+  return recognizeImage(filePath, {
+    isIdCardSlot: document.isIdCardSlot,
+    allowRetryPass,
+  })
 }
 
 async function extractScannedPdfText(
   filePath: string,
   workingDirectory: string,
   filename: string,
-  isIdCard: boolean,
+  isIdCardSlot: boolean,
 ) {
   const prefix = path.join(workingDirectory, `${filename}-page`)
   const pdfToPpmCommand = await resolvePopplerCommand(process.env.PDFTOPPM_CMD, "pdftoppm.exe")
   await runCommand(
     pdfToPpmCommand,
-    ["-f", "1", "-l", String(MAX_PDF_PAGES + 1), "-r", isIdCard ? "300" : "200", "-png", filePath, prefix],
+    ["-f", "1", "-l", String(MAX_PDF_PAGES + 1), "-r", isIdCardSlot ? "300" : "200", "-png", filePath, prefix],
     {
       timeoutMessage: "แปลง PDF ใช้เวลานานเกินไป กรุณาลองไฟล์ที่มีขนาดเล็กลง",
       missingCommandMessage: "ไม่พบเครื่องมือ Poppler สำหรับแปลง PDF บนเซิร์ฟเวอร์",
@@ -143,9 +188,15 @@ async function extractScannedPdfText(
     throw new ApplicantOcrError(`อ่าน PDF ได้ไม่เกิน ${MAX_PDF_PAGES} หน้า กรุณาแบ่งไฟล์แล้วลองใหม่`)
   }
 
+  // ไม่ทำรอบอ่านซ้ำกับ PDF ทุกหน้า เพื่อลดภาระ CPU
   const results: string[] = []
   for (const page of pages) {
-    results.push(await recognizeImage(path.join(workingDirectory, page), isIdCard))
+    results.push(
+      await recognizeImage(path.join(workingDirectory, page), {
+        isIdCardSlot: false,
+        allowRetryPass: false,
+      }),
+    )
     if (results.join("\n").length > MAX_TEXT_CHARACTERS) {
       throw new ApplicantOcrError("ข้อความใน PDF ยาวเกินกำหนด กรุณาใช้ไฟล์ที่สั้นลง")
     }
@@ -198,7 +249,10 @@ function isMissingFile(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 }
 
-async function recognizeImage(imagePath: string, isIdCard = false) {
+async function recognizeImage(
+  imagePath: string,
+  options: { isIdCardSlot: boolean; allowRetryPass: boolean },
+) {
   const tessdataDir = await resolveTessdataDir()
   const command = process.env.TESSERACT_CMD?.trim() || defaultTesseractCommand()
   const recognizeWithMode = (pageSegmentationMode: "6" | "11") =>
@@ -223,7 +277,15 @@ async function recognizeImage(imagePath: string, isIdCard = false) {
     )
 
   const blockText = await recognizeWithMode("6")
-  if (!isIdCard) return checkTextLength(blockText)
+  if (!options.allowRetryPass) return checkTextLength(blockText)
+
+  // ทำรอบอ่านซ้ำเฉพาะเมื่ออยู่ในช่องบัตร/รูปถ่าย และเข้าข่ายว่าเป็นบัตรประชาชนจริง
+  // - ช่องบัตร: อ่านซ้ำ เว้นแต่ข้อความเป็นเอกสารอื่นชัดเจน (เช่น ทะเบียนบ้านที่แนบผิดช่อง) หรืออ่านรอบแรกไม่ได้เลย
+  // - ช่องรูปถ่าย: อ่านซ้ำเมื่อมีหัวบัตรชัดเจนเท่านั้น
+  const shouldRetry = options.isIdCardSlot
+    ? !blockText.trim() || looksLikeIdCardDocument(blockText, { isIdCardSlot: true })
+    : looksLikeIdCardDocument(blockText)
+  if (!shouldRetry) return checkTextLength(blockText)
 
   const sparseText = await recognizeWithMode("11")
   return checkTextLength(scoreIdCardText(sparseText) > scoreIdCardText(blockText) ? sparseText : blockText)

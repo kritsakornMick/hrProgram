@@ -81,26 +81,96 @@ export type ApplicantOcrDocumentText = {
 
 type ApplicantOcrTextField = Exclude<keyof ApplicantOcrFields, "hasCarLicense" | "hasMotorcycleLicense">
 
+const NON_ID_CARD_DOCUMENT_PATTERNS = [
+  /สำเนาทะเบียนบ้าน|ทะเบียนบ้าน|รายการบุคคลในบ้าน|เจ้าบ้าน|ย้ายเข้า|ย้ายออก/u,
+  /ใบสำคัญแสดงการตรวจเลือก|สด\.?\s*43|สด\.?\s*9|ผ่านการเกณฑ์ทหาร|ยกเว้นการเกณฑ์ทหาร/u,
+  /ใบอนุญาตขับ(?:ขี่)?รถ|driving\s+licen[cs]e/iu,
+  /ใบปริญญา|ปริญญาบัตร|หนังสือรับรองวุฒิ|ระเบียนแสดงผลการเรียน|transcript|certificate\s+of\s+graduation/iu,
+]
+
+// เอกสารทะเบียนบ้านมีข้อมูลของหลายคน จึงดึงเฉพาะที่อยู่เท่านั้น ห้ามดึงข้อมูลบุคคล (บิดา มารดา คู่สมรส สัญชาติ ฯลฯ)
+const HOUSE_REGISTRATION_PATTERN = /สำเนาทะเบียนบ้าน|รายการบุคคลในบ้าน|เจ้าบ้าน|ย้ายเข้า|ย้ายออก/u
+const HOUSE_REGISTRATION_ADDRESS_FIELDS = [
+  "currentAddress",
+  "addressNo",
+  "moo",
+  "subdistrict",
+  "district",
+  "province",
+] as const
+
+const CLEAR_ID_CARD_HEADER_PATTERNS = [
+  /บัตรประจำตัวประชาชน/u,
+  /\bthai\s+national\s+id\s+card\b/iu,
+]
+
+/**
+ * นับเป็นบัตรประชาชนเฉพาะ:
+ * 1) ไฟล์ที่อยู่ในช่องบัตรประชาชน (และไม่ใช่เอกสารอื่นชัดเจน)
+ * 2) หรือไฟล์ในช่องรูปถ่าย/อื่นๆ ที่มีหัวบัตรชัดเจน ("บัตรประจำตัวประชาชน", "Thai National ID Card")
+ * ไม่นับทะเบียนบ้าน วุฒิการศึกษา เอกสารทหาร หรือใบขับขี่
+ */
+export function looksLikeIdCardDocument(text: string, options?: { isIdCardSlot?: boolean }): boolean {
+  const normalized = normalizeThaiDigits(text.normalize("NFC"))
+  if (!normalized.trim()) return false
+  if (NON_ID_CARD_DOCUMENT_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return false
+  }
+  const hasHeader = CLEAR_ID_CARD_HEADER_PATTERNS.some((pattern) => pattern.test(normalized))
+  if (options?.isIdCardSlot) return true
+  return hasHeader
+}
+
+function isHouseRegistrationDocument(document: ApplicantOcrDocumentText) {
+  if (document.kind === "HOUSE_REGISTRATION") return true
+  return HOUSE_REGISTRATION_PATTERN.test(normalizeThaiDigits(document.text.normalize("NFC")))
+}
+
 export function parseApplicantOcrDocuments(documents: ApplicantOcrDocumentText[]): ApplicantOcrFields {
-  const idCardText = documents.filter((document) => document.isIdCard).map((document) => document.text).join("\n\n")
-  const otherDocumentText = documents
-    .filter((document) => !document.isIdCard)
-    .map((document) => `${document.label}\n${document.text}`)
-    .join("\n\n")
-  const fields = parseApplicantOcrTexts(idCardText, otherDocumentText)
+  const idCardTexts: string[] = []
+  const houseRegistrationTexts: string[] = []
+  const otherDocumentTexts: string[] = []
+
+  for (const document of documents) {
+    const isIdCardSlot = Boolean(document.isIdCard || document.kind === "ID_CARD")
+    if (looksLikeIdCardDocument(document.text, { isIdCardSlot })) {
+      idCardTexts.push(document.text)
+    } else if (isHouseRegistrationDocument(document)) {
+      houseRegistrationTexts.push(`${document.label}\n${document.text}`)
+    } else {
+      otherDocumentTexts.push(`${document.label}\n${document.text}`)
+    }
+  }
+
+  // ทะเบียนบ้าน: เอาเฉพาะที่อยู่ ค่าจากบัตรหรือเอกสารอื่นที่ยืนยันแล้วมาก่อนเสมอ
+  const houseRegistrationFields: ApplicantOcrFields = {}
+  if (houseRegistrationTexts.length > 0) {
+    const parsed = parseNonIdDocumentText(houseRegistrationTexts.join("\n\n"))
+    for (const key of HOUSE_REGISTRATION_ADDRESS_FIELDS) {
+      const value = parsed[key]
+      if (value) Object.assign(houseRegistrationFields, { [key]: value })
+    }
+  }
+
+  const fields: ApplicantOcrFields = {
+    ...houseRegistrationFields,
+    ...parseApplicantOcrTexts(idCardTexts.join("\n\n"), otherDocumentTexts.join("\n\n")),
+  }
   if (documents.some((document) => document.kind === "CAR_LICENSE")) fields.hasCarLicense = true
   if (documents.some((document) => document.kind === "MOTORCYCLE_LICENSE")) fields.hasMotorcycleLicense = true
   return fields
 }
 
 export function parseApplicantOcrTexts(idCardText: string, resumeText: string): ApplicantOcrFields {
-  const resumeFields = parseResumeText(resumeText)
-  const idCardFields = parseIdCardText(idCardText)
+  const hasVerifiedIdCard = idCardText.trim().length > 0 && looksLikeIdCardDocument(idCardText, { isIdCardSlot: true })
+  const idCardFields = hasVerifiedIdCard ? parseIdCardText(idCardText) : {}
+  const resumeFields = resumeText.trim().length > 0 ? parseNonIdDocumentText(resumeText) : {}
+
+  // ห้ามดึงเลขบัตร ชื่อ หรือวันเกิดจากเอกสารที่ไม่ใช่บัตรประชาชนเด็ดขาด
+  // (parseNonIdDocumentText ไม่ดึงฟิลด์เหล่านี้เลย ข้อมูลกลุ่มนี้มาจากบัตรที่ยืนยันแล้วเท่านั้น)
   return {
     ...resumeFields,
     ...idCardFields,
-    firstNameEn: resumeFields.firstNameEn ?? idCardFields.firstNameEn,
-    lastNameEn: resumeFields.lastNameEn ?? idCardFields.lastNameEn,
   }
 }
 
@@ -161,31 +231,9 @@ function parseIdCardText(text: string): ApplicantOcrFields {
   return fields
 }
 
-function parseResumeText(text: string): ApplicantOcrFields {
+function parseNonIdDocumentText(text: string): ApplicantOcrFields {
   const fields: ApplicantOcrFields = {}
   const lines = normalizeTextLines(text)
-
-  const thaiName = findLabeledValue(
-    text,
-    /^(?:ชื่อ-นามสกุล|ชื่อ-สกุล|ชื่อผู้สมัคร|ชื่อ)\s*[:：]\s*(.+)$/u,
-  )
-  if (thaiName) Object.assign(fields, splitThaiName(thaiName))
-
-  const englishFirstName = findLabeledValue(text, /^(?:first name|given name)\s*[:：]\s*(.+)$/i)
-  const englishLastName = findLabeledValue(text, /^(?:last name|surname|family name)\s*[:：]\s*(.+)$/i)
-  const englishFullName = findLabeledValue(text, /^(?:english full name|full name|english name|applicant name|candidate name|name)\s*[:：]\s*(.+)$/i)
-  const englishNameParts = splitEnglishName(englishFullName)
-  const inferredNameParts = englishFullName ? undefined : inferHeaderName(lines)
-  if (englishFirstName) fields.firstNameEn = stripEnglishTitle(englishFirstName)
-  else if (englishNameParts.first) fields.firstNameEn = englishNameParts.first
-  else if (inferredNameParts?.first) fields.firstNameEn = inferredNameParts.first
-  if (englishLastName) fields.lastNameEn = englishLastName
-  else if (englishNameParts.last) fields.lastNameEn = englishNameParts.last
-  else if (inferredNameParts?.last) fields.lastNameEn = inferredNameParts.last
-  if (englishNameParts.titleTh && !fields.titleTh) fields.titleTh = englishNameParts.titleTh
-
-  const nationalId = extractNationalId(text)
-  if (nationalId) fields.nationalId = nationalId
 
   const licenseType = findLabeledValue(
     text,
@@ -277,7 +325,6 @@ function parseResumeText(text: string): ApplicantOcrFields {
     Object.assign(fields, parseAddress(address))
   }
 
-  setDateField(fields, "birthDate", findLabeledValue(text, /^(?:วันเกิด|เกิดวันที่|date of birth|dob)\s*[:：]?\s*(.*)$/iu))
   setTextField(fields, "addressNo", findLabeledValue(text, /^(?:เลขที่อยู่|เลขที่|บ้านเลขที่|house no\.?)\s*[:：]?\s*(.*)$/iu))
   setTextField(fields, "moo", findLabeledValue(text, /^(?:หมู่ที่|หมู่|moo)\s*[:：]?\s*(.*)$/iu))
   setTextField(fields, "subdistrict", findLabeledValue(text, /^(?:ตำบล|แขวง|subdistrict|sub-district)\s*[:：]?\s*(.*)$/iu))
@@ -370,19 +417,6 @@ function normalizeTextLines(text: string) {
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean)
-}
-
-function inferHeaderName(lines: string[]) {
-  const firstContactOrSection = lines.findIndex((line) =>
-    /^(?:address|phone|mobile|email|objective|summary|profile|education|experience|skills)\b/iu.test(line),
-  )
-  const headerLines = lines.slice(0, firstContactOrSection >= 0 ? firstContactOrSection : Math.min(lines.length, 5))
-  const excludedWords = new Set(["RESUME", "OBJECTIVE", "SUMMARY", "PROFILE", "EDUCATION", "EXPERIENCE", "SKILLS", "CONTACT"])
-  const candidate = headerLines.find((line) => {
-    if (!/^[A-Z][A-Z.'-]*(?:\s+[A-Z][A-Z.'-]*){1,2}$/u.test(line)) return false
-    return !line.split(/\s+/).some((word) => excludedWords.has(word.replace(/[.'-]/g, "")))
-  })
-  return candidate ? splitEnglishName(candidate) : undefined
 }
 
 function inferInstitution(lines: string[]) {
