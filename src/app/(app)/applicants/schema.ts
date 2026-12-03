@@ -49,6 +49,7 @@ const applicantObject = z.object({
   addressNo: optionalText(50),
   moo: optionalText(50),
   road: optionalText(),
+  currentAddress: optionalText(1000),
   subdistrict: optionalText(),
   district: optionalText(),
   province: optionalText(),
@@ -97,6 +98,7 @@ const applicantObject = z.object({
   canUseExcel: z.boolean(),
   canUsePowerpoint: z.boolean(),
   otherComputerSkills: optionalText(),
+  otherSkills: optionalText(500),
   hasMotorcycleLicense: z.boolean(),
   hasCarLicense: z.boolean(),
   carLicenseType: optionalText(100),
@@ -121,6 +123,8 @@ const applicantObject = z.object({
   consentHealthCheck: optionalText(50),
   consentIdentity: optionalText(50),
   consentReference: optionalText(50),
+  applicantSignature: optionalText(200),
+  signatureDate: optionalDate,
 })
 
 export type ApplicantInput = z.infer<typeof applicantObject>
@@ -139,9 +143,7 @@ export const REQUIRED_FIELDS = {
   firstNameTh: "กรุณากรอกชื่อ (ไทย)",
   lastNameTh: "กรุณากรอกนามสกุล (ไทย)",
   nationalId: "กรุณากรอกเลขบัตรประชาชน",
-  subdistrict: "กรุณากรอกตำบล/แขวง",
-  district: "กรุณากรอกอำเภอ/เขต",
-  province: "กรุณาเลือกจังหวัด",
+  currentAddress: "กรุณากรอกที่อยู่ที่ติดต่อได้",
   mobilePhone: "กรุณากรอกเบอร์มือถือ",
   educationLevel: "กรุณาเลือกระดับการศึกษา",
   emergencyContactRelation: "กรุณาเลือกความสัมพันธ์",
@@ -211,6 +213,7 @@ export const emptyApplicant: ApplicantInput = {
   addressNo: "",
   moo: "",
   road: "",
+  currentAddress: "",
   subdistrict: "",
   district: "",
   province: "",
@@ -250,6 +253,7 @@ export const emptyApplicant: ApplicantInput = {
   canUseExcel: false,
   canUsePowerpoint: false,
   otherComputerSkills: "",
+  otherSkills: "",
   hasMotorcycleLicense: false,
   hasCarLicense: false,
   carLicenseType: "",
@@ -268,4 +272,6 @@ export const emptyApplicant: ApplicantInput = {
   consentHealthCheck: "",
   consentIdentity: "",
   consentReference: "",
+  applicantSignature: "",
+  signatureDate: "",
 }

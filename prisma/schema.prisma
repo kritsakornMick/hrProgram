@@ -199,6 +199,12 @@ model Applicant {
   fullNameEn               String?
   /// เลขบัตรประชาชน 13 หลัก (ห้ามซ้ำ, ว่างได้หลายใบ)
   nationalId               String?   @unique
+  /// สำเนาบัตรประชาชน (path ในพื้นที่เก็บไฟล์ส่วนตัว)
+  idCardFilePath           String?
+  /// เรซูเม่ (path ในพื้นที่เก็บไฟล์ส่วนตัว)
+  resumeFilePath           String?
+  /// รูปถ่ายผู้สมัคร (path ในพื้นที่เก็บไฟล์ส่วนตัว)
+  applicantPhotoFilePath   String?
   /// วันที่ออกบัตร
   idCardIssuedAt           DateTime? @db.Date
   /// วันที่บัตรหมดอายุ
@@ -229,6 +235,8 @@ model Applicant {
   district                 String?
   /// จังหวัด
   province                 String?
+  /// ที่อยู่ที่ติดต่อได้ตามใบสมัคร
+  currentAddress           String?
   /// โทรศัพท์บ้าน
   homePhone                String?
   /// โทรศัพท์มือถือ
@@ -292,6 +300,8 @@ model Applicant {
   canUsePowerpoint         Boolean   @default(false)
   /// คอมพิวเตอร์ อื่นๆ
   otherComputerSkills      String?
+  /// ความสามารถพิเศษอื่นๆ นอกเหนือจากคอมพิวเตอร์
+  otherSkills              String?
   /// ใบขับขี่มอเตอร์ไซต์
   hasMotorcycleLicense     Boolean   @default(false)
   /// ใบขับขี่รถยนต์
@@ -336,6 +346,10 @@ model Applicant {
   consentIdentity          String?
   /// ความยินยอม: เพื่ออ้างอิงประวัติ
   consentReference         String?
+  /// ลายเซ็นผู้สมัคร (ชื่อที่กรอกในแบบฟอร์ม)
+  applicantSignature       String?
+  /// วันที่ลงลายมือชื่อ
+  signatureDate            DateTime? @db.Date
 
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt

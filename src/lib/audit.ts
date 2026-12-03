@@ -42,6 +42,25 @@ export async function audit(
   })
 }
 
+/** บันทึกการกระทำสาธารณะที่ไม่มีบัญชีผู้ใช้ เช่น การส่งใบสมัครจากหน้า /apply */
+export async function auditAnonymous(
+  action: AuditAction,
+  entity: string,
+  entityId?: string | number,
+  detail?: Record<string, unknown>,
+  client: AuditClient = db,
+) {
+  await client.auditLog.create({
+    data: {
+      userId: null,
+      action,
+      entity,
+      entityId: entityId === undefined ? null : String(entityId),
+      detail: detail ? JSON.parse(JSON.stringify(detail)) : undefined,
+    },
+  })
+}
+
 const VIEW_DEDUPE_MS = 60_000
 
 /**

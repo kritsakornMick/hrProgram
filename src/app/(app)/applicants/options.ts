@@ -189,6 +189,86 @@ export const PROVINCES = [
   "อุบลราชธานี",
 ] as const
 
+const ENGLISH_PROVINCES: Record<string, (typeof PROVINCES)[number]> = {
+  bangkok: "กรุงเทพมหานคร",
+  "bangkok metropolis": "กรุงเทพมหานคร",
+  krabi: "กระบี่",
+  kanchanaburi: "กาญจนบุรี",
+  "khon kaen": "ขอนแก่น",
+  chanthaburi: "จันทบุรี",
+  chachoengsao: "ฉะเชิงเทรา",
+  chonburi: "ชลบุรี",
+  "chon buri": "ชลบุรี",
+  chumphon: "ชุมพร",
+  "chiang mai": "เชียงใหม่",
+  "chiang rai": "เชียงราย",
+  trang: "ตรัง",
+  trat: "ตราด",
+  tak: "ตาก",
+  "nakhon pathom": "นครปฐม",
+  "nakhon phanom": "นครพนม",
+  "nakhon ratchasima": "นครราชสีมา",
+  korat: "นครราชสีมา",
+  "nakhon si thammarat": "นครศรีธรรมราช",
+  "nakhon sawan": "นครสวรรค์",
+  nonthaburi: "นนทบุรี",
+  nan: "น่าน",
+  "pathum thani": "ปทุมธานี",
+  pattani: "ปัตตานี",
+  "phra nakhon si ayutthaya": "พระนครศรีอยุธยา",
+  ayutthaya: "พระนครศรีอยุธยา",
+  phayao: "พะเยา",
+  phangnga: "พังงา",
+  phatthalung: "พัทลุง",
+  phichit: "พิจิตร",
+  "phitsanulok": "พิษณุโลก",
+  phetchaburi: "เพชรบุรี",
+  phetchabun: "เพชรบูรณ์",
+  phrae: "แพร่",
+  phuket: "ภูเก็ต",
+  "maha sarakham": "มหาสารคาม",
+  mukdahan: "มุกดาหาร",
+  "mae hong son": "แม่ฮ่องสอน",
+  yasothon: "ยโสธร",
+  yala: "ยะลา",
+  ranong: "ระนอง",
+  rayong: "ระยอง",
+  ratchaburi: "ราชบุรี",
+  lopburi: "ลพบุรี",
+  lampang: "ลำปาง",
+  lamphun: "ลำพูน",
+  loei: "เลย",
+  songkhla: "สงขลา",
+  satun: "สตูล",
+  "samut prakan": "สมุทรปราการ",
+  "samut songkhram": "สมุทรสงคราม",
+  "samut sakhon": "สมุทรสาคร",
+  "sa kaeo": "สระแก้ว",
+  saraburi: "สระบุรี",
+  singburi: "สิงห์บุรี",
+  sukhothai: "สุโขทัย",
+  suphanburi: "สุพรรณบุรี",
+  "surat thani": "สุราษฎร์ธานี",
+  surin: "สุรินทร์",
+  "nong khai": "หนองคาย",
+  "udon thani": "อุดรธานี",
+  "ubon ratchathani": "อุบลราชธานี",
+}
+
+export function matchProvinceName(value: string | undefined) {
+  if (!value) return undefined
+  const normalize = (text: string) =>
+    text
+      .normalize("NFC")
+      .toLocaleLowerCase()
+      .replace(/\b(?:changwat|province)(?:\s+of)?\b/gu, "")
+      .replace(/[^a-zก-๙]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  const normalized = normalize(value)
+  return PROVINCES.find((province) => normalize(province) === normalized) ?? ENGLISH_PROVINCES[normalized]
+}
+
 export const CONSENT_TITLE =
   "หนังสือแสดงความยินยอมในการเก็บรวบรวมใช้ และ/หรือเปิดเผยข้อมูลส่วนบุคคลของผู้สมัครงาน"
 

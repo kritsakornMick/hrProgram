@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
 import { ApplicantForm } from "../../applicant-form"
 import { ApplicantFormHeader } from "../../form-header"
@@ -36,6 +37,11 @@ export default async function EditApplicantPage({ params }: PageProps<"/applican
         applicantId={applicant.id}
         canSaveDraft={applicant.isDraft}
         defaultValues={toApplicantInput(applicant)}
+        existingDocuments={{
+          idCardUrl: uploadUrl(applicant.idCardFilePath),
+          resumeUrl: uploadUrl(applicant.resumeFilePath),
+          photoUrl: uploadUrl(applicant.applicantPhotoFilePath),
+        }}
       />
     </>
   )
