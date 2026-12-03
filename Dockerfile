@@ -40,6 +40,10 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     UPLOAD_DIR=/data/uploads
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-tha poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 # โฟลเดอร์ไฟล์อัปโหลดเป็นของ user node (volume ที่สร้างครั้งแรกจะได้เจ้าของตามนี้)
 RUN mkdir -p /data/uploads && chown -R node:node /data
 

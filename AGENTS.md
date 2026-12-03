@@ -94,10 +94,10 @@ docs/design/                ภาพดีไซน์อ้างอิง
 - หน้าที่จำกัดสิทธิ์ใช้ `requirePageRole`, Server Action ใช้ `requireRole`
 - ซ่อนปุ่มที่ผู้ใช้ไม่มีสิทธิ์ แต่ต้องเช็คสิทธิ์ใน Server Action ด้วยเสมอ
 
-## หน้าตา (ธีม Speedy เขียว-ส้ม)
+## หน้าตา (ธีม Speedy น้ำเงิน-ส้ม)
 
 - **ห้ามใส่รหัสสีตรงๆ** (`#xxxxxx`, `bg-green-600`) ให้ใช้ตัวแปรธีมใน `src/app/globals.css`:
-  `bg-primary`, `text-brand-orange`, `bg-tint-green`, `text-muted-foreground`, `bg-destructive` ฯลฯ
+  `bg-primary`, `text-brand-orange`, `bg-tint-blue`, `text-muted-foreground`, `bg-destructive` ฯลฯ
 - ทุกหน้าเริ่มด้วย `<PageHeader icon=... title=... />`
 - เนื้อหาอยู่ใน `<Card>` · ตารางใช้ `@/components/ui/table`
 - ข้อความบนหน้าจอเป็นภาษาไทยทั้งหมด · ชื่อตัวแปร ฟังก์ชัน ไฟล์ เป็นภาษาอังกฤษ

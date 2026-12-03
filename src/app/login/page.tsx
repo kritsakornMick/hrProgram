@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
+import Link from "next/link"
 import { BrandLogo } from "@/components/layout/brand-logo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { safeNextPath } from "@/lib/safe-next-path"
@@ -24,6 +25,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </CardHeader>
         <CardContent>
           <LoginForm nextPath={nextPath} />
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            สมัครงาน?{" "}
+            <Link href="/apply" className="font-medium text-primary underline-offset-4 hover:underline">
+              เปิดหน้าใบสมัครงาน
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </main>

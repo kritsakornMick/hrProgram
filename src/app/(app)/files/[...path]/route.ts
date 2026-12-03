@@ -10,10 +10,12 @@ import { readUpload } from "@/lib/storage"
  * - staff: รูปพนักงาน ทุกคนที่ล็อกอินดูได้ ส่วนลายเซ็นเฉพาะ admin/hr (เอาไปปลอมลายมือชื่อในเอกสารได้)
  * - document-checks: ไฟล์แนบของผู้สมัคร (ข้อมูลส่วนบุคคล) เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง
  *   document_attachment และบันทึก audit "view" ทุกครั้ง (PDPA)
+ * - applicants: รูปถ่าย สำเนาบัตรประชาชน และเรซูเม่ เฉพาะ admin/hr และบันทึก audit "view" ทุกครั้ง (PDPA)
  */
-const FOLDER_RULES: Record<string, { roles: readonly Role[]; attachment: boolean }> = {
-  staff: { roles: ["admin", "hr", "viewer"], attachment: false },
-  "document-checks": { roles: ["admin", "hr"], attachment: true },
+const FOLDER_RULES: Record<string, { roles: readonly Role[]; auditEntity?: "applicant" | "document_attachment" }> = {
+  staff: { roles: ["admin", "hr", "viewer"] },
+  "document-checks": { roles: ["admin", "hr"], auditEntity: "document_attachment" },
+  applicants: { roles: ["admin", "hr"], auditEntity: "applicant" },
 }
 
 const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
@@ -34,10 +36,23 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
     const isSignature = await db.staff.findFirst({ where: { signaturePath: relativePath }, select: { id: true } })
     if (isSignature) return notFoundResponse()
   }
-  if (rule.attachment) {
+  if (rule.auditEntity === "document_attachment") {
     const attachment = await db.documentAttachment.findFirst({ where: { filePath: relativePath }, select: { id: true } })
     if (!attachment) return notFoundResponse()
-    await auditView(user, "document_attachment", attachment.id)
+    await auditView(user, rule.auditEntity, attachment.id)
+  } else if (rule.auditEntity === "applicant") {
+    const applicant = await db.applicant.findFirst({
+      where: {
+        OR: [
+          { applicantPhotoFilePath: relativePath },
+          { idCardFilePath: relativePath },
+          { resumeFilePath: relativePath },
+        ],
+      },
+      select: { id: true },
+    })
+    if (!applicant) return notFoundResponse()
+    await auditView(user, rule.auditEntity, applicant.id)
   }
 
   const file = await readUpload(relativePath)
@@ -48,7 +63,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
       "Content-Type": file.contentType,
       // ห้าม cache: เครื่อง HR อาจใช้ร่วมกัน ถ้า cache ไว้ คนที่ออกจากระบบแล้วยังเปิดรูปจาก cache ได้
       "Cache-Control": "private, no-store",
-      "Content-Disposition": "inline",
+      "Content-Disposition":
+        file.contentType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ? "attachment"
+          : "inline",
       "X-Content-Type-Options": "nosniff",
     },
   })

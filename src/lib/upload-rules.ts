@@ -9,13 +9,33 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 
 /** ชนิดรูปที่รับ */
-export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
+export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"] as const
 
 /** ค่าใส่ใน <input type="file" accept> */
 export const IMAGE_ACCEPT = IMAGE_MIME_TYPES.join(",")
 
-/** ไฟล์แนบเอกสาร: รูป หรือ PDF (สแกนเอกสาร) */
-export const ATTACHMENT_ACCEPT = `${IMAGE_ACCEPT},application/pdf`
+/** ไฟล์แนบเอกสาร: รูป, PDF หรือ DOCX (ไม่รวมช่องรูปถ่ายที่รับเฉพาะรูป) */
+export const ATTACHMENT_ACCEPT =
+  `${IMAGE_ACCEPT},application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+
+/** ไฟล์บัตรประชาชน/เรซูเม่ของผู้สมัคร */
+export const APPLICANT_DOCUMENT_ACCEPT = [
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".pdf",
+  ".docx",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+].join(",")
 
 export function isImageType(type: string) {
   return (IMAGE_MIME_TYPES as readonly string[]).includes(type)
@@ -23,21 +43,50 @@ export function isImageType(type: string) {
 
 /** ตรวจรูปฝั่ง browser ก่อนส่ง (คืนข้อความ error หรือ null ถ้าผ่าน) */
 export function checkImageFile(file: File): string | null {
-  if (!isImageType(file.type)) return "รองรับเฉพาะรูป JPG, PNG หรือ WEBP"
+  if (!isImageType(file.type)) return "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP"
   if (file.size > MAX_IMAGE_BYTES) return "รูปต้องมีขนาดไม่เกิน 5 MB"
   return null
 }
 
 /**
  * ตรวจไฟล์แนบฝั่ง browser ก่อนย่อ/ส่ง
- * รูปใหญ่เกิน 5 MB ยังรับได้ เพราะจะถูกย่อก่อนส่ง (เช็คขนาดอีกครั้งหลังย่อ) ส่วน PDF ต้องไม่เกิน 5 MB
+ * รูปใหญ่เกิน 5 MB ยังรับได้ เพราะจะถูกย่อก่อนส่ง (เช็คขนาดอีกครั้งหลังย่อ) ส่วน PDF และ DOCX ต้องไม่เกิน 5 MB
  */
 export function checkAttachmentFile(file: File, allowPdf: boolean): string | null {
   if (isImageType(file.type)) return file.size > 40 * 1024 * 1024 ? "รูปใหญ่เกินไป (เกิน 40 MB)" : null
   if (allowPdf && file.type === "application/pdf") {
     return file.size > MAX_ATTACHMENT_BYTES ? "ไฟล์ PDF ต้องไม่เกิน 5 MB (สแกนที่ความละเอียด 200 dpi หรือสแกนแบบขาวดำ)" : null
   }
-  return allowPdf ? "รองรับเฉพาะรูป JPG, PNG, WEBP หรือไฟล์ PDF" : "รองรับเฉพาะรูป JPG, PNG หรือ WEBP"
+  if (
+    allowPdf &&
+    (file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+      /\.docx$/i.test(file.name))
+  ) {
+    return file.size > MAX_ATTACHMENT_BYTES ? "ไฟล์ DOCX ต้องไม่เกิน 5 MB" : null
+  }
+  return allowPdf
+    ? "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX"
+    : "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP"
+}
+
+/** ตรวจขนาดและชนิดไฟล์บัตรประชาชน/เรซูเม่ก่อนส่ง (server ตรวจ signature ซ้ำ) */
+export function checkApplicantDocumentFile(file: File): string | null {
+  if (file.size === 0) return "ไฟล์ว่างเปล่า"
+  if (file.size > MAX_ATTACHMENT_BYTES) return "ไฟล์ต้องมีขนาดไม่เกิน 5 MB"
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/bmp",
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]
+  const allowedExtension = /\.(jpe?g|png|webp|gif|bmp|pdf|docx)$/i.test(file.name)
+  return allowedTypes.includes(file.type) || allowedExtension
+    ? null
+    : "รองรับเฉพาะไฟล์ JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX"
 }
 
 /** 1536000 → "1.5 MB" */

@@ -24,6 +24,36 @@
   ตรวจจากเครื่องตัวเองว่าชี้ถูกแล้ว: `nslookup hr.<โดเมนบริษัท>` ต้องได้ IP ของ server
 - ตั้งเวลา server เป็นเวลาไทย: `sudo timedatectl set-timezone Asia/Bangkok`
 
+### OCR สำหรับเอกสารผู้สมัคร
+
+อิมเมจ `app` ติดตั้ง Tesseract พร้อมชุดภาษาไทย/อังกฤษ และ Poppler สำหรับอ่านข้อความ PDF แล้ว
+ไฟล์ชั่วคราวที่ใช้แปลงเอกสารจะถูกลบหลังอ่านเสร็จ ระบบไม่ส่งไฟล์ไปบริการ OCR ภายนอก
+PDF ที่ต้องแปลงเป็นภาพรองรับไม่เกิน 10 หน้า ต่อครั้ง
+
+เครื่องพัฒนา Windows ติดตั้งเครื่องมือด้วย:
+
+```powershell
+winget install --id UB-Mannheim.TesseractOCR --exact
+winget install --id oschwartz10612.Poppler --exact
+```
+
+จากนั้นสร้างโฟลเดอร์ชุดภาษาเฉพาะของโปรเจกต์ เปิด PowerShell ใหม่ แล้วรัน:
+
+```powershell
+$env:TESSDATA_DIR = Join-Path $env:LOCALAPPDATA "hrProgram\ocr\tessdata"
+New-Item -ItemType Directory -Force -Path $env:TESSDATA_DIR | Out-Null
+Copy-Item "C:\Program Files\Tesseract-OCR\tessdata\eng.traineddata" $env:TESSDATA_DIR
+Invoke-WebRequest `
+  -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/tha.traineddata" `
+  -OutFile (Join-Path $env:TESSDATA_DIR "tha.traineddata")
+$env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
+npm run dev
+```
+
+ระบบค้นหา Poppler ที่ติดตั้งผ่าน WinGet ให้อัตโนมัติบน Windows หากติดตั้งไว้ที่อื่น ให้กำหนด
+`PDFTOTEXT_CMD` และ `PDFTOPPM_CMD` เป็น path เต็มของ `pdftotext` และ `pdftoppm` ก่อนเริ่ม `npm run dev`
+ตัวแปร `$env:` มีผลเฉพาะ PowerShell หน้าต่างนั้น จึงต้องเริ่มเซิร์ฟเวอร์จากหน้าต่างที่กำหนดตัวแปรไว้
+
 ## 1. ติดตั้ง Docker Engine (ครั้งเดียว)
 
 ```bash
@@ -84,6 +114,14 @@ hr ps                                     # ทุกกล่องต้อง
 
 เปิด `https://hr.<โดเมนบริษัท>` ในเบราว์เซอร์ ต้องเห็นหน้าเข้าสู่ระบบและรูปกุญแจ (HTTPS)
 เข้าสู่ระบบด้วย admin แล้วเพิ่มผู้ใช้คนอื่นที่เมนู **ตั้งค่าระบบ > ผู้ใช้งานระบบ** และผูกบัญชีกับพนักงาน
+
+ผู้สมัครเปิด `https://hr.<โดเมนบริษัท>/apply` เพื่อกรอกและส่งใบสมัครได้โดยไม่ต้องเข้าสู่ระบบ
+เจ้าหน้าที่ใช้ `https://hr.<โดเมนบริษัท>/login` ตามเดิม เมื่อส่งสำเร็จ ระบบจะสร้างใบสมัครและรายการตรวจเอกสาร
+ให้ฝ่าย HR ใน transaction เดียวกัน ไฟล์แนบอยู่ในพื้นที่ private ของระบบ
+
+หน้า `/apply` จำกัดการส่งใบสมัครไว้ 20 ครั้งต่อ IP ต่อชั่วโมง และการอ่าน OCR 10 ครั้งต่อ IP ต่อ 10 นาที
+พร้อม honeypot; เป็นการกันสแปมระดับพื้นฐาน ไม่ใช่ CAPTCHA หรือระบบป้องกัน DDoS และตัวนับอยู่ในหน่วยความจำ
+ของ app process (เริ่มใหม่แล้วตัวนับจะเริ่มใหม่) หน้าแบบฟอร์มจะล้างข้อมูลที่ยังไม่ส่งหลังไม่มีการใช้งาน 5 นาที
 
 ## 5. Backup (ต้องทำก่อนใส่ข้อมูลจริง)
 

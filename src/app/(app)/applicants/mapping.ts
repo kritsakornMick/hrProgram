@@ -4,11 +4,13 @@ import { emptyToNull, toDecimal, toInt } from "@/lib/validators"
 import {
   composeFullNameEn,
   composeFullNameTh,
+  composeApplicantAddress,
   composeLanguageDetail,
   splitFullNameEn,
   splitFullNameTh,
   splitLanguageDetail,
 } from "./compose"
+import { matchProvinceName } from "./options"
 import { emptyApplicant, type ApplicantInput } from "./schema"
 
 /** แปลงข้อมูลจากฟอร์ม (string) เป็นข้อมูลสำหรับบันทึก (ตัวเลข/วันที่/null) */
@@ -24,11 +26,21 @@ export function toApplicantData(d: ApplicantInput) {
     readLevel,
     writeLevel,
     languageDetailRaw,
+    currentAddress,
+    signatureDate,
     ...columns
   } = d
+  const parsedAddress = splitApplicantAddress(currentAddress)
 
   return {
     ...emptyToNull(columns),
+    currentAddress: currentAddress.trim() || null,
+    addressNo: parsedAddress.addressNo || null,
+    moo: parsedAddress.moo || null,
+    road: parsedAddress.road || null,
+    subdistrict: parsedAddress.subdistrict || null,
+    district: parsedAddress.district || null,
+    province: parsedAddress.province || null,
     fullNameTh: composeFullNameTh(titleTh, firstNameTh, lastNameTh),
     fullNameEn: composeFullNameEn(titleTh, firstNameEn, lastNameEn) || null,
     languageDetail:
@@ -38,6 +50,7 @@ export function toApplicantData(d: ApplicantInput) {
     idCardIssuedAt: parseDateInput(d.idCardIssuedAt),
     idCardExpiresAt: parseDateInput(d.idCardExpiresAt),
     birthDate: parseDateInput(d.birthDate),
+    signatureDate: parseDateInput(signatureDate),
     weightKg: toDecimal(d.weightKg),
     heightCm: toDecimal(d.heightCm),
     siblingsCount: toInt(d.siblingsCount),
@@ -77,6 +90,7 @@ export function toApplicantInput(applicant: Applicant): ApplicantInput {
   const lang = splitLanguageDetail(applicant.languageDetail)
   return {
     ...fromColumns,
+    currentAddress: applicant.currentAddress || composeApplicantAddress(applicant),
     titleTh: th.title,
     firstNameTh: th.first,
     lastNameTh: th.last,
@@ -86,5 +100,27 @@ export function toApplicantInput(applicant: Applicant): ApplicantInput {
     readLevel: lang.read,
     writeLevel: lang.write,
     languageDetailRaw: lang.raw,
+  }
+}
+
+function splitApplicantAddress(value: string) {
+  const address = value.normalize("NFC").replace(/\s+/g, " ").trim()
+  const get = (pattern: RegExp) => address.match(pattern)?.[1]?.trim() ?? ""
+  const englishDistrict =
+    address.match(/\b([A-Za-z][A-Za-z .'-]+?)\s+(?:district|amphoe|amphur)\b/iu)?.[1] ??
+    address.match(/\b(?:district|amphoe|amphur)\s+(?:of\s+)?([^,]+)/iu)?.[1]
+  const englishProvince =
+    address.match(/\b(?:province|changwat)\s+(?:of\s+)?([^,]+)/iu)?.[1] ??
+    address.match(/\b([A-Za-z][A-Za-z .'-]+?)\s+province\b/iu)?.[1]
+  return {
+    addressNo: get(/(?:บ้านเลขที่|เลขที่)\s*([\d๐-๙/.-]+)/u) || address.match(/^([\d๐-๙]+(?:\/[\d๐-๙]+)?)/u)?.[1] || "",
+    moo: get(/(?:หมู่(?:ที่)?|ม\.)\s*([\d๐-๙]+)/u),
+    road: get(/(?:ถนน|ถ\.)\s*(.+?)(?=\s+(?:ตำบล|ต\.|แขวง|อำเภอ|อ\.|เขต|จังหวัด|จ\.)|$)/u),
+    subdistrict: get(/(?:ตำบล|ต\.|แขวง)\s*(.+?)(?=\s+(?:อำเภอ|อ\.|เขต|จังหวัด|จ\.)|,|$)/u),
+    district: get(/(?:อำเภอ|อ\.|เขต)\s*(.+?)(?=\s+(?:จังหวัด|จ\.)|,|$)/u) || englishDistrict?.trim() || "",
+    province:
+      matchProvinceName(get(/(?:จังหวัด|จ\.)\s*([^\s,]+)/u) || get(/(กรุงเทพมหานคร|กรุงเทพฯ?)/u)) ??
+      matchProvinceName(englishProvince) ??
+      "",
   }
 }

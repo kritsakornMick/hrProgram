@@ -6,10 +6,10 @@ import { NextResponse, type NextRequest } from "next/server"
  * (เช็คแค่ว่ามี cookie การตรวจสิทธิ์จริงทำใน requireUser / requireRole ฝั่ง server)
  */
 export function proxy(request: NextRequest) {
-  // Server Action (POST ที่มี header next-action) ปล่อยผ่านเสมอ ให้ requireRole ใน action ตอบ error เป็นข้อความ
-  // ถ้า redirect ไป /login ฟอร์มจะพังเป็น "An unexpected response was received from the server" และข้อมูลที่กรอกหาย
-  // ปลอดภัยเพราะ Server Action ทุกตัวต้องเรียก requireRole เป็นขั้นแรกอยู่แล้ว (ดู AGENTS.md)
+  // Server Action ตรวจสิทธิ์หรือควบคุมการส่งแบบสาธารณะใน action ของตัวเอง
+  // ปล่อย POST ผ่านเพื่อให้ action ตอบ error เป็นข้อความแทน redirect และทำข้อมูลในฟอร์มหาย
   if (request.method === "POST" && request.headers.has("next-action")) return NextResponse.next()
+  if (request.nextUrl.pathname === "/apply" || request.nextUrl.pathname === "/apply/") return NextResponse.next()
 
   if (!getSessionCookie(request)) {
     const url = new URL("/login", request.url)

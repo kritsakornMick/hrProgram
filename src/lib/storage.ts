@@ -42,13 +42,28 @@ const IMAGE_TYPES = [
     mime: "image/webp",
     matches: (b: Uint8Array) => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 12) === "WEBP",
   },
+  {
+    ext: "gif",
+    mime: "image/gif",
+    matches: (b: Uint8Array) => ascii(b, 0, 6) === "GIF87a" || ascii(b, 0, 6) === "GIF89a",
+  },
+  { ext: "bmp", mime: "image/bmp", matches: (b: Uint8Array) => ascii(b, 0, 2) === "BM" },
 ] as const
 
 /** PDF (สแกนเอกสาร) ไฟล์ต้องขึ้นต้นด้วย "%PDF-" */
 const PDF_TYPE = { ext: "pdf", mime: "application/pdf", matches: (b: Uint8Array) => ascii(b, 0, 5) === "%PDF-" } as const
 
+/** DOCX เป็น ZIP archive */
+const DOCX_TYPE = {
+  ext: "docx",
+  mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  matches: (b: Uint8Array) => ascii(b, 0, 4) === "PK\x03\x04",
+} as const
+const APPLICANT_DOCUMENT_TYPES = [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE] as const
+export type ApplicantDocumentFormat = (typeof APPLICANT_DOCUMENT_TYPES)[number]["ext"]
+
 const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
-  [...IMAGE_TYPES, PDF_TYPE].map((t) => [t.ext, t.mime]),
+  [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE].map((t) => [t.ext, t.mime]),
 )
 
 function ascii(bytes: Uint8Array, from: number, to: number) {
@@ -78,17 +93,49 @@ export type SaveImageResult =
  * ตรวจขนาดและชนิดจากเนื้อไฟล์จริง และตั้งชื่อไฟล์ใหม่แบบสุ่ม (ไม่ใช้ชื่อเดิมของผู้ใช้)
  */
 export async function saveImage(file: File, folder: string): Promise<SaveImageResult> {
-  return saveFile(file, folder, IMAGE_TYPES, MAX_IMAGE_BYTES, "รองรับเฉพาะรูป JPG, PNG หรือ WEBP")
+  return saveFile(file, folder, IMAGE_TYPES, MAX_IMAGE_BYTES, "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP")
 }
 
 /**
- * บันทึกไฟล์แนบเอกสาร (รูป หรือ PDF ถ้า allowPdf) ตรวจชนิดจากเนื้อไฟล์จริงเหมือน saveImage
+ * บันทึกไฟล์แนบเอกสาร (รูป, PDF หรือ DOCX ถ้า allowPdf) ตรวจชนิดจากเนื้อไฟล์จริงเหมือน saveImage
  * รูปถูกย่อมาจาก browser แล้ว (src/lib/compress-image.ts) แต่ server ยังจำกัดขนาดเองเสมอ
  */
 export async function saveAttachment(file: File, folder: string, allowPdf: boolean): Promise<SaveImageResult> {
   return allowPdf
-    ? saveFile(file, folder, [...IMAGE_TYPES, PDF_TYPE], MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG, WEBP หรือไฟล์ PDF")
-    : saveFile(file, folder, IMAGE_TYPES, MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG หรือ WEBP")
+    ? saveFile(
+        file,
+        folder,
+        [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE],
+        MAX_ATTACHMENT_BYTES,
+        "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX",
+      )
+    : saveFile(file, folder, IMAGE_TYPES, MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP")
+}
+
+/** บันทึกสำเนาบัตรประชาชนหรือเรซูเม่ (รูป, PDF, DOCX) */
+export async function saveApplicantDocument(file: File, folder: string): Promise<SaveImageResult> {
+  return saveFile(
+    file,
+    folder,
+    APPLICANT_DOCUMENT_TYPES,
+    MAX_ATTACHMENT_BYTES,
+    "รองรับเฉพาะไฟล์ JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX",
+  )
+}
+
+export async function inspectApplicantDocument(
+  file: File,
+): Promise<
+  | { ok: true; bytes: Buffer; format: ApplicantDocumentFormat }
+  | { ok: false; error: string }
+> {
+  if (file.size === 0) return { ok: false, error: "ไฟล์ว่างเปล่า" }
+  if (file.size > MAX_ATTACHMENT_BYTES) return { ok: false, error: "ไฟล์ต้องมีขนาดไม่เกิน 5 MB" }
+
+  const bytes = Buffer.from(await file.arrayBuffer())
+  const type = APPLICANT_DOCUMENT_TYPES.find((candidate) => candidate.matches(bytes))
+  if (!type) return { ok: false, error: "ชนิดไฟล์ไม่ถูกต้องหรือไฟล์เสียหาย" }
+  return { ok: true, bytes, format: type.ext }
 }
 
 type FileType = { ext: string; mime: string; matches: (b: Uint8Array) => boolean }
@@ -131,7 +178,7 @@ export async function readUpload(relativePath: string) {
   const contentType = CONTENT_TYPES[path.extname(absolute).slice(1).toLowerCase()]
   if (!contentType) return null
   try {
-    return { data: await readFile(absolute), contentType }
+    return { data: await readFile(/*turbopackIgnore: true*/ absolute), contentType }
   } catch {
     return null
   }
