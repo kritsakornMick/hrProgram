@@ -20,6 +20,8 @@ const files = [
   ["node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js"],
   ["node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js"],
   ["node_modules/@tesseract.js-data/tha/4.0.0_best_int/tha.traineddata.gz", "tha.traineddata.gz"],
+  // อังกฤษ: อ่านชื่อ-นามสกุลอังกฤษและ Date of Birth บนบัตร (ไฟล์ภาษาไทยอ่านตัวอังกฤษไม่ได้)
+  ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "eng.traineddata.gz"],
 ]
 
 mkdirSync(target, { recursive: true })

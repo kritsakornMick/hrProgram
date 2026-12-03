@@ -27,6 +27,8 @@ describe("อ่านข้อความจากรูปบัตรปร�
       titleTh: "นาย",
       firstNameTh: "ทดสอบ",
       lastNameTh: "ระบบงาน",
+      firstNameEn: "Todsob",
+      lastNameEn: "Rabobngan",
       birthDate: "1987-01-12",
       idCardIssuedAt: "2022-02-01",
       idCardExpiresAt: "2031-01-11",
@@ -68,6 +70,112 @@ describe("อ่านข้อความจากรูปบัตรปร�
       district: "บางบัวทอง",
       province: "นนทบุรี",
     })
+  })
+
+  it("ข้อความจริงจาก OCR ไทย+อังกฤษ (Tesseract ใน PR #41): ได้ชื่ออังกฤษ, ก.พ. อ่านเป็น aw. จึงไม่เดาวันออกบัตร", () => {
+    const ocrText = `บัตรประจําตัวประชาชน Thai National ID Card\r
+เลขประจําตัวประชาชน      9 9999 00001 23 6\r
+ชื่อตัวและชื่อสกุล      นาย ทดสอบ ระบบงาน\r
+Name Mr. Todsob\r
+Last name Rabobngan\r
+เคิดวันที่ 12 ม.ค. 2530\r
+Date of Birth 12 Jan. 1987\r
+ศาสนา พุทธ\r
+ที่อยู่ 99/1 หมู่ที่ 3 ต.บางรักพัฒนา\r
+อ.บางบัวทอง จ.นนทบุรี\r
+1 aw. 2565                                        11 ม.ค. 2574\r
+วันออกบัตร                                      วันบัตรหมดอายุ\r
+`
+    expect(parseThaiIdCard(ocrText, TODAY)).toEqual({
+      nationalId: "9999900001236",
+      titleTh: "นาย",
+      firstNameTh: "ทดสอบ",
+      lastNameTh: "ระบบงาน",
+      firstNameEn: "Todsob",
+      lastNameEn: "Rabobngan",
+      birthDate: "1987-01-12",
+      religion: "พุทธ",
+      addressNo: "99/1",
+      moo: "3",
+      subdistrict: "บางรักพัฒนา",
+      district: "บางบัวทอง",
+      province: "นนทบุรี",
+    })
+  })
+
+  it("ข้อความจริงจาก OCR ของรูปบัตรปลอมที่เบลอ มีแสงสะท้อน (ป้ายที่อยู่อ่านเป็น Hoy, ชื่อเดือนไทยพัง)", () => {
+    const ocrText = `บัตรประจําตัวประชาชน Thai National ID Card
+
+9 9999 00001 23 6
+นาย ทดสอบ ระบบงาน
+Name 96 โอสร๐๒
+
+Last name Rabobngan
+
+เกิดวันที่ 12 yun 2530
+
+Date of Birth 12 Jan. 1987
+ศาสนา พุทธ
+
+Sodan donna
+
+Hoy 99/1 หมู่ที 3 ต.บางรักพัฒนา
+อ.บางบัวหอง จ.นนทบุรี
+
+โกพ. 2565                            Tum 2574
+Yeon 0                                          จินปัดระนเดวาม
+
+1 Feb. 2022                                    11 Jan 2031
+Date of พรบ๓
+
+Date of Expery
+`
+    expect(parseThaiIdCard(ocrText, TODAY)).toEqual({
+      nationalId: "9999900001236",
+      titleTh: "นาย",
+      firstNameTh: "ทดสอบ",
+      lastNameTh: "ระบบงาน",
+      lastNameEn: "Rabobngan",
+      birthDate: "1987-01-12",
+      idCardIssuedAt: "2022-02-01",
+      idCardExpiresAt: "2031-01-11",
+      religion: "พุทธ",
+      addressNo: "99/1",
+      moo: "3",
+      subdistrict: "บางรักพัฒนา",
+      // อ่านเพี้ยน (บางบัวทอง) ยังแก้ไม่ได้จนกว่าจะมีรายชื่ออำเภอทั้งประเทศ ผู้สมัครต้องตรวจเอง
+      district: "บางบัวหอง",
+      province: "นนทบุรี",
+    })
+  })
+
+  it("บ้านเลขที่: ไม่เอาเลขหมู่มาเป็นบ้านเลขที่", () => {
+    expect(parseThaiIdCard("ที่อยู่ หมู่ 3 ต.บางรักพัฒนา", TODAY).addressNo).toBeUndefined()
+    expect(parseThaiIdCard("ที่อยู่ 12/5 หมู่ 3 ต.บางรักพัฒนา", TODAY)).toMatchObject({ addressNo: "12/5", moo: "3" })
+  })
+
+  it("บัตรจริงมีวันที่อังกฤษใต้วันที่ไทย: ชื่อเดือนไทยเพี้ยนก็ยังได้วันออกบัตรจากบรรทัดอังกฤษ", () => {
+    const text = "เคิดวันที่ 12 ม.ค. 2530\nDate of Birth 12 Jan. 1987\n1 aw. 2565 11 ม.ค. 2574\n1 Feb. 2022 11 Jan. 2031"
+    expect(parseThaiIdCard(text, TODAY)).toEqual({
+      birthDate: "1987-01-12",
+      idCardIssuedAt: "2022-02-01",
+      idCardExpiresAt: "2031-01-11",
+    })
+  })
+
+  it("ชื่ออังกฤษ: คำนำหน้าอ่านเพี้ยน (Mr. → 1) ยังได้ชื่อ, ไม่เอานามสกุลมาเป็นชื่อ, คำขยะไม่นับ", () => {
+    expect(parseThaiIdCard("Name 1 Todsob\nLast name Rabobngan", TODAY)).toEqual({ firstNameEn: "Todsob", lastNameEn: "Rabobngan" })
+    expect(parseThaiIdCard("Last name Rabobngan", TODAY)).toEqual({ lastNameEn: "Rabobngan" })
+    expect(parseThaiIdCard("Name 96 โอสร๐๒", TODAY)).toEqual({})
+    // ชื่ออ่านไม่ออก ต้องไม่ได้ชื่อ "Mr" (เจอจริงตอนวัดผลกับรูปบัตรปลอม)
+    expect(parseThaiIdCard("Name Mr. โอสร๐๒", TODAY).firstNameEn).toBeUndefined()
+    expect(parseThaiIdCard("Name Mr.Todsob", TODAY)).toEqual({ firstNameEn: "Todsob", titleTh: "นาย" })
+    expect(parseThaiIdCard("Name Mrs Todsob", TODAY)).toEqual({ firstNameEn: "Todsob", titleTh: "นาง" })
+  })
+
+  it("คำนำหน้าไทยกำกวม (นาข) ใช้ Mr./Mrs./Miss จากบรรทัดอังกฤษแทน", () => {
+    const text = "9 9999 00001 23 6\nชื่อตัวและชื่อสกุล นาข ทดสอบ ระบบงาน\nName Miss Todsob\nLast name Rabobngan"
+    expect(parseThaiIdCard(text, TODAY)).toMatchObject({ titleTh: "นางสาว", firstNameTh: "ทดสอบ", firstNameEn: "Todsob" })
   })
 
   it("ไม่มีป้ายวันเกิด: ใช้วันที่เก่าสุด, วันที่ 2 วันห่างไม่เกิน 10 ปี = วันออก/หมดอายุ", () => {

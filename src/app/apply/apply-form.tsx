@@ -43,7 +43,7 @@ import type { AttachmentKind } from "@/generated/prisma/enums"
 import { submitApplication, uploadApplicationFile } from "./actions"
 import { ApplyAttachment, type PickedFile } from "./apply-attachment"
 import { ID_CARD_FIELD_LABELS, ID_CARD_FIELDS, parseThaiIdCard, type IdCardField } from "./id-card-ocr"
-import { readImageText, type OcrProgress } from "./id-card-ocr-runner"
+import { readIdCardText, type OcrProgress } from "./id-card-ocr-runner"
 import { emptyPublicApply, publicApplySchema, type PublicApplyFormInput, type PublicApplyInput } from "./schema"
 
 /*
@@ -112,11 +112,16 @@ export function ApplyForm() {
     }
     setOcr({ status: "running", progress: null })
     try {
-      const text = await readImageText(file, (progress) => {
-        if (run === ocrRun.current) setOcr({ status: "running", progress })
-      })
+      const today = todayInputValue()
+      const text = await readIdCardText(
+        file,
+        (firstPass) => !parseThaiIdCard(firstPass, today).nationalId,
+        (progress) => {
+          if (run === ocrRun.current) setOcr({ status: "running", progress })
+        },
+      )
       if (run !== ocrRun.current) return
-      const data = parseThaiIdCard(text, todayInputValue())
+      const data = parseThaiIdCard(text, today)
       const filled: IdCardField[] = []
       const skipped: IdCardField[] = []
       for (const name of ID_CARD_FIELDS) {
@@ -247,8 +252,8 @@ export function ApplyForm() {
             <SelectField control={control} name="titleTh" description={ocrHint("titleTh")} label="คำนำหน้า" options={NAME_TITLES.map((t) => t.th)} placeholder="-- เลือก --" className="sm:col-span-2" />
             <TextField control={control} name="firstNameTh" description={ocrHint("firstNameTh")} label="ชื่อ (ไทย)" className="sm:col-span-2" />
             <TextField control={control} name="lastNameTh" description={ocrHint("lastNameTh")} label="นามสกุล (ไทย)" className="sm:col-span-2" />
-            <TextField control={control} name="firstNameEn" label="ชื่อ (อังกฤษ)" className="sm:col-span-3" />
-            <TextField control={control} name="lastNameEn" label="นามสกุล (อังกฤษ)" className="sm:col-span-3" />
+            <TextField control={control} name="firstNameEn" description={ocrHint("firstNameEn")} label="ชื่อ (อังกฤษ)" className="sm:col-span-3" />
+            <TextField control={control} name="lastNameEn" description={ocrHint("lastNameEn")} label="นามสกุล (อังกฤษ)" className="sm:col-span-3" />
             <TextField control={control} name="nationalId" description={ocrHint("nationalId")} label="เลขบัตรประชาชน" inputMode="numeric" maxLength={13} placeholder="ตัวเลข 13 หลัก" className="sm:col-span-2" />
             <DateField control={control} name="idCardIssuedAt" description={ocrHint("idCardIssuedAt")} label="วันออกบัตร" className="sm:col-span-2" />
             <DateField control={control} name="idCardExpiresAt" description={ocrHint("idCardExpiresAt")} label="วันบัตรหมดอายุ" className="sm:col-span-2" />

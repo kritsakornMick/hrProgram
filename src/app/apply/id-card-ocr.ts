@@ -12,7 +12,7 @@ import { isValidThaiNationalId } from "@/lib/validators"
  * หน้าบัตรมีบรรทัดประมาณนี้ (ตัวอย่างปลอม):
  *   เลขประจำตัวประชาชน 1 2345 67890 12 1
  *   ชื่อตัวและชื่อสกุล นาย ทดสอบ ระบบงาน
- *   Name Mr. ... / Last name ...   (ไม่อ่าน: ไฟล์ภาษาไทยของ OCR อ่านตัวอังกฤษไม่ได้)
+ *   Name Mr. Todsob   /   Last name Rabobngan
  *   เกิดวันที่ 12 ม.ค. 2530   /   Date of Birth 12 Jan. 1987
  *   ศาสนา พุทธ
  *   ที่อยู่ 99/1 หมู่ที่ 3 ต.บางรักพัฒนา อ.บางบัวทอง จ.นนทบุรี
@@ -25,6 +25,8 @@ export const ID_CARD_FIELDS = [
   "titleTh",
   "firstNameTh",
   "lastNameTh",
+  "firstNameEn",
+  "lastNameEn",
   "birthDate",
   "idCardIssuedAt",
   "idCardExpiresAt",
@@ -46,6 +48,8 @@ export const ID_CARD_FIELD_LABELS: Record<IdCardField, string> = {
   titleTh: "คำนำหน้า",
   firstNameTh: "ชื่อ",
   lastNameTh: "นามสกุล",
+  firstNameEn: "ชื่ออังกฤษ",
+  lastNameEn: "นามสกุลอังกฤษ",
   birthDate: "วันเกิด",
   idCardIssuedAt: "วันออกบัตร",
   idCardExpiresAt: "วันบัตรหมดอายุ",
@@ -156,6 +160,24 @@ export function findThaiDates(text: string) {
   return dates
 }
 
+const EN_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+/** วันที่ภาษาอังกฤษบนบัตร เช่น "12 Jan. 1987" (ใต้วันที่ภาษาไทยทุกช่อง) */
+export function findEnglishDates(text: string) {
+  const dates: string[] = []
+  for (const match of text.matchAll(/(\d{1,2})\s*([A-Za-z]{3})[A-Za-z]*\.?\s*(\d{4})/g)) {
+    const month = EN_MONTHS.indexOf(match[2].toLowerCase()) + 1
+    if (!month) continue
+    const iso = toIsoDate(toGregorianYear(Number(match[3])), month, Number(match[1]))
+    if (iso) dates.push(iso)
+  }
+  return dates
+}
+
+function findAllDates(text: string) {
+  return [...findThaiDates(text), ...findEnglishDates(text)]
+}
+
 /** เลขบัตร 13 หลักที่ผ่านหลักตรวจสอบ (ลองทุกกลุ่มตัวเลขที่ยาวพอ) */
 function findNationalId(lines: string[]) {
   const preferred = lines.filter((line) => /เลขประจำตัว|Identification/i.test(line))
@@ -230,6 +252,29 @@ function findThaiName(lines: string[]): IdCardData {
   return {}
 }
 
+const EN_TITLES: Record<string, string> = { mr: "นาย", mrs: "นาง", miss: "นางสาว", ms: "นางสาว" }
+
+function capitalize(word: string) {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+}
+
+/**
+ * ชื่อ-นามสกุลอังกฤษ: "Name Mr. Todsob" / "Last name Rabobngan" (คำนำหน้าอังกฤษใช้เดาคำนำหน้าไทยได้)
+ * คำนำหน้ามักอ่านเพี้ยน (Mr. → 1) จึงยอมให้มีคำสั้นๆ 1 คำคั่นก่อนชื่อ แต่ไม่ใช้เดาคำนำหน้า
+ */
+function findEnglishName(text: string): IdCardData & { titleFromEnglish?: string } {
+  // ชื่อต้องไม่ใช่คำนำหน้าเอง ("Name Mr. โอสร๐๒" = ชื่ออ่านไม่ออก ไม่ใช่ชื่อ "Mr")
+  const first = text.match(
+    /(?<![Ll]ast\s{0,2})\bName\b\s*:?\s*(?:(Miss|Mrs|Ms|Mr)[.,]?\s*|[^\sA-Za-z]{1,3}\s+)?(?!(?:Miss|Mrs|Ms|Mr)\b)([A-Za-z][A-Za-z'-]+)/i,
+  )
+  const last = text.match(/Last\s*name\s*:?\s*([A-Za-z][A-Za-z'-]+)/i)
+  return {
+    firstNameEn: first ? capitalize(first[2]) : undefined,
+    lastNameEn: last ? capitalize(last[1]) : undefined,
+    titleFromEnglish: first?.[1] ? EN_TITLES[first[1].toLowerCase()] : undefined,
+  }
+}
+
 function findReligion(lines: string[]) {
   for (const line of lines) {
     const match = line.match(new RegExp(`ศาสนา\\s*(${THAI_WORD})`))
@@ -248,11 +293,12 @@ function yearsBetween(from: string, to: string) {
  * วันเกิด / วันออกบัตร / วันหมดอายุ
  * OCR มักอ่านป้ายเพี้ยน (เกิด → เคิด) จึงดูลำดับวันที่ประกอบ: บนบัตรมีวันที่ 3 วัน วันเกิดเก่าสุดเสมอ
  * วันออกบัตรถึงวันหมดอายุห่างกันไม่เกินราว 10 ปี
+ * ใช้ทั้งวันที่ไทยและอังกฤษ (บรรทัดอังกฤษช่วยเมื่อชื่อเดือนไทยอ่านเพี้ยน เช่น ก.พ. → aw.)
  */
 function findDates(lines: string[], today: string): IdCardData {
-  const all = [...new Set(findThaiDates(lines.join("\n")))].sort()
-  const birthLine = lines.find((line) => /[เแ][กค]ิด|Birth/i.test(line) && findThaiDates(line).length)
-  let birth = birthLine ? findThaiDates(birthLine)[0] : undefined
+  const all = [...new Set(findAllDates(lines.join("\n")))].sort()
+  const birthLine = lines.find((line) => /[เแ][กค]ิด|Birth/i.test(line) && findAllDates(line).length)
+  let birth = birthLine ? findAllDates(birthLine)[0] : undefined
   if (!birth && all.length >= 3) birth = all[0]
   if (!birth && all.length === 2 && yearsBetween(all[0], all[1]) > 11) birth = all[0]
 
@@ -286,10 +332,24 @@ function addressText(lines: string[]) {
   if (start < 0) return ""
   const parts = [lines[start].replace(ADDRESS_LABEL, "")]
   for (const line of lines.slice(start + 1, start + 3)) {
-    if (findThaiDates(line).length || /วันออกบัตร|วันบัตร|Date of/i.test(line)) break
+    if (findAllDates(line).length || /วันออกบัตร|วันบัตร|Date of/i.test(line)) break
     parts.push(line)
   }
   return parts.join(" ").trim()
+}
+
+/**
+ * บ้านเลขที่ = ตัวเลขชุดแรกของที่อยู่ (เช่น 99/1) ที่ไม่ได้ตามหลัง "หมู่"
+ * ไม่บังคับให้อยู่ต้นข้อความ เพราะป้าย "ที่อยู่" อ่านเพี้ยนแล้วเหลือเศษหน้าตัวเลขได้ (เช่น "Hoy 99/1")
+ */
+function findAddressNo(text: string) {
+  const words = text.split(" ")
+  for (const [index, word] of words.entries()) {
+    if (!/^\d+(?:\/\d+)?$/.test(word)) continue
+    if (/หม|ม\.|ท[ั-๎]*$/.test(words[index - 1] ?? "")) return undefined
+    return word
+  }
+  return undefined
 }
 
 function findAddress(lines: string[]): IdCardData {
@@ -307,7 +367,7 @@ function findAddress(lines: string[]): IdCardData {
   if (!province && /กรุงเทพ/.test(text)) province = "กรุงเทพมหานคร"
 
   return {
-    addressNo: text.match(/^(\d+(?:\/\d+)?)/)?.[1],
+    addressNo: findAddressNo(text),
     // "หมู่ที่" มักถูกอ่านเป็น "หมู่ที" / "หมูที่"
     moo: pick(`${B}(?:หม[ู่]{1,2}(?:\\s*ท[ั-๎]*)?|ม\\.)\\s*(\\d{1,3})(?!\\d)`),
     road: roadText || undefined,
@@ -323,9 +383,14 @@ function findAddress(lines: string[]): IdCardData {
  */
 export function parseThaiIdCard(text: string, today: string): IdCardData {
   const lines = normalizeLines(text)
+  const thaiName = findThaiName(lines)
+  const { titleFromEnglish, ...englishName } = findEnglishName(lines.join("\n"))
   const data: IdCardData = {
     nationalId: findNationalId(lines),
-    ...findThaiName(lines),
+    ...thaiName,
+    // คำนำหน้าไทยอ่านไม่ออก/กำกวม (นาข) ใช้จาก Mr./Mrs./Miss ในบรรทัดอังกฤษ
+    titleTh: thaiName.titleTh ?? titleFromEnglish,
+    ...englishName,
     ...findDates(lines, today),
     religion: findReligion(lines),
     ...findAddress(lines),

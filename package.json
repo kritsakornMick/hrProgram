@@ -23,6 +23,7 @@
     "@hookform/resolvers": "^7.0.8",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/tha": "^1.0.0",
     "better-auth": "^1.7.27",
     "class-variance-authority": "^0.7.1",
