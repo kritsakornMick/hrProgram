@@ -76,3 +76,27 @@ export function splitLanguageDetail(value: string | null): LanguageLevels & { ra
   const parsed = levels.speak || levels.read || levels.write
   return { ...levels, raw: parsed ? "" : text }
 }
+
+export function composeApplicantAddress(address: {
+  addressNo: string | null | undefined
+  moo: string | null | undefined
+  road: string | null | undefined
+  subdistrict: string | null | undefined
+  district: string | null | undefined
+  province: string | null | undefined
+}) {
+  return [
+    address.addressNo && `บ้านเลขที่ ${address.addressNo}`,
+    address.moo && `หมู่ ${address.moo}`,
+    address.road && withPrefix(address.road, /^(ถนน|ถ\.)/u, "ถนน"),
+    address.subdistrict && withPrefix(address.subdistrict, /^(ตำบล|แขวง|ต\.)/u, "ตำบล"),
+    address.district && withPrefix(address.district, /^(อำเภอ|เขต|อ\.)/u, "อำเภอ"),
+    address.province && withPrefix(address.province, /^(จังหวัด|จ\.|กรุงเทพ)/u, "จังหวัด"),
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
+
+function withPrefix(value: string, prefix: RegExp, label: string) {
+  return prefix.test(value) ? value : `${label}${value}`
+}

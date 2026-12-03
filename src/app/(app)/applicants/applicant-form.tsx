@@ -3,9 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Briefcase,
+  CheckCircle2,
   ClipboardList,
+  Eye,
   FileText,
   GraduationCap,
+  PencilLine,
   Phone,
   RotateCcw,
   Save,
@@ -15,7 +18,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Controller, useForm, useWatch, type Control } from "react-hook-form"
 import { toast } from "sonner"
 import {
@@ -45,10 +48,20 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import type { AttachmentKind } from "@/generated/prisma/enums"
 import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
-import { createApplicant, updateApplicant } from "./actions"
+import { submitPublicApplicant, updateApplicant } from "./actions"
+import type { ApplicantOcrFields } from "./ocr-parser"
+import { ApplicantPhotoUpload } from "./applicant-photo-upload"
+import {
+  ApplicantDocumentUploads,
+  EMPTY_APPLICANT_DOCUMENT_CHANGES,
+  type ApplicantDocumentChanges,
+} from "./applicant-document-uploads"
+import { PublicApplicationSteps } from "./public-application-steps"
+import { ApplicantLivePreview } from "./applicant-live-preview"
 import {
   CAR_LICENSE_TYPES,
   CONSENT_ITEMS,
@@ -76,7 +89,7 @@ const TABS = [
   { id: "education", label: "ประวัติการศึกษา", icon: GraduationCap, sections: ["education"] },
   { id: "work", label: "ประวัติการทำงาน", icon: Briefcase, sections: ["work"] },
   { id: "contact", label: "การติดต่อ", icon: Phone, sections: ["contact"] },
-  { id: "consent", label: "เอกสารและความยินยอม", icon: FileText, sections: ["consent"] },
+  { id: "consent", label: "เอกสารและความยินยอม", icon: FileText, sections: ["consent", "declaration"] },
 ] as const satisfies readonly SectionTab[]
 
 /*
@@ -87,21 +100,40 @@ const GRID_BASIC = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @2xl:grid-cols-4 @4xl:g
 const GRID_EDUCATION = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @xl:grid-cols-24"
 const GRID_WORK = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @2xl:grid-cols-24"
 const GRID_CONTACT = "grid gap-x-3 gap-y-3 @md:grid-cols-2 @3xl:grid-cols-3"
+const PUBLIC_IDLE_TIMEOUT_MS = 5 * 60 * 1000
 
 const parseNationalId = (typed: string) => typed.replace(/\D/g, "").slice(0, 13)
 
 type Props = {
+  /** แสดงแบบฟอร์มสาธารณะสำหรับผู้สมัคร โดยไม่แสดงเครื่องมือหลังบ้าน */
+  publicMode?: boolean
   /** มี applicantId = แก้ไข, ไม่มี = เพิ่มใหม่ */
   applicantId?: number
-  /** แสดงปุ่ม "บันทึกร่าง" ไหม (ใบใหม่และใบที่ยังเป็นร่าง = ได้, ใบที่บันทึกใบสมัครแล้ว = ไม่ได้) */
+  /** แสดงปุ่ม "บันทึกร่าง" ไหม (ใบที่ยังเป็นร่าง = ได้, ใบที่ส่งใบสมัครแล้ว = ไม่ได้) */
   canSaveDraft?: boolean
   defaultValues: ApplicantInput
+  existingDocuments?: { idCardUrl: string | null; resumeUrl: string | null; photoUrl: string | null }
 }
 
-/** ฟอร์มใบสมัครงาน ใช้ทั้งเพิ่มและแก้ไข */
-export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues }: Props) {
+/** ฟอร์มใบสมัครงาน ใช้แก้ไขรายการเดิมหรือแสดงหน้าให้ผู้สมัครส่งใบสมัคร */
+export function ApplicantForm({
+  publicMode = false,
+  applicantId,
+  canSaveDraft = true,
+  defaultValues,
+  existingDocuments = { idCardUrl: null, resumeUrl: null, photoUrl: null },
+}: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const [ocrPending, setOcrPending] = useState(false)
+  const [publicSuccessMessage, setPublicSuccessMessage] = useState<string | null>(null)
+  const [publicResetKey, setPublicResetKey] = useState(0)
+  const [publicView, setPublicView] = useState<"form" | "preview">("form")
+  const [documentCheckCarLicenseType, setDocumentCheckCarLicenseType] = useState("")
+  const [documentChanges, setDocumentChanges] = useState<ApplicantDocumentChanges>({
+    ...EMPTY_APPLICANT_DOCUMENT_CHANGES,
+  })
+  const honeypotRef = useRef<HTMLInputElement>(null)
   // ปุ่มไหนถูกกด: บันทึกร่าง = ตรวจหลวม, บันทึกใบสมัคร = ตรวจครบ
   const modeRef = useRef<SaveMode>("submit")
   const form = useForm<ApplicantFormInput, unknown, ApplicantInput>({
@@ -111,10 +143,11 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
   })
   const { control } = form
 
-  const [isPregnant, hasCriminalRecord, hasCarLicense, idCardIssuedAt, licenseIssuedAt] = useWatch({
+  const [isPregnant, hasCriminalRecord, hasCarLicense, idCardIssuedAt, licenseIssuedAt, birthDate] = useWatch({
     control,
-    name: ["isPregnant", "hasCriminalRecord", "hasCarLicense", "idCardIssuedAt", "licenseIssuedAt"],
+    name: ["isPregnant", "hasCriminalRecord", "hasCarLicense", "idCardIssuedAt", "licenseIssuedAt", "birthDate"],
   })
+  const age = calculateAge(birthDate ?? undefined)
 
   // ช่องที่ตรวจโดยดูช่องอื่น: ถ้าเคยกดบันทึกแล้ว ให้ตรวจใหม่ทันทีเมื่อช่องที่เกี่ยวข้องเปลี่ยน
   const { isSubmitted } = form.formState
@@ -122,15 +155,69 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
     if (isSubmitted) void form.trigger(["pregnancyMonths", "criminalRecordDetail", "idCardExpiresAt", "licenseExpiresAt"])
   }, [form, isSubmitted, isPregnant, hasCriminalRecord, idCardIssuedAt, licenseIssuedAt])
 
+  useEffect(() => {
+    if (!publicMode || publicSuccessMessage) return
+
+    let idleTimeout: ReturnType<typeof setTimeout>
+    const resetAfterIdle = () => {
+      form.reset(defaultValues)
+      setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+      setDocumentCheckCarLicenseType("")
+      setPublicResetKey((current) => current + 1)
+      if (honeypotRef.current) honeypotRef.current.value = ""
+      toast.info("ล้างข้อมูลที่กรอกเนื่องจากไม่มีการใช้งาน")
+    }
+    const scheduleReset = () => {
+      clearTimeout(idleTimeout)
+      idleTimeout = setTimeout(resetAfterIdle, PUBLIC_IDLE_TIMEOUT_MS)
+    }
+
+    const activityEvents = ["pointerdown", "keydown", "input", "touchstart"] as const
+    for (const eventName of activityEvents) window.addEventListener(eventName, scheduleReset)
+    scheduleReset()
+
+    return () => {
+      clearTimeout(idleTimeout)
+      for (const eventName of activityEvents) window.removeEventListener(eventName, scheduleReset)
+    }
+  }, [defaultValues, form, publicMode, publicSuccessMessage])
+
   function save(mode: SaveMode) {
+    if (pending || ocrPending) return
     modeRef.current = mode
     void form.handleSubmit((values) => onValid(values, mode), onInvalid)()
   }
 
   function onValid(values: ApplicantInput, mode: SaveMode) {
+    if (!applicantId && !publicMode) {
+      toast.error("การเพิ่มใบสมัครทำได้จากหน้าสมัครงานสำหรับผู้สมัครเท่านั้น")
+      return
+    }
+
     startTransition(async () => {
+      const documents = new FormData()
+      if (documentChanges.applicantPhoto && (!publicMode || !documentChanges.publicAttachments.PHOTO)) {
+        documents.set("applicantPhoto", documentChanges.applicantPhoto)
+      }
+      if (documentChanges.removeApplicantPhoto) documents.set("removeApplicantPhoto", "1")
+      if (documentChanges.idCard && (!publicMode || !documentChanges.publicAttachments.ID_CARD)) {
+        documents.set("idCardDocument", documentChanges.idCard)
+      }
+      if (!publicMode && documentChanges.resume) documents.set("resumeDocument", documentChanges.resume)
+      for (const [kind, file] of Object.entries(documentChanges.publicAttachments) as [AttachmentKind, File][]) {
+        documents.set(`attachment:${kind}`, file)
+      }
+      if (documentCheckCarLicenseType) {
+        documents.set("documentCheckCarLicenseType", documentCheckCarLicenseType)
+      }
+      if (documentChanges.removeIdCard) documents.set("removeIdCard", "1")
+      if (documentChanges.removeResume) documents.set("removeResume", "1")
+      if (publicMode) documents.set("website", honeypotRef.current?.value ?? "")
+
       const result = await runAction(() =>
-        applicantId ? updateApplicant(applicantId, values, mode) : createApplicant(values, mode),
+        applicantId
+          ? updateApplicant(applicantId, values, mode, documents)
+          : submitPublicApplicant(values, documents),
       )
       if (!result.ok) {
         toast.error(result.error)
@@ -139,19 +226,64 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
         }
         return
       }
+      if (publicMode) {
+        form.reset(defaultValues)
+        setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+        setDocumentCheckCarLicenseType("")
+        setPublicResetKey((current) => current + 1)
+        if (honeypotRef.current) honeypotRef.current.value = ""
+        setPublicSuccessMessage(result.message ?? "ส่งใบสมัครเรียบร้อยแล้ว")
+        return
+      }
+
       toast.success(result.message)
+      setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
       if (mode === "submit") {
         router.push("/applicants")
         return
       }
-      // บันทึกร่าง: อยู่หน้าเดิม (ใบสมัครใหม่ย้ายไปหน้าแก้ไขของเลขที่ที่ได้)
+      // บันทึกร่าง: อยู่หน้าเดิม
       form.reset(values)
-      if (!applicantId && result.data && "id" in result.data) router.replace(`/applicants/${result.data.id}/edit`)
+      if (applicantId) router.refresh()
     })
   }
 
   function onInvalid() {
     toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง")
+  }
+
+  function applyOcrFields(fields: ApplicantOcrFields) {
+    let appliedCount = 0
+    for (const field of Object.keys(fields) as (keyof ApplicantOcrFields)[]) {
+      const suggestedValue = fields[field]
+      const currentValue = form.getValues(field)
+      if (field === "hasCarLicense" || field === "hasMotorcycleLicense") {
+        if (suggestedValue === true && currentValue === false) {
+          form.setValue(field, true, { shouldDirty: true, shouldValidate: true })
+          appliedCount += 1
+        }
+        continue
+      }
+      if (typeof suggestedValue !== "string" || !suggestedValue.trim() || typeof currentValue !== "string" || currentValue.trim()) {
+        continue
+      }
+      form.setValue(field, suggestedValue, { shouldDirty: true, shouldValidate: true })
+      appliedCount += 1
+    }
+    return appliedCount
+  }
+
+  if (publicMode && publicSuccessMessage) {
+    return (
+      <div className="mx-auto max-w-xl rounded-lg border bg-card p-6 text-center shadow-sm sm:p-8">
+        <CheckCircle2 className="mx-auto size-12 text-primary" aria-hidden="true" />
+        <h1 className="mt-4 text-xl font-bold">ส่งใบสมัครเรียบร้อยแล้ว</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{publicSuccessMessage}</p>
+        <Button type="button" size="lg" className="mt-6" onClick={() => setPublicSuccessMessage(null)}>
+          เริ่มกรอกใบสมัครใหม่
+        </Button>
+      </div>
+    )
   }
 
   return (
@@ -164,7 +296,72 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
         noValidate
         className="space-y-4 [&_input]:scroll-mt-44 [&_select]:scroll-mt-44 [&_textarea]:scroll-mt-44"
       >
-        <SectionTabs tabs={TABS} label="หมวดของใบสมัคร" />
+        {publicMode && (
+          <label aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            เว็บไซต์
+            <input ref={honeypotRef} type="text" name="website" tabIndex={-1} autoComplete="off" />
+          </label>
+        )}
+        {publicMode && (
+          <div role="tablist" aria-label="มุมมองใบสมัคร" className="grid grid-cols-2 gap-2 min-[90rem]:hidden">
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={publicView === "form"}
+              variant={publicView === "form" ? "default" : "outline"}
+              onClick={() => setPublicView("form")}
+            >
+              <PencilLine />
+              กรอกข้อมูล
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={publicView === "preview"}
+              variant={publicView === "preview" ? "default" : "outline"}
+              onClick={() => setPublicView("preview")}
+            >
+              <Eye />
+              ตัวอย่างเอกสาร
+            </Button>
+          </div>
+        )}
+        <div
+          className={cn(
+            publicMode &&
+              "grid items-start gap-4 lg:grid-cols-[minmax(12rem,0.28fr)_minmax(0,1fr)] min-[90rem]:grid-cols-[minmax(11rem,0.23fr)_minmax(0,1.1fr)_minmax(0,210mm)]",
+            publicMode && publicView === "preview" && "lg:grid-cols-1",
+          )}
+        >
+          {publicMode && (
+            <div
+              className={cn(
+                publicView === "preview" && "hidden min-[90rem]:block",
+                "lg:sticky lg:top-[calc(var(--public-header-height)+1rem)] lg:max-h-[calc(100svh-var(--public-header-height)-2rem)] lg:self-start lg:overflow-y-auto",
+              )}
+            >
+              <PublicApplicationSteps />
+            </div>
+          )}
+          <div className={cn("min-w-0 space-y-4", publicMode && publicView === "preview" && "hidden min-[90rem]:block")}>
+        <FormSection id="documents" icon={FileText} title="แนบเอกสารประกอบใบสมัคร">
+          <ApplicantDocumentUploads
+            key={publicResetKey}
+            changes={documentChanges}
+            existingIdCardUrl={existingDocuments.idCardUrl}
+            existingResumeUrl={existingDocuments.resumeUrl}
+            publicMode={publicMode}
+            honeypotRef={honeypotRef}
+            onChange={setDocumentChanges}
+            onApplyFields={applyOcrFields}
+            onReadingChange={setOcrPending}
+            documentCheckCarLicenseType={documentCheckCarLicenseType}
+            onDocumentCheckCarLicenseTypeChange={setDocumentCheckCarLicenseType}
+            disabled={pending || ocrPending}
+          />
+        </FormSection>
+
+        {!publicMode && <SectionTabs tabs={TABS} label="หมวดของใบสมัคร" />}
 
         {/* ตำแหน่งที่สมัครและข้อมูลพื้นฐาน */}
         <FormSection id="basic" icon={ClipboardList} title="ตำแหน่งที่สมัครและข้อมูลพื้นฐาน">
@@ -175,7 +372,7 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
               </FieldLabel>
               <Input id="applicantNo" value={applicantId ?? "อัตโนมัติ"} readOnly disabled />
             </Field>
-            <DateField control={control} name="appliedAt" label="วันที่สมัคร" className="@4xl:col-span-6" />
+            <DateField control={control} name="appliedAt" label="วันที่สมัคร" readOnly className="@4xl:col-span-6" />
             <SelectField
               control={control}
               name="position"
@@ -218,6 +415,21 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
               autoComplete="off"
               className="@4xl:col-span-5"
             />
+            {!publicMode && (
+              <ApplicantPhotoUpload
+                key={publicResetKey}
+                file={documentChanges.applicantPhoto}
+                existingUrl={existingDocuments.photoUrl}
+                removed={documentChanges.removeApplicantPhoto}
+                disabled={pending || ocrPending}
+                onSelect={(file) =>
+                  setDocumentChanges((current) => ({ ...current, applicantPhoto: file, removeApplicantPhoto: false }))
+                }
+                onClearNew={() => setDocumentChanges((current) => ({ ...current, applicantPhoto: null }))}
+                onRemoveSaved={() => setDocumentChanges((current) => ({ ...current, removeApplicantPhoto: true }))}
+                onUndoRemove={() => setDocumentChanges((current) => ({ ...current, removeApplicantPhoto: false }))}
+              />
+            )}
 
             <TextField
               control={control}
@@ -229,29 +441,17 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
               maxLength={17}
               format={formatNationalId}
               parse={parseNationalId}
-              className="@4xl:col-span-6"
+              className="@4xl:col-span-8"
             />
-            <DateField control={control} name="idCardIssuedAt" label="วันที่ออกบัตร" className="@4xl:col-span-5" />
-            <DateField control={control} name="idCardExpiresAt" label="วันที่บัตรหมดอายุ" className="@4xl:col-span-5" />
-            <TextField control={control} name="addressNo" label="เลขที่" placeholder="กรอกเลขที่" className="@4xl:col-span-4" />
-            <TextField control={control} name="moo" label="หมู่ที่" placeholder="กรอกหมู่ที่" className="@4xl:col-span-4" />
-
-            <TextField control={control} name="road" label="ถนน" placeholder="กรอกชื่อถนน" className="@4xl:col-span-6" />
-            <TextField
+            <DateField control={control} name="idCardIssuedAt" label="วันที่ออกบัตร" className="@4xl:col-span-8" />
+            <DateField control={control} name="idCardExpiresAt" label="วันที่บัตรหมดอายุ" className="@4xl:col-span-8" />
+            <TextareaField
               control={control}
-              name="subdistrict"
-              label="ตำบล/แขวง"
-              placeholder="กรอกตำบล/แขวง"
-              className="@4xl:col-span-6"
-            />
-            <TextField control={control} name="district" label="อำเภอ/เขต" placeholder="กรอกอำเภอ/เขต" className="@4xl:col-span-6" />
-            <SelectField
-              control={control}
-              name="province"
-              label="จังหวัด"
-              options={PROVINCES}
-              placeholder="-- เลือกจังหวัด --"
-              className="@4xl:col-span-6"
+              name="currentAddress"
+              label="ที่อยู่ที่ติดต่อได้"
+              rows={2}
+              placeholder="กรอกที่อยู่ที่ติดต่อได้"
+              className="@4xl:col-span-24"
             />
 
             <TextField
@@ -274,6 +474,12 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
               className="@4xl:col-span-4"
             />
             <DateField control={control} name="birthDate" label="วันเกิด" className="@4xl:col-span-3" />
+            <Field className="min-w-0 gap-1.5 @4xl:col-span-2">
+              <FieldLabel htmlFor="applicantAge" className="text-[0.8rem] font-semibold">
+                อายุ (ปี)
+              </FieldLabel>
+              <Input id="applicantAge" value={age} readOnly aria-readonly="true" />
+            </Field>
             <NumberField control={control} name="weightKg" label="น้ำหนัก (กก.)" decimal className="@4xl:col-span-2" />
             <NumberField control={control} name="heightCm" label="ส่วนสูง (ซม.)" decimal className="@4xl:col-span-2" />
             <SelectField
@@ -454,6 +660,13 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
                 placeholder="ระบุโปรแกรมอื่น"
                 className="@xl:col-span-7"
               />
+              <TextField
+                control={control}
+                name="otherSkills"
+                label="อื่นๆ (ระบุ)"
+                placeholder="ระบุความสามารถพิเศษอื่น"
+                className="@xl:col-span-7"
+              />
 
               <CheckboxGroup label="ใบขับขี่" className="@xl:col-span-8">
                 <CheckboxField control={control} name="hasMotorcycleLicense" label="รถจักรยานยนต์" />
@@ -554,24 +767,54 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
           <FormSection id="consent" icon={FileText} title="เอกสารและความยินยอม">
             <ol className="space-y-2.5">
               {CONSENT_ITEMS.map((item, i) => (
-                <ConsentRow key={item.field} control={control} name={item.field} index={i + 1} text={item.text} />
+                <ConsentRow
+                  key={item.field}
+                  control={control}
+                  name={item.field}
+                  index={i + 1}
+                  text={item.text}
+                  publicMode={publicMode}
+                />
               ))}
             </ol>
           </FormSection>
 
+          <FormSection id="declaration" icon={FileText} title="คำรับรองและลายมือชื่อผู้สมัคร">
+            <p className="text-sm leading-7 indent-8">
+              ข้าพเจ้าขอรับรองว่า ข้อความที่กล่าวไว้ข้างต้นทั้งหมดนี้ เป็นความจริงทุกประการ
+              หากตรวจพบภายหลังว่าข้อมูลใดไม่ตรงกับความจริง ข้าพเจ้ายินยอมให้บริษัทเลิกจ้างได้ทันที
+              โดยข้าพเจ้าจะไม่เรียกร้องสิทธิประโยชน์ใด ๆ
+              และยินยอมให้บริษัทใช้ข้อมูลของข้าพเจ้าเพื่อประโยชน์ในการสมัครงานเท่านั้น
+            </p>
+            <div className="mt-4 grid gap-3 @md:grid-cols-2">
+              <TextField control={control} name="applicantSignature" label="ลงชื่อผู้สมัคร" placeholder="กรอกชื่อผู้สมัคร" />
+              <DateField control={control} name="signatureDate" label="วันที่ลงลายมือชื่อ" />
+            </div>
+          </FormSection>
+
           {/* ปุ่มท้ายฟอร์ม */}
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-            <Link href="/applicants" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-10 px-4")}>
-              <X />
-              ยกเลิก
-            </Link>
-            <ResetButton onConfirm={() => form.reset()} disabled={pending} />
-            {canSaveDraft && (
+          <div className={publicMode ? "flex justify-end" : "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end"}>
+            {!publicMode && (
+              <>
+                <Link href="/applicants" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-10 px-4")}>
+                  <X />
+                  ยกเลิก
+                </Link>
+                <ResetButton
+                  onConfirm={() => {
+                    form.reset()
+                    setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+                  }}
+                  disabled={pending || ocrPending}
+                />
+              </>
+            )}
+            {!publicMode && canSaveDraft && (
               <Button
                 type="button"
                 variant="outline"
                 size="lg"
-                disabled={pending}
+                disabled={pending || ocrPending}
                 onClick={() => save("draft")}
                 className="h-10 border-primary px-4 text-primary hover:bg-secondary hover:text-primary"
               >
@@ -579,15 +822,49 @@ export function ApplicantForm({ applicantId, canSaveDraft = true, defaultValues 
                 บันทึกร่าง
               </Button>
             )}
-            <Button type="submit" size="lg" disabled={pending} className="h-10 px-4">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={pending || ocrPending}
+              className={cn(
+                "h-10 px-4",
+                publicMode && "public-application-submit bg-brand-navy text-primary-foreground",
+              )}
+            >
               <Save />
               {pending ? "กำลังบันทึก..." : "บันทึกใบสมัคร"}
             </Button>
           </div>
         </div>
+          </div>
+          {publicMode && (
+            <aside
+              className={cn(
+                publicView === "form" &&
+                  "hidden min-[90rem]:sticky min-[90rem]:top-[calc(var(--public-header-height)+1rem)] min-[90rem]:block min-[90rem]:max-h-[calc(100svh-var(--public-header-height)-2rem)] min-[90rem]:overflow-y-auto",
+              )}
+            >
+              <ApplicantLivePreview control={control} photoFile={documentChanges.applicantPhoto} />
+            </aside>
+          )}
+        </div>
       </form>
     </RequiredFieldsProvider>
   )
+}
+
+function calculateAge(birthDate: string | undefined) {
+  if (!birthDate) return ""
+  const [year, month, day] = birthDate.split("-").map(Number)
+  if (!year || !month || !day) return ""
+
+  const birth = new Date(year, month - 1, day)
+  if (birth.getFullYear() !== year || birth.getMonth() !== month - 1 || birth.getDate() !== day) return ""
+
+  const today = new Date()
+  let age = today.getFullYear() - year
+  if (today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day)) age -= 1
+  return age >= 0 ? String(age) : ""
 }
 
 /** กลุ่มช่องติ๊กที่มีหัวข้อเดียว (เช่น คอมพิวเตอร์: Word Excel PowerPoint) */
@@ -602,18 +879,19 @@ function CheckboxGroup({ label, className, children }: { label: string; classNam
 
 /**
  * ความยินยอม 1 ข้อ: ติ๊ก = ยินยอม, เอาติ๊กออก = ยังไม่ระบุ
- * หรือเลือกจากรายการ (ยินยอม / ไม่ยินยอม) ทั้งสองแบบเก็บในช่องเดียวกัน
  */
 function ConsentRow({
   control,
   name,
   index,
   text,
+  publicMode,
 }: {
   control: Control<ApplicantFormInput, unknown, ApplicantInput>
   name: (typeof CONSENT_ITEMS)[number]["field"]
   index: number
   text: string
+  publicMode: boolean
 }) {
   const selectId = `${name}-select`
   return (
@@ -621,7 +899,12 @@ function ConsentRow({
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 @2xl:grid-cols-[auto_minmax(0,1fr)_11rem] @2xl:items-center">
+        <li
+          className={cn(
+            "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2",
+            !publicMode && "@2xl:grid-cols-[auto_minmax(0,1fr)_11rem] @2xl:items-center",
+          )}
+        >
           <Checkbox
             id={name}
             checked={field.value === "ยินยอม"}
@@ -633,30 +916,32 @@ function ConsentRow({
             <span className="font-semibold">{index}. </span>
             {text}
           </label>
-          <div className="col-start-2 @2xl:col-start-3">
-            <NativeSelect
-              id={selectId}
-              name={field.name}
-              ref={field.ref}
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-              aria-label={`ความยินยอมข้อ ${index}`}
-              aria-invalid={fieldState.invalid}
-              className={cn("w-full", field.value === "" && "[&_select]:text-muted-foreground")}
-            >
-              <NativeSelectOption value="">-- เลือก --</NativeSelectOption>
-              {field.value !== "" && !(CONSENT_OPTIONS as readonly string[]).includes(field.value) && (
-                <NativeSelectOption value={field.value}>{field.value}</NativeSelectOption>
-              )}
-              {CONSENT_OPTIONS.map((o) => (
-                <NativeSelectOption key={o} value={o}>
-                  {o}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <FieldError errors={[fieldState.error]} className="text-xs" />
-          </div>
+          {!publicMode && (
+            <div className="col-start-2 @2xl:col-start-3">
+              <NativeSelect
+                id={selectId}
+                name={field.name}
+                ref={field.ref}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                aria-label={`ความยินยอมข้อ ${index}`}
+                aria-invalid={fieldState.invalid}
+                className={cn("w-full", field.value === "" && "[&_select]:text-muted-foreground")}
+              >
+                <NativeSelectOption value="">-- เลือก --</NativeSelectOption>
+                {field.value !== "" && !(CONSENT_OPTIONS as readonly string[]).includes(field.value) && (
+                  <NativeSelectOption value={field.value}>{field.value}</NativeSelectOption>
+                )}
+                {CONSENT_OPTIONS.map((o) => (
+                  <NativeSelectOption key={o} value={o}>
+                    {o}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <FieldError errors={[fieldState.error]} className="text-xs" />
+            </div>
+          )}
         </li>
       )}
     />

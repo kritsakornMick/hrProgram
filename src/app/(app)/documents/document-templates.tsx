@@ -15,6 +15,7 @@ import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { SITE } from "@/lib/site"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
+import { ApplicantApplicationDocument } from "./applicant-application-document"
 
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number]
 
@@ -25,6 +26,7 @@ export type FullApplicantDocumentData = {
   expectedSalary: string | null
   fullNameTh: string
   fullNameEn: string | null
+  applicantPhotoUrl: string | null
   nationalId: string | null
   idCardIssuedAt: Date | null
   idCardExpiresAt: Date | null
@@ -34,6 +36,7 @@ export type FullApplicantDocumentData = {
   ethnicity: string | null
   nationality: string | null
   religion: string | null
+  currentAddress: string | null
   addressNo: string | null
   moo: string | null
   road: string | null
@@ -42,18 +45,47 @@ export type FullApplicantDocumentData = {
   province: string | null
   homePhone: string | null
   mobilePhone: string | null
+  livingWith: string | null
+  residencePhone: string | null
+  fatherName: string | null
+  fatherOccupation: string | null
+  motherName: string | null
+  motherOccupation: string | null
+  siblingsCount: number | null
+  birthOrder: number | null
   maritalStatus: string | null
   spouseName: string | null
+  spousePhone: string | null
+  childrenCount: number | null
+  isPregnant: boolean
+  pregnancyMonths: number | null
   militaryStatus: string | null
   educationLevel: string | null
   lastInstitution: string | null
+  institutionProvince: string | null
   major: string | null
   gpa: string | null
   graduationYear: string | null
+  languageSkills: string | null
+  languageDetail: string | null
+  thaiTypingWpm: number | null
+  englishTypingWpm: number | null
+  canUseWord: boolean
+  canUseExcel: boolean
+  canUsePowerpoint: boolean
+  otherComputerSkills: string | null
+  otherSkills: string | null
+  hasMotorcycleLicense: boolean
+  hasCarLicense: boolean
+  carLicenseType: string | null
+  licenseIssuedAt: Date | null
+  licenseExpiresAt: Date | null
   lastEmployer: string | null
   lastPosition: string | null
   lastSalary: string | null
+  lastWorkDuration: string | null
   leavingReason: string | null
+  jobSource: string | null
   emergencyContactName: string | null
   emergencyContactRelation: string | null
   emergencyContactPhone: string | null
@@ -63,6 +95,8 @@ export type FullApplicantDocumentData = {
   consentHealthCheck: string | null
   consentIdentity: string | null
   consentReference: string | null
+  applicantSignature: string | null
+  signatureDate: Date | null
   latestDocCheck: {
     id: number
     checkedAt: Date | null
@@ -189,11 +223,6 @@ function SignaturePair({
       ))}
     </div>
   )
-}
-
-/** หัวข้อย่อยในเอกสาร (ตัวหนา ขีดเส้นใต้) */
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="mt-[0.8em] font-bold underline underline-offset-[0.2em]">{children}</p>
 }
 
 /** ช่องทำเครื่องหมายในเอกสาร */
@@ -387,106 +416,16 @@ export function DocumentPreviewSheet({
   const position = interview?.position || applicant.position
   const appliedAt = formatThaiDateFull(applicant.appliedAt)
 
+  if (docType === "ใบสมัครงาน") {
+    const applicationDocument = <ApplicantApplicationDocument applicant={applicant} size={sheetSize} />
+    return isPrint ? applicationDocument : <A4Frame className={frameClassName}>{applicationDocument}</A4Frame>
+  }
+
   const sheet = (
     <A4Sheet size={sheetSize} className="[overflow-wrap:anywhere]">
       <DocTitle>{docType}</DocTitle>
 
       <div className="leading-[1.75]">
-        {docType === "ใบสมัครงาน" && (
-          <>
-            <div className="ml-auto w-fit">
-              <p>
-                วันที่สมัคร
-                <Blank value={appliedAt} width={10} />
-              </p>
-            </div>
-            <SectionTitle>ข้อมูลส่วนตัว</SectionTitle>
-            <p>
-              ตำแหน่งที่สมัคร
-              <Blank value={applicant.position} width={14} />
-              เงินเดือนที่ต้องการ
-              <Blank value={applicant.expectedSalary ? formatMoney(applicant.expectedSalary) : ""} width={7} />
-              บาท
-            </p>
-            <p>
-              ชื่อ-สกุล (ไทย)
-              <Blank value={applicant.fullNameTh} width={14} />
-              (อังกฤษ)
-              <Blank value={applicant.fullNameEn} width={13} />
-            </p>
-            <p>
-              เลขประจำตัวประชาชน
-              <Blank value={nationalId} width={11} />
-              วันเกิด
-              <Blank value={formatThaiDateFull(applicant.birthDate)} width={10} />
-            </p>
-            <p>
-              เชื้อชาติ
-              <Blank value={applicant.ethnicity} width={5} />
-              สัญชาติ
-              <Blank value={applicant.nationality} width={5} />
-              ศาสนา
-              <Blank value={applicant.religion} width={5} />
-              โทรศัพท์มือถือ
-              <Blank value={applicant.mobilePhone} width={8} />
-            </p>
-            <p>
-              ที่อยู่ปัจจุบัน
-              <Blank value={applicantAddress} width={32} />
-            </p>
-
-            <SectionTitle>ประวัติการศึกษาและการทำงาน</SectionTitle>
-            <p>
-              ระดับการศึกษา
-              <Blank value={applicant.educationLevel} width={8} />
-              สถานศึกษา
-              <Blank value={applicant.lastInstitution} width={16} />
-            </p>
-            <p>
-              สาขาวิชา
-              <Blank value={applicant.major} width={12} />
-              เกรด
-              <Blank value={applicant.gpa} width={4} />
-              ปีที่สำเร็จการศึกษา
-              <Blank value={applicant.graduationYear} width={5} />
-            </p>
-            <p>
-              สถานที่ทำงานล่าสุด
-              <Blank value={applicant.lastEmployer} width={14} />
-              ตำแหน่ง
-              <Blank value={applicant.lastPosition} width={10} />
-            </p>
-
-            <SectionTitle>บุคคลติดต่อกรณีฉุกเฉิน</SectionTitle>
-            <p>
-              ชื่อ-สกุล
-              <Blank value={applicant.emergencyContactName} width={14} />
-              ความสัมพันธ์
-              <Blank value={applicant.emergencyContactRelation} width={6} />
-              โทรศัพท์
-              <Blank value={applicant.emergencyContactPhone} width={8} />
-            </p>
-
-            <SectionTitle>ประวัติการต้องโทษคดีอาญา</SectionTitle>
-            <div className="grid grid-cols-2">
-              <Check checked={!applicant.hasCriminalRecord}>ไม่เคยต้องโทษคดีอาญา</Check>
-              <Check checked={applicant.hasCriminalRecord}>
-                เคยต้องโทษ (ระบุ)
-                <Blank value={applicant.hasCriminalRecord ? applicant.criminalRecordDetail : ""} width={10} />
-              </Check>
-            </div>
-
-            <p className="mt-[0.8em] indent-[3em]">
-              ข้าพเจ้าขอรับรองว่าข้อความข้างต้นทั้งหมดเป็นความจริงทุกประการ หากปรากฏภายหลังว่าข้อความใดไม่เป็นความจริง
-              ข้าพเจ้ายินยอมให้บริษัทเลิกจ้างได้ทันทีโดยไม่เรียกร้องค่าชดเชยใดๆ
-            </p>
-            <SignaturePair
-              left={{ role: "ผู้สมัครงาน", name: applicant.fullNameTh }}
-              right={{ role: "เจ้าหน้าที่ฝ่ายบุคคล", name: docCheck?.checkedByName }}
-            />
-          </>
-        )}
-
         {docType === "เอกสารแนบใบสมัคร" && (
           <>
             {!docCheck && <MissingRecordBanner message="ผู้สมัครรายนี้ยังไม่มีรายการตรวจเอกสารสมัครงาน" isPrint={isPrint} />}

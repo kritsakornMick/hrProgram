@@ -1,4 +1,4 @@
-import { FileText, Pencil, Plus, Search } from "lucide-react"
+import { FileText, Pencil, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
@@ -35,7 +35,7 @@ const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
  * หน้ารายการใบสมัครงาน (#4)
  * - ค้นหาด้วยชื่อ เลขบัตร หรือเบอร์มือถือ (?q=) แบ่งหน้าละ 20 รายการ (?page=)
  * - เลขบัตรในตารางซ่อนเหลือ 3 ตัวท้าย (PDPA)
- * - admin/hr เพิ่ม/แก้/ลบได้ viewer ดูรายการอย่างเดียว
+ * - แสดงเฉพาะใบสมัครที่ส่งแล้ว; admin/hr แก้/ลบได้ viewer ดูรายการอย่างเดียว
  */
 export default async function ApplicantsPage({ searchParams }: PageProps<"/applicants">) {
   const user = await requireUser()
@@ -45,18 +45,21 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
   const digits = query.replace(/[\s-]/g, "")
   const nationalId = nationalIdSearchTerm(query)
 
-  const where: Prisma.ApplicantWhereInput | undefined = query
-    ? {
-        OR: [
+  const where: Prisma.ApplicantWhereInput = {
+    isDraft: false,
+    ...(query
+      ? {
+          OR: [
           { fullNameTh: { contains: query, mode: "insensitive" } },
           { fullNameEn: { contains: query, mode: "insensitive" } },
           { mobilePhone: { contains: query } },
           // เบอร์โทรพิมพ์แบบมีขีดหรือเว้นวรรคก็ค้นเจอ ส่วนเลขบัตรต้องครบ 13 หลัก (ดู nationalIdSearchTerm)
           ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
           ...(nationalId ? [{ nationalId }] : []),
-        ],
-      }
-    : undefined
+          ],
+        }
+      : {}),
+  }
 
   const total = await db.applicant.count({ where })
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -87,15 +90,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
       <PageHeader
         icon={FileText}
         title="ใบสมัครงาน"
-        description="บันทึกและค้นหาใบสมัครงาน (Application Form)"
-        actions={
-          canEdit && (
-            <Link href="/applicants/new" className={buttonVariants()}>
-              <Plus />
-              เพิ่มใบสมัคร
-            </Link>
-          )
-        }
+        description="รายการใบสมัครที่ผู้สมัครส่งเข้ามา"
       />
 
       <Card>

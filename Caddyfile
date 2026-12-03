@@ -4,9 +4,9 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 
-	# รูปพนักงาน + ลายเซ็นรวมกันไม่เกิน 11 MB (ดู next.config.ts serverActions.bodySizeLimit)
+	# เผื่อ multipart overhead จากไฟล์แนบสูงสุด 15 MB (ดู next.config.ts serverActions.bodySizeLimit)
 	request_body {
-		max_size 12MB
+		max_size 17MB
 	}
 
 	header {

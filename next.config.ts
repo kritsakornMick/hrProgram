@@ -12,8 +12,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // ค่าเริ่มต้น 1 MB ไม่พอสำหรับรูปจากมือถือ: รูปพนักงาน + ลายเซ็น รูปละไม่เกิน 5 MB (ดู src/lib/upload-rules.ts)
-      bodySizeLimit: "11mb",
+      // เอกสารประกอบใบสมัครสูงสุด 9 ไฟล์และเรซูเม่ รวมกันได้ 50 MB บวก multipart overhead
+      bodySizeLimit: "52mb",
     },
   },
   turbopack: {

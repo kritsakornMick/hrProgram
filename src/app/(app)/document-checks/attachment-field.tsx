@@ -56,6 +56,7 @@ export function AttachmentField({
   const shownType = showNew ? (value.file?.type ?? "") : (existing?.mimeType ?? "")
   const shownName = showNew ? (value.file?.name ?? "") : (existing?.name ?? "")
   const isImage = isImageType(shownType)
+  const isPdf = shownType === "application/pdf"
 
   // คืนหน่วยความจำของ URL ตัวอย่างเมื่อเปลี่ยนไฟล์หรือออกจากหน้า
   useEffect(() => {
@@ -111,7 +112,7 @@ export function AttachmentField({
           ) : (
             <a href={shownUrl} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", size: "sm" })}>
               <FileText className="size-3.5" />
-              เปิด PDF
+              {isPdf ? "เปิด PDF" : "เปิดเอกสาร"}
             </a>
           ))}
 

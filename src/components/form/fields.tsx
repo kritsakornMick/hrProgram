@@ -263,6 +263,7 @@ function ThaiDateInput({
   onBlur,
   inputRef,
   disabled,
+  readOnly,
   invalid,
 }: {
   id: string
@@ -272,6 +273,7 @@ function ThaiDateInput({
   onBlur: () => void
   inputRef: React.Ref<HTMLInputElement>
   disabled?: boolean
+  readOnly?: boolean
   invalid: boolean
 }) {
   // ระหว่างพิมพ์เก็บข้อความไว้ก่อน (null = แสดงจากค่าในฟอร์ม)
@@ -300,13 +302,14 @@ function ThaiDateInput({
           onBlur()
         }}
         disabled={disabled}
+        readOnly={readOnly}
         aria-invalid={invalid}
         className="pr-9"
       />
       <button
         type="button"
         aria-label="เลือกวันที่จากปฏิทิน"
-        disabled={disabled}
+        disabled={disabled || readOnly}
         onClick={() => pickerRef.current?.showPicker()}
         className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
       >
@@ -319,6 +322,7 @@ function ThaiDateInput({
         tabIndex={-1}
         aria-hidden="true"
         value={ISO_DATE.test(value) ? value : ""}
+        disabled={disabled || readOnly}
         onChange={(e) => {
           setDraft(null)
           onChange(e.target.value)
@@ -337,9 +341,10 @@ export function DateField<T extends FieldValues, TContext = unknown, TTransforme
   description,
   required,
   disabled,
+  readOnly,
   layout,
   className,
-}: BaseProps<T, string | null, TContext, TTransformedValues>) {
+}: BaseProps<T, string | null, TContext, TTransformedValues> & { readOnly?: boolean }) {
   return (
     <Controller
       control={control}
@@ -363,6 +368,7 @@ export function DateField<T extends FieldValues, TContext = unknown, TTransforme
             onBlur={field.onBlur}
             inputRef={field.ref}
             disabled={disabled}
+            readOnly={readOnly}
             invalid={fieldState.invalid}
           />
         </FieldShell>
