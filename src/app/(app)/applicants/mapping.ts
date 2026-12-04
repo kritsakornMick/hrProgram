@@ -31,16 +31,17 @@ export function toApplicantData(d: ApplicantInput) {
     ...columns
   } = d
   const parsedAddress = splitApplicantAddress(currentAddress)
+  const pickAddress = (typed: string, parsed: string) => typed.trim() || parsed || null
 
   return {
     ...emptyToNull(columns),
     currentAddress: currentAddress.trim() || null,
-    addressNo: parsedAddress.addressNo || null,
-    moo: parsedAddress.moo || null,
+    addressNo: pickAddress(d.addressNo, parsedAddress.addressNo),
+    moo: pickAddress(d.moo, parsedAddress.moo),
     road: parsedAddress.road || null,
-    subdistrict: parsedAddress.subdistrict || null,
-    district: parsedAddress.district || null,
-    province: parsedAddress.province || null,
+    subdistrict: pickAddress(d.subdistrict, parsedAddress.subdistrict),
+    district: pickAddress(d.district, parsedAddress.district),
+    province: pickAddress(d.province, parsedAddress.province),
     fullNameTh: composeFullNameTh(titleTh, firstNameTh, lastNameTh),
     fullNameEn: composeFullNameEn(titleTh, firstNameEn, lastNameEn) || null,
     languageDetail:

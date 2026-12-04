@@ -82,10 +82,10 @@ export type ApplicantOcrDocumentText = {
 type ApplicantOcrTextField = Exclude<keyof ApplicantOcrFields, "hasCarLicense" | "hasMotorcycleLicense">
 
 const HOUSE_REGISTRATION_PATTERN =
-  /สำเนาทะเบียนบ้าน|ทะเบียนบ้าน|ท\.?\s*ร\.?\s*14|เลขรหัสประจำบ้าน|รายการบุคคลในบ้าน|เจ้าบ้าน|ย้ายเข้า|ย้ายออก/u
+  /สำเนาทะเบียนบ้าน|ท\.?\s*ร\.?\s*14|เลขรหัสประจำบ้าน|รายการบุคคลในบ้าน|เจ้าบ้าน|ย้ายเข้า|ย้ายออก/u
 
 const NON_ID_CARD_DOCUMENT_PATTERNS = [
-  HOUSE_REGISTRATION_PATTERN,
+  /ทะเบียนบ้าน|ท\.?\s*ร\.?\s*14|เลขรหัสประจำบ้าน|รายการบุคคลในบ้าน|เจ้าบ้าน|ย้ายเข้า|ย้ายออก/u,
   /ใบสำคัญแสดงการตรวจเลือก|สด\.?\s*43|สด\.?\s*9|ผ่านการเกณฑ์ทหาร|ยกเว้นการเกณฑ์ทหาร/u,
   /ใบอนุญาตขับ(?:ขี่)?รถ|driving\s+licen[cs]e/iu,
   /ใบปริญญา|ปริญญาบัตร|หนังสือรับรองวุฒิ|ระเบียนแสดงผลการเรียน|transcript|certificate\s+of\s+graduation/iu,
