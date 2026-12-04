@@ -16,6 +16,7 @@ const FOLDER_RULES: Record<string, { roles: readonly Role[]; auditEntity?: "appl
   staff: { roles: ["admin", "hr", "viewer"] },
   "document-checks": { roles: ["admin", "hr"], auditEntity: "document_attachment" },
   applicants: { roles: ["admin", "hr"], auditEntity: "applicant" },
+  "public-applications": { roles: ["admin", "hr"], auditEntity: "applicant" },
 }
 
 const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
