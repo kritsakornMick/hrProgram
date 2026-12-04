@@ -111,7 +111,7 @@ const CLEAR_ID_CARD_HEADER_PATTERNS = [
  * ไม่นับทะเบียนบ้าน วุฒิการศึกษา เอกสารทหาร หรือใบขับขี่
  */
 export function looksLikeIdCardDocument(text: string, options?: { isIdCardSlot?: boolean }): boolean {
-  const normalized = normalizeThaiDigits(text.normalize("NFC"))
+  const normalized = normalizeThaiDigits(normalizeThaiOcrText(text))
   if (!normalized.trim()) return false
   if (NON_ID_CARD_DOCUMENT_PATTERNS.some((pattern) => pattern.test(normalized))) {
     return false
@@ -123,7 +123,16 @@ export function looksLikeIdCardDocument(text: string, options?: { isIdCardSlot?:
 
 function isHouseRegistrationDocument(document: ApplicantOcrDocumentText) {
   if (document.kind === "HOUSE_REGISTRATION") return true
-  return HOUSE_REGISTRATION_PATTERN.test(normalizeThaiDigits(document.text.normalize("NFC")))
+  return HOUSE_REGISTRATION_PATTERN.test(normalizeThaiDigits(normalizeThaiOcrText(document.text)))
+}
+
+/**
+ * Tesseract มักแยกสระ "ำ" เป็น "ํ" + "า" (เช่น "บัตรประจําตัวประชาชน") ซึ่งดูเหมือนกันบนจอ
+ * แต่คำค้นที่พิมพ์ด้วย "ำ" ตามปกติจะจับไม่ได้ จึงรวมกลับเป็น "ำ" ก่อนอ่าน
+ * รองรับวรรณยุกต์ที่อยู่คั่นกลางด้วย เช่น "นํ้า" → "น้ำ"
+ */
+export function normalizeThaiOcrText(text: string) {
+  return text.normalize("NFC").replace(/ํ([่-๋]?)า/gu, "$1ำ")
 }
 
 export function parseApplicantOcrDocuments(documents: ApplicantOcrDocumentText[]): ApplicantOcrFields {
@@ -131,7 +140,8 @@ export function parseApplicantOcrDocuments(documents: ApplicantOcrDocumentText[]
   const houseRegistrationTexts: string[] = []
   const otherDocumentTexts: string[] = []
 
-  for (const document of documents) {
+  for (const rawDocument of documents) {
+    const document = { ...rawDocument, text: normalizeThaiOcrText(rawDocument.text) }
     const isIdCardSlot = Boolean(document.isIdCard || document.kind === "ID_CARD")
     if (looksLikeIdCardDocument(document.text, { isIdCardSlot })) {
       idCardTexts.push(document.text)
@@ -161,7 +171,9 @@ export function parseApplicantOcrDocuments(documents: ApplicantOcrDocumentText[]
   return fields
 }
 
-export function parseApplicantOcrTexts(idCardText: string, resumeText: string): ApplicantOcrFields {
+export function parseApplicantOcrTexts(rawIdCardText: string, rawResumeText: string): ApplicantOcrFields {
+  const idCardText = normalizeThaiOcrText(rawIdCardText)
+  const resumeText = normalizeThaiOcrText(rawResumeText)
   const hasVerifiedIdCard = idCardText.trim().length > 0 && looksLikeIdCardDocument(idCardText, { isIdCardSlot: true })
   const idCardFields = hasVerifiedIdCard ? parseIdCardText(idCardText) : {}
   const resumeFields = resumeText.trim().length > 0 ? parseNonIdDocumentText(resumeText) : {}

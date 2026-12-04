@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
+import { normalizeThaiOcrText, parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
 
 describe("parseApplicantOcrTexts", () => {
   it("extracts labelled Thai identity-card fields and converts Buddhist dates", () => {
@@ -242,5 +242,51 @@ describe("parseApplicantOcrTexts", () => {
       hasCarLicense: true,
       hasMotorcycleLicense: true,
     })
+  })
+})
+
+describe("normalizeThaiOcrText", () => {
+  it("joins a split sara am back into one character", () => {
+    expect(normalizeThaiOcrText("บัตรประจําตัวประชาชน")).toBe("บัตรประจำตัวประชาชน")
+    // วรรณยุกต์อยู่ก่อนหรือหลังนิคหิตก็ได้ผลเดียวกัน
+    expect(normalizeThaiOcrText("น้ํา")).toBe("น้ำ")
+    expect(normalizeThaiOcrText("นํ้า")).toBe("น้ำ")
+    expect(normalizeThaiOcrText("ทำงาน น้ำ")).toBe("ทำงาน น้ำ")
+  })
+
+  it("recognises an ID card in the photo slot when OCR splits sara am in the header", () => {
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "รูปถ่าย",
+        kind: "PHOTO",
+        text: [
+          "บัตรประจําตัวประชาชน",
+          "ชื่อตัวและชื่อสกุล นาย ทดสอบ ระบบ",
+          "เกิดวันที่ 15 ต.ค. 2534",
+        ].join("\n"),
+      },
+    ])
+
+    expect(fields).toMatchObject({ titleTh: "นาย", firstNameTh: "ทดสอบ", lastNameTh: "ระบบ", birthDate: "1991-10-15" })
+  })
+
+  it("still keeps a split-sara-am house registration out of the ID card fields", () => {
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "บัตรประชาชน",
+        kind: "ID_CARD",
+        isIdCard: true,
+        text: [
+          "สําเนาทะเบียนบ้าน",
+          "ชื่อตัวและชื่อสกุล นาย บิดา สมมติ",
+          "เกิดวันที่ 1 มกราคม 2500",
+          "ที่อยู่: บ้านเลขที่ 12 หมู่ 3 ตำบลตัวอย่าง อำเภอเมือง จังหวัดกรุงเทพมหานคร",
+        ].join("\n"),
+      },
+    ])
+
+    expect(fields.firstNameTh).toBeUndefined()
+    expect(fields.birthDate).toBeUndefined()
+    expect(fields.currentAddress).toContain("บ้านเลขที่ 12")
   })
 })
