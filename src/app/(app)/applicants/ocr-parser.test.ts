@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
+import { looksLikeIdCardDocument, parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
 
 describe("parseApplicantOcrTexts", () => {
   it("extracts labelled Thai identity-card fields and converts Buddhist dates", () => {
@@ -242,5 +242,46 @@ describe("parseApplicantOcrTexts", () => {
       hasCarLicense: true,
       hasMotorcycleLicense: true,
     })
+  })
+
+  it("does not treat house registration (ท.ร. 14) as an ID card or copy another household member's personal data", () => {
+    const houseRegistrationText = [
+      "สำเนาทะเบียนบ้าน (ท.ร. 14)",
+      "เลขรหัสประจำบ้าน 1001-123456-7",
+      "ที่อยู่: บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครศรีธรรมราช",
+      "รายการบุคคลในบ้าน",
+      "ชื่อตัวและชื่อสกุล นางสมหญิง เจ้าบ้าน",
+      "เลขประจำตัวประชาชน 1-1001-00001-01-2",
+      "เกิดวันที่ 10 พฤษภาคม 2510",
+      "บิดา: นายสมชาย ใจดี",
+      "มารดา: นางสมศรี ใจดี",
+    ].join("\n")
+
+    expect(looksLikeIdCardDocument(houseRegistrationText, { isIdCardSlot: true })).toBe(false)
+
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "บัตรประชาชน",
+        isIdCard: true,
+        kind: "ID_CARD",
+        text: houseRegistrationText,
+      },
+    ])
+
+    expect(fields).toMatchObject({
+      currentAddress: "บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครศรีธรรมราช",
+      addressNo: "99/1",
+      moo: "5",
+      subdistrict: "ทุ่งสง",
+      district: "ทุ่งสง",
+      province: "นครศรีธรรมราช",
+    })
+    expect(fields.nationalId).toBeUndefined()
+    expect(fields.titleTh).toBeUndefined()
+    expect(fields.firstNameTh).toBeUndefined()
+    expect(fields.lastNameTh).toBeUndefined()
+    expect(fields.birthDate).toBeUndefined()
+    expect(fields.fatherName).toBeUndefined()
+    expect(fields.motherName).toBeUndefined()
   })
 })
