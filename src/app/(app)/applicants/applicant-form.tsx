@@ -453,6 +453,42 @@ export function ApplicantForm({
               placeholder="กรอกที่อยู่ที่ติดต่อได้"
               className="@4xl:col-span-24"
             />
+            <TextField
+              control={control}
+              name="addressNo"
+              label="บ้านเลขที่"
+              placeholder="เช่น 123/4"
+              className="@4xl:col-span-4"
+            />
+            <TextField
+              control={control}
+              name="moo"
+              label="หมู่ที่"
+              placeholder="เช่น 5"
+              className="@4xl:col-span-3"
+            />
+            <TextField
+              control={control}
+              name="subdistrict"
+              label="ตำบล / แขวง"
+              placeholder="กรอกตำบล/แขวง"
+              className="@4xl:col-span-5"
+            />
+            <TextField
+              control={control}
+              name="district"
+              label="อำเภอ / เขต"
+              placeholder="กรอกอำเภอ/เขต"
+              className="@4xl:col-span-6"
+            />
+            <SelectField
+              control={control}
+              name="province"
+              label="จังหวัด"
+              options={PROVINCES}
+              placeholder="-- เลือกจังหวัด --"
+              className="@4xl:col-span-6"
+            />
 
             <TextField
               control={control}

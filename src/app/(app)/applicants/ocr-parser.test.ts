@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
+import { looksLikeIdCardDocument, parseApplicantOcrDocuments, parseApplicantOcrTexts } from "./ocr-parser"
 
 describe("parseApplicantOcrTexts", () => {
   it("extracts labelled Thai identity-card fields and converts Buddhist dates", () => {
@@ -241,6 +241,125 @@ describe("parseApplicantOcrTexts", () => {
       militaryStatus: "ผ่านการเกณฑ์ทหารแล้ว",
       hasCarLicense: true,
       hasMotorcycleLicense: true,
+    })
+  })
+
+  it.each(["ท.ร. 14", "เลขรหัสประจำบ้าน 7301-123456-7"])(
+    "rejects a house registration identified only by %s even in the ID-card slot",
+    (marker) => {
+      const houseRegistrationText = [
+        marker,
+        "ที่อยู่: บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครราชสีมา",
+        "เลขประจำตัวประชาชน 4 0000 00000 00 3",
+        "ชื่อตัวและชื่อสกุล นางสมาชิก คนอื่น",
+        "เกิดวันที่ 10 พฤษภาคม 2510",
+      ].join("\n")
+
+      expect(looksLikeIdCardDocument(houseRegistrationText, { isIdCardSlot: true })).toBe(false)
+      expect(looksLikeIdCardDocument(houseRegistrationText)).toBe(false)
+
+      const fields = parseApplicantOcrDocuments([
+        {
+          label: "บัตรประชาชน",
+          isIdCard: true,
+          kind: "ID_CARD",
+          text: houseRegistrationText,
+        },
+      ])
+
+      expect(fields).toMatchObject({
+        currentAddress: "บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครราชสีมา",
+        addressNo: "99/1",
+        moo: "5",
+      })
+      expect(fields.nationalId).toBeUndefined()
+      expect(fields.titleTh).toBeUndefined()
+      expect(fields.firstNameTh).toBeUndefined()
+      expect(fields.lastNameTh).toBeUndefined()
+      expect(fields.birthDate).toBeUndefined()
+    },
+  )
+
+  it("recognizes the same identity fields as an ID card when household markers are absent", () => {
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "บัตรประชาชน",
+        isIdCard: true,
+        kind: "ID_CARD",
+        text: [
+          "บัตรประจำตัวประชาชน",
+          "เลขประจำตัวประชาชน 3 0000 00000 00 5",
+          "ชื่อตัวและชื่อสกุล นายทดสอบ ผู้สมัคร",
+          "เกิดวันที่ 8 มีนาคม 2538",
+        ].join("\n"),
+      },
+    ])
+
+    expect(fields).toMatchObject({
+      nationalId: "3000000000005",
+      titleTh: "นาย",
+      firstNameTh: "ทดสอบ",
+      lastNameTh: "ผู้สมัคร",
+      birthDate: "1995-03-08",
+    })
+  })
+
+  it("keeps identity fields from a verified ID card when a house registration lists another person", () => {
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "บัตรประชาชน",
+        isIdCard: true,
+        kind: "ID_CARD",
+        text: [
+          "บัตรประจำตัวประชาชน",
+          "เลขประจำตัวประชาชน 3 0000 00000 00 5",
+          "ชื่อตัวและชื่อสกุล นายทดสอบ ผู้สมัคร",
+          "เกิดวันที่ 8 มีนาคม 2538",
+        ].join("\n"),
+      },
+      {
+        label: "ทะเบียนบ้าน",
+        kind: "HOUSE_REGISTRATION",
+        text: [
+          "ท.ร. 14",
+          "ที่อยู่: บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครราชสีมา",
+          "รายการบุคคลในบ้าน",
+          "เลขประจำตัวประชาชน 4 0000 00000 00 3",
+          "ชื่อตัวและชื่อสกุล นางสมาชิก คนอื่น",
+          "เกิดวันที่ 10 พฤษภาคม 2510",
+        ].join("\n"),
+      },
+    ])
+
+    expect(fields).toMatchObject({
+      nationalId: "3000000000005",
+      titleTh: "นาย",
+      firstNameTh: "ทดสอบ",
+      lastNameTh: "ผู้สมัคร",
+      birthDate: "1995-03-08",
+      currentAddress: "บ้านเลขที่ 99/1 หมู่ 5 ตำบลทุ่งสง อำเภอทุ่งสง จังหวัดนครราชสีมา",
+    })
+    expect(fields.firstNameTh).not.toBe("สมาชิก")
+    expect(fields.birthDate).not.toBe("1970-05-10")
+  })
+
+  it("does not treat a reference to a registered address as a house-registration document", () => {
+    const fields = parseApplicantOcrDocuments([
+      {
+        label: "เอกสารอื่น",
+        kind: "OTHER",
+        text: [
+          "ที่อยู่ตามทะเบียนบ้าน: บ้านเลขที่ 12 หมู่ 3 ตำบลตัวอย่าง อำเภอเมือง จังหวัดกรุงเทพมหานคร",
+          "มือถือ: 0801234567",
+          "ระดับการศึกษา: ปริญญาตรี",
+        ].join("\n"),
+      },
+    ])
+
+    expect(fields).toMatchObject({
+      currentAddress: "บ้านเลขที่ 12 หมู่ 3 ตำบลตัวอย่าง อำเภอเมือง จังหวัดกรุงเทพมหานคร",
+      mobilePhone: "0801234567",
+      educationLevel: "ปริญญาตรี",
     })
   })
 })
