@@ -19,6 +19,8 @@ const MAX_TEXT_CHARACTERS = 150_000
 const COMMAND_TIMEOUT_MS = 45_000
 const COMMAND_OUTPUT_LIMIT = 4 * 1024 * 1024
 const MAX_CONCURRENT_OCR_JOBS = 2
+const MAX_IMAGE_PIXELS = 25_000_000
+const MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024
 
 // เก็บตัวนับไว้ที่ globalThis เพื่อให้ทุก route/bundle ใน process เดียวกันใช้ตัวจำกัดชุดเดียวกัน
 const globalForOcr = globalThis as typeof globalThis & {
@@ -79,6 +81,95 @@ type ValidatedDocument = {
   format: ApplicantDocumentFormat
 }
 
+export async function readImageDimensions(bytes: Buffer): Promise<{ width: number; height: number } | null> {
+  if (bytes.length < 12) return null
+
+  // JPEG: SOI marker 0xFFD8, search for SOF0 (0xFFC0) or SOF2 (0xFFC2)
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2
+    while (offset < bytes.length) {
+      if (bytes[offset] !== 0xff) return null
+      const marker = bytes[offset + 1]
+      if (marker === 0xc0 || marker === 0xc2) {
+        if (offset + 9 >= bytes.length) return null
+        const height = bytes.readUInt16BE(offset + 5)
+        const width = bytes.readUInt16BE(offset + 7)
+        return { width, height }
+      }
+      if (marker === 0xd9 || marker === 0xda) break
+      if (offset + 4 >= bytes.length) return null
+      const length = bytes.readUInt16BE(offset + 2)
+      offset += 2 + length
+    }
+    return null
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A, IHDR chunk at offset 16 for width/height (Big Endian)
+  if (bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    const width = bytes.readUInt32BE(16)
+    const height = bytes.readUInt32BE(20)
+    return { width, height }
+  }
+
+  // GIF: GIF87a or GIF89a, width/height at offset 6, 8 (Little Endian)
+  if (bytes.length >= 10 && (bytes.toString("ascii", 0, 6) === "GIF87a" || bytes.toString("ascii", 0, 6) === "GIF89a")) {
+    const width = bytes.readUInt16LE(6)
+    const height = bytes.readUInt16LE(8)
+    return { width, height }
+  }
+
+  // BMP: BM, width/height at offset 18, 22 (Little Endian 32-bit int)
+  if (bytes.length >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    const width = bytes.readInt32LE(18)
+    const height = Math.abs(bytes.readInt32LE(22))
+    return { width, height }
+  }
+
+  // WebP: RIFF ... WEBP
+  if (bytes.length >= 30 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    const chunk = bytes.toString("ascii", 12, 16)
+    if (chunk === "VP8 ") {
+      if (bytes.length < 30) return null
+      return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff }
+    }
+    if (chunk === "VP8L") {
+      if (bytes.length < 25) return null
+      const bits = bytes.readUInt32LE(21)
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
+    }
+    if (chunk === "VP8X") {
+      if (bytes.length < 30) return null
+      const width = (bytes.readUIntLE(24, 3) & 0xffffff) + 1
+      const height = (bytes.readUIntLE(27, 3) & 0xffffff) + 1
+      return { width, height }
+    }
+  }
+
+  return null
+}
+
+export async function verifyDocxSecurity(bytes: Buffer): Promise<void> {
+  if (bytes.length < 22) throw new ApplicantOcrError("ไฟล์ DOCX ไม่ถูกต้องหรือเสียหาย")
+  let offset = bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
+  if (offset === -1) return
+
+  let totalUncompressedSize = 0
+  while (offset < bytes.length - 46) {
+    if (bytes[offset] !== 0x50 || bytes[offset + 1] !== 0x4b || bytes[offset + 2] !== 0x01 || bytes[offset + 3] !== 0x02) {
+      break
+    }
+    const uncompressedSize = bytes.readUInt32LE(offset + 24)
+    totalUncompressedSize += uncompressedSize
+    if (totalUncompressedSize > MAX_DOCX_UNCOMPRESSED_BYTES) {
+      throw new ApplicantOcrError("ขนาดไฟล์ภายใน DOCX ใหญ่เกินกำหนด")
+    }
+    const filenameLength = bytes.readUInt16LE(offset + 28)
+    const extraLength = bytes.readUInt16LE(offset + 30)
+    const commentLength = bytes.readUInt16LE(offset + 32)
+    offset += 46 + filenameLength + extraLength + commentLength
+  }
+}
+
 export async function extractApplicantOcrResult(input: { documents: ApplicantOcrInputDocument[] }): Promise<ApplicantOcrResult> {
   if (input.documents.length === 0) throw new ApplicantOcrError("กรุณาแนบเอกสารอย่างน้อย 1 รายการก่อนอ่านข้อมูล")
   if (input.documents.length > 9) throw new ApplicantOcrError("อ่านเอกสารได้ไม่เกิน 9 รายการต่อครั้ง")
@@ -90,6 +181,16 @@ export async function extractApplicantOcrResult(input: { documents: ApplicantOcr
     if (!document.allowPdf && (inspected.format === "pdf" || inspected.format === "docx")) {
       throw new ApplicantOcrError(`ไฟล์${document.label}: ช่องนี้รับเฉพาะไฟล์รูป`)
     }
+
+    if (inspected.format === "docx") {
+      await verifyDocxSecurity(inspected.bytes)
+    } else if (inspected.format !== "pdf") {
+      const dims = await readImageDimensions(inspected.bytes)
+      if (!dims || dims.width * dims.height > MAX_IMAGE_PIXELS) {
+        throw new ApplicantOcrError(`ไฟล์${document.label}: ขนาดรูปภาพใหญ่เกินกำหนดหรืออ่านขนาดไม่ได้`)
+      }
+    }
+
     documents.push({
       label: document.label,
       filename: `document-${index + 1}`,
@@ -172,7 +273,7 @@ async function extractScannedPdfText(
   const pdfToPpmCommand = await resolvePopplerCommand(process.env.PDFTOPPM_CMD, "pdftoppm.exe")
   await runCommand(
     pdfToPpmCommand,
-    ["-f", "1", "-l", String(MAX_PDF_PAGES + 1), "-r", isIdCardSlot ? "300" : "200", "-png", filePath, prefix],
+    ["-f", "1", "-l", String(MAX_PDF_PAGES + 1), "-scale-to", isIdCardSlot ? "3500" : "2400", "-png", filePath, prefix],
     {
       timeoutMessage: "แปลง PDF ใช้เวลานานเกินไป กรุณาลองไฟล์ที่มีขนาดเล็กลง",
       missingCommandMessage: "ไม่พบเครื่องมือ Poppler สำหรับแปลง PDF บนเซิร์ฟเวอร์",

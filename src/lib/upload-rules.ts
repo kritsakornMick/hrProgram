@@ -14,9 +14,27 @@ export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image
 /** ค่าใส่ใน <input type="file" accept> */
 export const IMAGE_ACCEPT = IMAGE_MIME_TYPES.join(",")
 
-/** ไฟล์แนบเอกสาร: รูป, PDF หรือ DOCX (ไม่รวมช่องรูปถ่ายที่รับเฉพาะรูป) */
+/** ไฟล์แนบเอกสารสำหรับหน้าหลังบ้าน (ต้องล็อกอิน): รูป, PDF หรือ DOCX */
 export const ATTACHMENT_ACCEPT =
-  `${IMAGE_ACCEPT},application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+  `${IMAGE_ACCEPT},application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+
+/** ไฟล์แนบเอกสาร: รูป หรือ PDF เท่านั้น (ไม่อนุญาต DOCX จากหน้าสมัครงานสาธารณะ /apply) */
+export const PUBLIC_ATTACHMENT_ACCEPT =
+  `${IMAGE_ACCEPT},application/pdf`
+
+/** ตรวจไฟล์แนบฝั่ง browser สำหรับหน้า /apply (ไม่อนุญาต DOCX) */
+export function checkPublicAttachmentFile(file: File, allowPdf: boolean): string | null {
+  if (isImageType(file.type)) return file.size > 40 * 1024 * 1024 ? "รูปใหญ่เกินไป (เกิน 40 MB)" : null
+  if (allowPdf && file.type === "application/pdf") {
+    return file.size > MAX_ATTACHMENT_BYTES ? "ไฟล์ PDF ต้องไม่เกิน 5 MB" : null
+  }
+  if (/\.docx$/i.test(file.name) || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+    return "ไม่อนุญาตให้อัปโหลดไฟล์ DOCX จากหน้าสมัครงานสาธารณะ กรุณาใช้ไฟล์ PDF หรือรูปภาพ"
+  }
+  return allowPdf
+    ? "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP หรือ PDF"
+    : "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP"
+}
 
 /** ไฟล์บัตรประชาชน/เรซูเม่ของผู้สมัคร */
 export const APPLICANT_DOCUMENT_ACCEPT = [

@@ -7,20 +7,16 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { compressImage } from "@/lib/compress-image"
 import {
-  ATTACHMENT_ACCEPT,
-  checkAttachmentFile,
+  checkPublicAttachmentFile,
   formatBytes,
   IMAGE_ACCEPT,
   isImageType,
   MAX_ATTACHMENT_BYTES,
+  PUBLIC_ATTACHMENT_ACCEPT,
 } from "@/lib/upload-rules"
 import { cn } from "@/lib/utils"
 import type { AttachmentSlot, ExistingAttachment } from "./attachments"
 
-/**
- * การเปลี่ยนไฟล์แนบที่ยังไม่บันทึก (บันทึกจริงตอนกดบันทึกฟอร์ม ผ่าน saveDocumentCheckAttachment)
- * file = ไฟล์ใหม่ (ย่อแล้วถ้าเป็นรูป), previewUrl = URL ชั่วคราว, removed = ลบไฟล์เดิม, originalBytes = ขนาดก่อนย่อ
- */
 export type AttachmentChange = { file: File | null; previewUrl: string | null; removed: boolean; originalBytes: number }
 
 export const NO_CHANGE: AttachmentChange = { file: null, previewUrl: null, removed: false, originalBytes: 0 }
@@ -29,10 +25,6 @@ export function hasChange(change: AttachmentChange | undefined) {
   return Boolean(change && (change.file !== null || change.removed))
 }
 
-/**
- * ช่องแนบไฟล์ 1 ช่องในแบบตรวจเอกสาร: แนบ/เปลี่ยน/ยกเลิก/ลบ, รูปย่อ, ดูรูปขยาย, เปิด PDF
- * รูปถูกย่อในเบราว์เซอร์ก่อนส่ง (ประหยัดพื้นที่ server และเน็ต) server ตรวจซ้ำจากเนื้อไฟล์จริง
- */
 export function AttachmentField({
   slot,
   existing,
@@ -41,7 +33,6 @@ export function AttachmentField({
   disabled,
 }: {
   slot: AttachmentSlot
-  /** ไฟล์ที่บันทึกไว้แล้ว (เปิดผ่าน /files เฉพาะ admin/hr) */
   existing: ExistingAttachment | null
   value: AttachmentChange
   onChange: (value: AttachmentChange) => void
@@ -58,7 +49,6 @@ export function AttachmentField({
   const isImage = isImageType(shownType)
   const isPdf = shownType === "application/pdf"
 
-  // คืนหน่วยความจำของ URL ตัวอย่างเมื่อเปลี่ยนไฟล์หรือออกจากหน้า
   useEffect(() => {
     const url = value.previewUrl
     return () => {
@@ -68,9 +58,9 @@ export function AttachmentField({
 
   async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.currentTarget.files?.[0]
-    event.currentTarget.value = "" // ให้เลือกไฟล์เดิมซ้ำได้
+    event.currentTarget.value = ""
     if (!picked) return
-    const message = checkAttachmentFile(picked, slot.allowPdf)
+    const message = checkPublicAttachmentFile(picked, slot.allowPdf)
     setError(message)
     if (message) return
 
@@ -127,7 +117,7 @@ export function AttachmentField({
           <span>{busy ? "กำลังย่อรูป…" : shownUrl ? "เปลี่ยนไฟล์" : slot.attachmentLabel}</span>
           <input
             type="file"
-            accept={slot.allowPdf ? ATTACHMENT_ACCEPT : IMAGE_ACCEPT}
+            accept={slot.allowPdf ? PUBLIC_ATTACHMENT_ACCEPT : IMAGE_ACCEPT}
             className="sr-only"
             disabled={disabled || busy}
             onChange={onFileChange}
@@ -181,7 +171,6 @@ export function AttachmentField({
         </p>
       )}
 
-      {/* หน้าต่างดูรูปขยาย (กด Esc / คลิกพื้นหลังเพื่อปิด) */}
       <Dialog open={previewOpen && Boolean(shownUrl) && isImage} onOpenChange={setPreviewOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
