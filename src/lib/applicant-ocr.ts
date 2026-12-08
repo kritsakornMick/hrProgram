@@ -3,7 +3,6 @@ import { execFile } from "node:child_process"
 import { access, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { tmpdir } from "node:os"
-import mammoth from "mammoth"
 import type { AttachmentKind } from "@/generated/prisma/enums"
 import { inspectApplicantDocument, type ApplicantDocumentFormat } from "@/lib/storage"
 import {
@@ -20,9 +19,7 @@ const COMMAND_TIMEOUT_MS = 45_000
 const COMMAND_OUTPUT_LIMIT = 4 * 1024 * 1024
 const MAX_CONCURRENT_OCR_JOBS = 2
 const MAX_IMAGE_PIXELS = 25_000_000
-const MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024
 
-// เก็บตัวนับไว้ที่ globalThis เพื่อให้ทุก route/bundle ใน process เดียวกันใช้ตัวจำกัดชุดเดียวกัน
 const globalForOcr = globalThis as typeof globalThis & {
   __applicantOcrQueue?: { active: number; waiting: Array<() => void> }
 }
@@ -78,7 +75,7 @@ type ValidatedDocument = {
   isPhotoSlot: boolean
   kind?: AttachmentKind
   bytes: Buffer
-  format: ApplicantDocumentFormat
+  format: Exclude<ApplicantDocumentFormat, "docx">
 }
 
 export async function readImageDimensions(bytes: Buffer): Promise<{ width: number; height: number } | null> {
@@ -148,28 +145,6 @@ export async function readImageDimensions(bytes: Buffer): Promise<{ width: numbe
   return null
 }
 
-export async function verifyDocxSecurity(bytes: Buffer): Promise<void> {
-  if (bytes.length < 22) throw new ApplicantOcrError("ไฟล์ DOCX ไม่ถูกต้องหรือเสียหาย")
-  let offset = bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
-  if (offset === -1) return
-
-  let totalUncompressedSize = 0
-  while (offset < bytes.length - 46) {
-    if (bytes[offset] !== 0x50 || bytes[offset + 1] !== 0x4b || bytes[offset + 2] !== 0x01 || bytes[offset + 3] !== 0x02) {
-      break
-    }
-    const uncompressedSize = bytes.readUInt32LE(offset + 24)
-    totalUncompressedSize += uncompressedSize
-    if (totalUncompressedSize > MAX_DOCX_UNCOMPRESSED_BYTES) {
-      throw new ApplicantOcrError("ขนาดไฟล์ภายใน DOCX ใหญ่เกินกำหนด")
-    }
-    const filenameLength = bytes.readUInt16LE(offset + 28)
-    const extraLength = bytes.readUInt16LE(offset + 30)
-    const commentLength = bytes.readUInt16LE(offset + 32)
-    offset += 46 + filenameLength + extraLength + commentLength
-  }
-}
-
 export async function extractApplicantOcrResult(input: { documents: ApplicantOcrInputDocument[] }): Promise<ApplicantOcrResult> {
   if (input.documents.length === 0) throw new ApplicantOcrError("กรุณาแนบเอกสารอย่างน้อย 1 รายการก่อนอ่านข้อมูล")
   if (input.documents.length > 9) throw new ApplicantOcrError("อ่านเอกสารได้ไม่เกิน 9 รายการต่อครั้ง")
@@ -178,13 +153,14 @@ export async function extractApplicantOcrResult(input: { documents: ApplicantOcr
   for (const [index, document] of input.documents.entries()) {
     const inspected = await inspectApplicantDocument(document.file)
     if (!inspected.ok) throw new ApplicantOcrError(`ไฟล์${document.label}: ${inspected.error}`)
-    if (!document.allowPdf && (inspected.format === "pdf" || inspected.format === "docx")) {
+    if (inspected.format === "docx") {
+      throw new ApplicantOcrError(`ไฟล์${document.label}: ไม่รับไฟล์ DOCX กรุณาใช้ไฟล์ PDF หรือรูปภาพ`)
+    }
+    if (!document.allowPdf && inspected.format === "pdf") {
       throw new ApplicantOcrError(`ไฟล์${document.label}: ช่องนี้รับเฉพาะไฟล์รูป`)
     }
 
-    if (inspected.format === "docx") {
-      await verifyDocxSecurity(inspected.bytes)
-    } else if (inspected.format !== "pdf") {
+    if (inspected.format !== "pdf") {
       const dims = await readImageDimensions(inspected.bytes)
       if (!dims || dims.width * dims.height > MAX_IMAGE_PIXELS) {
         throw new ApplicantOcrError(`ไฟล์${document.label}: ขนาดรูปภาพใหญ่เกินกำหนดหรืออ่านขนาดไม่ได้`)
@@ -232,14 +208,6 @@ async function extractDocumentText(document: ValidatedDocument, workingDirectory
   const filePath = path.join(/* turbopackIgnore: true */ workingDirectory, `${document.filename}.${document.format}`)
   await writeFile(filePath, document.bytes)
 
-  if (document.format === "docx") {
-    const result = await mammoth.extractRawText({ buffer: document.bytes })
-    if (result.messages.some((message) => message.type === "error")) {
-      throw new ApplicantOcrError("อ่านไฟล์ DOCX ไม่สำเร็จ กรุณาตรวจสอบไฟล์แล้วลองใหม่")
-    }
-    return checkTextLength(result.value)
-  }
-
   if (document.format === "pdf") {
     const pdfToTextCommand = await resolvePopplerCommand(process.env.PDFTOTEXT_CMD, "pdftotext.exe")
     const text = await runCommand(
@@ -255,7 +223,6 @@ async function extractDocumentText(document: ValidatedDocument, workingDirectory
     return extractScannedPdfText(filePath, workingDirectory, document.filename, document.isIdCardSlot)
   }
 
-  // ทำรอบอ่านซ้ำเฉพาะไฟล์รูปภาพในช่องบัตรประชาชนหรือช่องรูปถ่ายเท่านั้น
   const allowRetryPass = document.isIdCardSlot || document.isPhotoSlot
   return recognizeImage(filePath, {
     isIdCardSlot: document.isIdCardSlot,
@@ -289,7 +256,6 @@ async function extractScannedPdfText(
     throw new ApplicantOcrError(`อ่าน PDF ได้ไม่เกิน ${MAX_PDF_PAGES} หน้า กรุณาแบ่งไฟล์แล้วลองใหม่`)
   }
 
-  // ไม่ทำรอบอ่านซ้ำกับ PDF ทุกหน้า เพื่อลดภาระ CPU
   const results: string[] = []
   for (const page of pages) {
     results.push(
@@ -380,9 +346,6 @@ async function recognizeImage(
   const blockText = await recognizeWithMode("6")
   if (!options.allowRetryPass) return checkTextLength(blockText)
 
-  // ทำรอบอ่านซ้ำเฉพาะเมื่ออยู่ในช่องบัตร/รูปถ่าย และเข้าข่ายว่าเป็นบัตรประชาชนจริง
-  // - ช่องบัตร: อ่านซ้ำ เว้นแต่ข้อความเป็นเอกสารอื่นชัดเจน (เช่น ทะเบียนบ้านที่แนบผิดช่อง) หรืออ่านรอบแรกไม่ได้เลย
-  // - ช่องรูปถ่าย: อ่านซ้ำเมื่อมีหัวบัตรชัดเจนเท่านั้น
   const shouldRetry = options.isIdCardSlot
     ? !blockText.trim() || looksLikeIdCardDocument(blockText, { isIdCardSlot: true })
     : looksLikeIdCardDocument(blockText)

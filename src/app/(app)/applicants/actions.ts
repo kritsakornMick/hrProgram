@@ -178,27 +178,29 @@ export async function submitPublicApplicant(
         },
         select: { id: true },
       })
-      const documentCheck = await tx.documentCheck.create({
-        data: {
-          applicantId: created.id,
-          hasPhoto: checklistUploads.attachments.some((attachment) => attachment.kind === "PHOTO"),
-          hasIdCard: checklistUploads.attachments.some((attachment) => attachment.kind === "ID_CARD"),
-          hasHouseRegistration: checklistUploads.attachments.some(
-            (attachment) => attachment.kind === "HOUSE_REGISTRATION",
-          ),
-          hasEducationCert: checklistUploads.attachments.some((attachment) => attachment.kind === "EDUCATION_CERT"),
-          hasCarLicense: checklistUploads.attachments.some((attachment) => attachment.kind === "CAR_LICENSE"),
-          carLicenseType: checklistUploads.attachments.some((attachment) => attachment.kind === "CAR_LICENSE")
-            ? documentCheckCarLicenseType
-            : null,
-          hasMotorcycleLicense: checklistUploads.attachments.some(
-            (attachment) => attachment.kind === "MOTORCYCLE_LICENSE",
-          ),
-          hasDisabilityCard: checklistUploads.attachments.some((attachment) => attachment.kind === "DISABILITY_CARD"),
-          hasMilitaryDoc: checklistUploads.attachments.some((attachment) => attachment.kind === "MILITARY_DOC"),
-          hasOther: checklistUploads.attachments.some((attachment) => attachment.kind === "OTHER"),
-          comment: otherAttachment ? `เอกสารอื่น ๆ: ${otherAttachment.originalName}` : null,
-          ...(checklistUploads.attachments.length > 0 && {
+
+      let documentCheckId: number | undefined
+      if (checklistUploads.attachments.length > 0) {
+        const documentCheck = await tx.documentCheck.create({
+          data: {
+            applicantId: created.id,
+            hasPhoto: checklistUploads.attachments.some((attachment) => attachment.kind === "PHOTO"),
+            hasIdCard: checklistUploads.attachments.some((attachment) => attachment.kind === "ID_CARD"),
+            hasHouseRegistration: checklistUploads.attachments.some(
+              (attachment) => attachment.kind === "HOUSE_REGISTRATION",
+            ),
+            hasEducationCert: checklistUploads.attachments.some((attachment) => attachment.kind === "EDUCATION_CERT"),
+            hasCarLicense: checklistUploads.attachments.some((attachment) => attachment.kind === "CAR_LICENSE"),
+            carLicenseType: checklistUploads.attachments.some((attachment) => attachment.kind === "CAR_LICENSE")
+              ? documentCheckCarLicenseType
+              : null,
+            hasMotorcycleLicense: checklistUploads.attachments.some(
+              (attachment) => attachment.kind === "MOTORCYCLE_LICENSE",
+            ),
+            hasDisabilityCard: checklistUploads.attachments.some((attachment) => attachment.kind === "DISABILITY_CARD"),
+            hasMilitaryDoc: checklistUploads.attachments.some((attachment) => attachment.kind === "MILITARY_DOC"),
+            hasOther: checklistUploads.attachments.some((attachment) => attachment.kind === "OTHER"),
+            comment: otherAttachment ? `เอกสารอื่น ๆ: ${otherAttachment.originalName}` : null,
             attachments: {
               create: checklistUploads.attachments.map((attachment) => ({
                 kind: attachment.kind,
@@ -208,17 +210,19 @@ export async function submitPublicApplicant(
                 sizeBytes: attachment.sizeBytes,
               })),
             },
-          }),
-        },
-        select: { id: true },
-      })
+          },
+          select: { id: true },
+        })
+        documentCheckId = documentCheck.id
+        await auditAnonymous("create", "document_check", documentCheck.id, {
+          source: "public-application",
+          applicantId: created.id,
+        }, tx)
+      }
+
       await auditAnonymous("create", "applicant", created.id, {
         source: "public-application",
-        documentCheckId: documentCheck.id,
-      }, tx)
-      await auditAnonymous("create", "document_check", documentCheck.id, {
-        source: "public-application",
-        applicantId: created.id,
+        ...(documentCheckId ? { documentCheckId } : {}),
       }, tx)
       return created.id
     })
@@ -321,7 +325,7 @@ async function savePublicChecklistAttachments(
       return { ok: false, error: `${slot.label}: ไม่อนุญาตให้อัปโหลดไฟล์ DOCX กรุณาใช้ไฟล์ PDF หรือรูปภาพ` }
     }
 
-    const saved = await saveAttachment(value, folder, slot.allowPdf)
+    const saved = await saveAttachment(value, folder, slot.allowPdf, { allowDocx: false })
     if (!saved.ok) {
       await Promise.all(attachments.map((attachment) => deleteUpload(attachment.path)))
       return { ok: false, error: `${slot.label}: ${saved.error}` }
@@ -363,14 +367,14 @@ async function saveApplicantDocuments(formData?: FormData, useChecklistFallback 
       fallbackKey: "attachment:ID_CARD",
       label: "สำเนาบัตรประชาชน",
       pathKey: "idCardFilePath",
-      save: saveApplicantDocument,
+      save: (file: File, folder: string) => saveApplicantDocument(file, folder, { allowDocx: false }),
     },
     {
       key: "resumeDocument",
       fallbackKey: undefined,
       label: "เรซูเม่",
       pathKey: "resumeFilePath",
-      save: saveApplicantDocument,
+      save: (file: File, folder: string) => saveApplicantDocument(file, folder, { allowDocx: false }),
     },
   ] as const) {
     const value = formData?.get(item.key)
@@ -448,7 +452,7 @@ export async function createApplicant(
         select: { id: true },
       })
 
-      if (saveMode === "submit" || checklistUploads.attachments.length > 0) {
+      if (checklistUploads.attachments.length > 0) {
         const documentCheck = await tx.documentCheck.create({
           data: {
             applicantId: created.id,
@@ -469,17 +473,15 @@ export async function createApplicant(
             hasMilitaryDoc: checklistUploads.attachments.some((attachment) => attachment.kind === "MILITARY_DOC"),
             hasOther: checklistUploads.attachments.some((attachment) => attachment.kind === "OTHER"),
             comment: otherAttachment ? `เอกสารอื่น ๆ: ${otherAttachment.originalName}` : null,
-            ...(checklistUploads.attachments.length > 0 && {
-              attachments: {
-                create: checklistUploads.attachments.map((attachment) => ({
-                  kind: attachment.kind,
-                  filePath: attachment.path,
-                  originalName: attachment.originalName,
-                  mimeType: attachment.mimeType,
-                  sizeBytes: attachment.sizeBytes,
-                })),
-              },
-            }),
+            attachments: {
+              create: checklistUploads.attachments.map((attachment) => ({
+                kind: attachment.kind,
+                filePath: attachment.path,
+                originalName: attachment.originalName,
+                mimeType: attachment.mimeType,
+                sizeBytes: attachment.sizeBytes,
+              })),
+            },
           },
           select: { id: true },
         })
@@ -575,14 +577,16 @@ export async function updateApplicant(
         include: { attachments: true },
       })
 
-      if (!latestCheck && (saveMode === "submit" || checklistUploads.attachments.length > 0)) {
+      let createdDocumentCheck = false
+      if (!latestCheck && checklistUploads.attachments.length > 0) {
         latestCheck = await tx.documentCheck.create({
           data: { applicantId: id },
           include: { attachments: true },
         })
+        createdDocumentCheck = true
       }
 
-      if (latestCheck) {
+      if (latestCheck && (checklistUploads.attachments.length > 0 || removedKinds.length > 0)) {
         const replacedKinds = new Set([
           ...removedKinds,
           ...checklistUploads.attachments.map((attachment) => attachment.kind),
@@ -611,7 +615,7 @@ export async function updateApplicant(
           select: { kind: true },
         })
         const activeKinds = new Set(currentAttachments.map((a) => a.kind))
-        const hasCarLicense = activeKinds.has("CAR_LICENSE") || latestCheck.hasCarLicense
+        const hasCarLicense = activeKinds.has("CAR_LICENSE") || (!removedKinds.includes("CAR_LICENSE") && latestCheck.hasCarLicense)
         await tx.documentCheck.update({
           where: { id: latestCheck.id },
           data: {
@@ -623,8 +627,7 @@ export async function updateApplicant(
             hasEducationCert:
               activeKinds.has("EDUCATION_CERT") ||
               (!removedKinds.includes("EDUCATION_CERT") && latestCheck.hasEducationCert),
-            hasCarLicense:
-              activeKinds.has("CAR_LICENSE") || (!removedKinds.includes("CAR_LICENSE") && latestCheck.hasCarLicense),
+            hasCarLicense,
             carLicenseType: hasCarLicense ? documentCheckCarLicenseType || latestCheck.carLicenseType : null,
             hasMotorcycleLicense:
               activeKinds.has("MOTORCYCLE_LICENSE") ||
@@ -637,6 +640,20 @@ export async function updateApplicant(
             hasOther: activeKinds.has("OTHER") || (!removedKinds.includes("OTHER") && latestCheck.hasOther),
           },
         })
+
+        await audit(
+          user,
+          createdDocumentCheck ? "create" : "update",
+          "document_check",
+          latestCheck.id,
+          {
+            source: "applicant-form",
+            applicantId: id,
+            added: checklistUploads.attachments.map((a) => a.kind),
+            removed: removedKinds,
+          },
+          tx,
+        )
       }
 
       await audit(user, "update", "applicant", id, { mode: saveMode }, tx)
