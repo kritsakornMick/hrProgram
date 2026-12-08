@@ -2,6 +2,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { areValidUploadPathSegments } from "./upload-path"
 import { MAX_ATTACHMENT_BYTES, MAX_IMAGE_BYTES } from "./upload-rules"
 
 /*
@@ -75,14 +76,18 @@ function ascii(bytes: Uint8Array, from: number, to: number) {
 const FOLDER_PATTERN = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/
 
 /**
- * แปลง path สัมพัทธ์เป็น path เต็มบน disk โดยต้องอยู่ใต้ upload root เท่านั้น (กัน ../ หลุดออกไปอ่านไฟล์อื่น)
+ * แปลง path สัมพัทธ์เป็น path เต็มใต้ upload root หรือใต้โฟลเดอร์ที่ระบุใน expectedFolder
  * คืน null ถ้า path ไม่ถูกต้อง
  */
-function resolveUploadPath(relativePath: string): string | null {
+function resolveUploadPath(relativePath: string, expectedFolder?: string): string | null {
   if (!relativePath || relativePath.includes("\0") || path.isAbsolute(relativePath)) return null
+  if (expectedFolder !== undefined && !areValidUploadPathSegments([expectedFolder])) return null
+
   const uploadRoot = getUploadRoot()
   const absolute = path.resolve(uploadRoot, relativePath)
-  return absolute.startsWith(uploadRoot + path.sep) ? absolute : null
+  const allowedRoot = expectedFolder === undefined ? uploadRoot : path.join(uploadRoot, expectedFolder)
+  const allowedPrefix = allowedRoot.endsWith(path.sep) ? allowedRoot : allowedRoot + path.sep
+  return absolute !== allowedRoot && absolute.startsWith(allowedPrefix) ? absolute : null
 }
 
 export type SaveImageResult =
@@ -193,8 +198,8 @@ export async function deleteUpload(relativePath: string | null | undefined) {
 }
 
 /** อ่านไฟล์สำหรับส่งให้ browser (ไม่พบหรือ path ไม่ถูกต้อง = null) */
-export async function readUpload(relativePath: string) {
-  const absolute = resolveUploadPath(relativePath)
+export async function readUpload(relativePath: string, expectedFolder?: string) {
+  const absolute = resolveUploadPath(relativePath, expectedFolder)
   if (!absolute) return null
   const contentType = CONTENT_TYPES[path.extname(absolute).slice(1).toLowerCase()]
   if (!contentType) return null

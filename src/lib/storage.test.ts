@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -107,6 +107,18 @@ describe("storage (ตรวจชนิดไฟล์จากเนื้อ�
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     })
     expect((await saveApplicantDocument(fake, "applicants")).ok).toBe(false)
+  })
+  it("อ่านไฟล์ได้เฉพาะใต้โฟลเดอร์ที่ระบุ", async () => {
+    await mkdir(path.join(dir, "applicants"), { recursive: true })
+    const fixture = Buffer.from([0xff, 0xd8, 0xff])
+    await writeFile(path.join(dir, "applicants", "a.jpg"), fixture)
+
+    expect(await readUpload("applicants/a.jpg", "applicants")).toEqual({
+      data: fixture,
+      contentType: "image/jpeg",
+    })
+    expect(await readUpload("applicants/a.jpg", "app")).toBeNull()
+    expect(await readUpload("staff/../applicants/a.jpg", "staff")).toBeNull()
   })
   it("path ที่พยายามออกนอกโฟลเดอร์อัปโหลดอ่านไม่ได้", async () => {
     expect(await readUpload("../secret.pdf")).toBeNull()

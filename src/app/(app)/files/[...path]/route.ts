@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { hasRole, type Role } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
+import { areValidUploadPathSegments } from "@/lib/upload-path"
 
 /**
  * เปิดไฟล์อัปโหลด เช่น /files/staff/12/3f9a….jpg (ต้องล็อกอินก่อนเสมอ ไฟล์ไม่ได้อยู่ใน public/)
@@ -28,12 +29,15 @@ function notFoundResponse() {
 export async function GET(_request: Request, { params }: RouteContext<"/files/[...path]">) {
   const user = await requireUser()
   const { path: segments } = await params
-  const rule = segments?.length ? FOLDER_RULES[segments[0]] : undefined
+  if (!areValidUploadPathSegments(segments)) return notFoundResponse()
+
+  const [folder] = segments
+  const rule = Object.hasOwn(FOLDER_RULES, folder) ? FOLDER_RULES[folder] : undefined
   // ไม่มีสิทธิ์ตอบ 404 เหมือนไม่มีไฟล์ จะได้ไม่บอกว่าไฟล์มีอยู่จริง
   if (!rule || !hasRole(user.role, rule.roles)) return notFoundResponse()
 
   const relativePath = segments.join("/")
-  if (segments[0] === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {
+  if (folder === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {
     const isSignature = await db.staff.findFirst({ where: { signaturePath: relativePath }, select: { id: true } })
     if (isSignature) return notFoundResponse()
   }
@@ -56,7 +60,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
     await auditView(user, rule.auditEntity, applicant.id)
   }
 
-  const file = await readUpload(relativePath)
+  const file = await readUpload(relativePath, folder)
   if (!file) return notFoundResponse()
 
   return new Response(new Uint8Array(file.data), {
