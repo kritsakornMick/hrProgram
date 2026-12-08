@@ -59,11 +59,12 @@ const DOCX_TYPE = {
   mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   matches: (b: Uint8Array) => ascii(b, 0, 4) === "PK\x03\x04",
 } as const
-const APPLICANT_DOCUMENT_TYPES = [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE] as const
-export type ApplicantDocumentFormat = (typeof APPLICANT_DOCUMENT_TYPES)[number]["ext"]
+
+const ALL_DOCUMENT_TYPES = [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE] as const
+export type ApplicantDocumentFormat = (typeof ALL_DOCUMENT_TYPES)[number]["ext"]
 
 const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
-  [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE].map((t) => [t.ext, t.mime]),
+  ALL_DOCUMENT_TYPES.map((t) => [t.ext, t.mime]),
 )
 
 function ascii(bytes: Uint8Array, from: number, to: number) {
@@ -97,29 +98,49 @@ export async function saveImage(file: File, folder: string): Promise<SaveImageRe
 }
 
 /**
- * บันทึกไฟล์แนบเอกสาร (รูป, PDF หรือ DOCX ถ้า allowPdf) ตรวจชนิดจากเนื้อไฟล์จริงเหมือน saveImage
+ * บันทึกไฟล์แนบเอกสาร (รูป, PDF หรือ DOCX ถ้า allowPdf และ allowDocx) ตรวจชนิดจากเนื้อไฟล์จริงเหมือน saveImage
  * รูปถูกย่อมาจาก browser แล้ว (src/lib/compress-image.ts) แต่ server ยังจำกัดขนาดเองเสมอ
  */
-export async function saveAttachment(file: File, folder: string, allowPdf: boolean): Promise<SaveImageResult> {
-  return allowPdf
-    ? saveFile(
-        file,
-        folder,
-        [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE],
-        MAX_ATTACHMENT_BYTES,
-        "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX",
-      )
-    : saveFile(file, folder, IMAGE_TYPES, MAX_ATTACHMENT_BYTES, "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP")
+export async function saveAttachment(
+  file: File,
+  folder: string,
+  allowPdf: boolean,
+  options?: { allowDocx?: boolean },
+): Promise<SaveImageResult> {
+  const allowDocx = options?.allowDocx ?? true
+  const types = allowPdf
+    ? allowDocx
+      ? [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE]
+      : [...IMAGE_TYPES, PDF_TYPE]
+    : allowDocx
+      ? [...IMAGE_TYPES, DOCX_TYPE]
+      : IMAGE_TYPES
+  const typeError = allowPdf
+    ? allowDocx
+      ? "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX"
+      : "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP หรือ PDF"
+    : allowDocx
+      ? "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP หรือ DOCX"
+      : "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP"
+
+  return saveFile(file, folder, types, MAX_ATTACHMENT_BYTES, typeError)
 }
 
-/** บันทึกสำเนาบัตรประชาชนหรือเรซูเม่ (รูป, PDF, DOCX) */
-export async function saveApplicantDocument(file: File, folder: string): Promise<SaveImageResult> {
+/** บันทึกสำเนาบัตรประชาชนหรือเรซูเม่ (รูป, PDF และ DOCX เว้นแต่กำหนด allowDocx: false) */
+export async function saveApplicantDocument(
+  file: File,
+  folder: string,
+  options?: { allowDocx?: boolean },
+): Promise<SaveImageResult> {
+  const allowDocx = options?.allowDocx ?? true
   return saveFile(
     file,
     folder,
-    APPLICANT_DOCUMENT_TYPES,
+    allowDocx ? ALL_DOCUMENT_TYPES : [...IMAGE_TYPES, PDF_TYPE],
     MAX_ATTACHMENT_BYTES,
-    "รองรับเฉพาะไฟล์ JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX",
+    allowDocx
+      ? "รองรับเฉพาะไฟล์ JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX"
+      : "รองรับเฉพาะไฟล์ JPG, PNG, WEBP, GIF, BMP หรือ PDF",
   )
 }
 
@@ -133,7 +154,7 @@ export async function inspectApplicantDocument(
   if (file.size > MAX_ATTACHMENT_BYTES) return { ok: false, error: "ไฟล์ต้องมีขนาดไม่เกิน 5 MB" }
 
   const bytes = Buffer.from(await file.arrayBuffer())
-  const type = APPLICANT_DOCUMENT_TYPES.find((candidate) => candidate.matches(bytes))
+  const type = ALL_DOCUMENT_TYPES.find((candidate) => candidate.matches(bytes))
   if (!type) return { ok: false, error: "ชนิดไฟล์ไม่ถูกต้องหรือไฟล์เสียหาย" }
   return { ok: true, bytes, format: type.ext }
 }

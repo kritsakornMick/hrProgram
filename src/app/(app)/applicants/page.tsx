@@ -1,4 +1,4 @@
-import { FileText, Pencil, Search } from "lucide-react"
+import { FileText, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
@@ -35,7 +35,7 @@ const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
  * หน้ารายการใบสมัครงาน (#4)
  * - ค้นหาด้วยชื่อ เลขบัตร หรือเบอร์มือถือ (?q=) แบ่งหน้าละ 20 รายการ (?page=)
  * - เลขบัตรในตารางซ่อนเหลือ 3 ตัวท้าย (PDPA)
- * - แสดงเฉพาะใบสมัครที่ส่งแล้ว; admin/hr แก้/ลบได้ viewer ดูรายการอย่างเดียว
+ * - แสดงเฉพาะใบสมัครที่ส่งแล้ว; admin/hr เพิ่ม/แก้/ลบได้ viewer ดูรายการอย่างเดียว
  */
 export default async function ApplicantsPage({ searchParams }: PageProps<"/applicants">) {
   const user = await requireUser()
@@ -50,12 +50,11 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
     ...(query
       ? {
           OR: [
-          { fullNameTh: { contains: query, mode: "insensitive" } },
-          { fullNameEn: { contains: query, mode: "insensitive" } },
-          { mobilePhone: { contains: query } },
-          // เบอร์โทรพิมพ์แบบมีขีดหรือเว้นวรรคก็ค้นเจอ ส่วนเลขบัตรต้องครบ 13 หลัก (ดู nationalIdSearchTerm)
-          ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
-          ...(nationalId ? [{ nationalId }] : []),
+            { fullNameTh: { contains: query, mode: "insensitive" } },
+            { fullNameEn: { contains: query, mode: "insensitive" } },
+            { mobilePhone: { contains: query } },
+            ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
+            ...(nationalId ? [{ nationalId }] : []),
           ],
         }
       : {}),
@@ -91,6 +90,14 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
         icon={FileText}
         title="ใบสมัครงาน"
         description="รายการใบสมัครที่ผู้สมัครส่งเข้ามา"
+        actions={
+          canEdit && (
+            <Link href="/applicants/new" className={buttonVariants()}>
+              <Plus />
+              เพิ่มใบสมัครงาน
+            </Link>
+          )
+        }
       />
 
       <Card>
@@ -142,7 +149,6 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                       )}
                       <div className="text-xs text-muted-foreground">
                         <span className="font-mono whitespace-nowrap">{maskNationalId(a.nationalId)}</span>
-                        {/* จอเล็กซ่อนคอลัมน์ จึงแสดงข้อมูลสำคัญใต้ชื่อแทน */}
                         <span className="lg:hidden"> · {formatThaiDate(a.appliedAt)}</span>
                         {a.position && <span className="xl:hidden"> · {a.position}</span>}
                         {a.mobilePhone && <span className="lg:hidden"> · {a.mobilePhone}</span>}
@@ -155,7 +161,6 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                     </TableCell>
                     {canEdit && (
                       <TableCell>
-                        {/* จอเล็กเรียงปุ่มแนวตั้ง ไม่ให้ตารางล้นขอบ */}
                         <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                         <Link
                           href={`/applicants/${a.id}/edit`}

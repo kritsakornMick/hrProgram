@@ -1,8 +1,30 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
+import { todayDate } from "@/lib/dates"
+import { requirePageRole } from "@/lib/session"
+import { ApplicantForm } from "../applicant-form"
+import { ApplicantFormHeader } from "../form-header"
+import { APPLICANT_EDITORS } from "../permissions"
+import { emptyApplicant } from "../schema"
 
-export const metadata: Metadata = { title: "ใบสมัครงาน" }
+export const metadata: Metadata = { title: "เพิ่มใบสมัครงาน" }
 
-export default function NewApplicantPage() {
-  redirect("/applicants")
+export default async function NewApplicantPage() {
+  await requirePageRole(APPLICANT_EDITORS)
+
+  return (
+    <>
+      <ApplicantFormHeader
+        crumb="เพิ่มใบสมัครงาน"
+        title="เพิ่มใบสมัครงาน"
+        description="กรอกข้อมูลและแนบเอกสารประกอบใบสมัครสำหรับผู้สมัครงาน"
+      />
+      <ApplicantForm
+        canSaveDraft
+        defaultValues={{
+          ...emptyApplicant,
+          appliedAt: todayDate().toISOString().slice(0, 10),
+        }}
+      />
+    </>
+  )
 }

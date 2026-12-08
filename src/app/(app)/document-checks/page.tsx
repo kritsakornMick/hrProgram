@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, FileCheck2, Pencil, Plus, Search } from "lucide-react"
+import { CheckCircle2, Clock, FileCheck2, Pencil, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
@@ -89,14 +89,6 @@ export default async function DocumentChecksPage({ searchParams }: PageProps<"/d
         icon={FileCheck2}
         title="ตรวจเอกสารสมัครงาน"
         description="ตรวจสอบความครบถ้วนของเอกสารประกอบการสมัครงานก่อนนัดสัมภาษณ์"
-        actions={
-          canEdit && (
-            <Link href="/document-checks/new" className={buttonVariants()}>
-              <Plus />
-              เพิ่มแบบตรวจเอกสาร
-            </Link>
-          )
-        }
       />
 
       <Card>

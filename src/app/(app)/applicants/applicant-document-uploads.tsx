@@ -1,9 +1,9 @@
 "use client"
 
-import { FileText, LoaderCircle, Sparkles, Upload, X } from "lucide-react"
+import { FileText, LoaderCircle, Sparkles, Upload } from "lucide-react"
 import { useState, type RefObject } from "react"
 import { toast } from "sonner"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { runAction } from "@/lib/run-action"
 import {
   Dialog,
@@ -15,14 +15,9 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { AttachmentKind } from "@/generated/prisma/enums"
-import {
-  APPLICANT_DOCUMENT_ACCEPT,
-  checkApplicantDocumentFile,
-  formatBytes,
-} from "@/lib/upload-rules"
 import { cn } from "@/lib/utils"
 import { AttachmentField, NO_CHANGE, type AttachmentChange } from "../document-checks/attachment-field"
-import { ATTACHMENT_SLOTS } from "../document-checks/attachments"
+import { ATTACHMENT_SLOTS, type ExistingAttachment } from "../document-checks/attachments"
 import { CAR_LICENSE_TYPES } from "../document-checks/schema"
 import { extractApplicantFields, extractPublicApplicantFields } from "./actions"
 import type { ApplicantOcrFields, ApplicantOcrResult } from "./ocr-parser"
@@ -103,6 +98,7 @@ export type ApplicantDocumentChanges = {
   removeIdCard: boolean
   removeResume: boolean
   publicAttachments: Partial<Record<AttachmentKind, File>>
+  removedAttachments: Partial<Record<AttachmentKind, boolean>>
 }
 
 export const EMPTY_APPLICANT_DOCUMENT_CHANGES: ApplicantDocumentChanges = {
@@ -113,12 +109,12 @@ export const EMPTY_APPLICANT_DOCUMENT_CHANGES: ApplicantDocumentChanges = {
   removeIdCard: false,
   removeResume: false,
   publicAttachments: {},
+  removedAttachments: {},
 }
 
 type Props = {
   changes: ApplicantDocumentChanges
-  existingIdCardUrl: string | null
-  existingResumeUrl: string | null
+  existingAttachments?: Partial<Record<AttachmentKind, ExistingAttachment>>
   onChange: (changes: ApplicantDocumentChanges) => void
   onApplyFields: (fields: ApplicantOcrFields) => number
   onReadingChange: (reading: boolean) => void
@@ -131,8 +127,7 @@ type Props = {
 
 export function ApplicantDocumentUploads({
   changes,
-  existingIdCardUrl,
-  existingResumeUrl,
+  existingAttachments = {},
   onChange,
   onApplyFields,
   onReadingChange,
@@ -143,30 +138,30 @@ export function ApplicantDocumentUploads({
   disabled = false,
 }: Props) {
   const [open, setOpen] = useState(false)
-  const [draftChanges, setDraftChanges] = useState(changes)
   const [reading, setReading] = useState(false)
   const [preview, setPreview] = useState<ApplicantOcrResult | null>(null)
   const [applied, setApplied] = useState(false)
-  const [publicAttachmentChanges, setPublicAttachmentChanges] = useState<
+  const [attachmentChanges, setAttachmentChanges] = useState<
     Partial<Record<AttachmentKind, AttachmentChange>>
   >({})
-  const [draftPublicAttachmentChanges, setDraftPublicAttachmentChanges] = useState<
+  const [draftAttachmentChanges, setDraftAttachmentChanges] = useState<
     Partial<Record<AttachmentKind, AttachmentChange>>
   >({})
   const [draftCarLicenseType, setDraftCarLicenseType] = useState(documentCheckCarLicenseType)
-  const hasIdCard = Boolean(changes.idCard || (existingIdCardUrl && !changes.removeIdCard))
-  const hasResume = Boolean(changes.resume || (existingResumeUrl && !changes.removeResume))
-  const attachedPublicCount = Object.values(changes.publicAttachments).filter(Boolean).length
-  const hasOcrFile = publicMode
-    ? ATTACHMENT_SLOTS.some((slot) => Boolean(changes.publicAttachments[slot.kind]))
-    : Boolean(changes.idCard || changes.resume)
+
+  const attachedCount = ATTACHMENT_SLOTS.filter((slot) => {
+    if (changes.publicAttachments[slot.kind]) return true
+    if (changes.removedAttachments[slot.kind]) return false
+    return Boolean(existingAttachments[slot.kind])
+  }).length
+
+  const hasOcrFile = ATTACHMENT_SLOTS.some((slot) => Boolean(changes.publicAttachments[slot.kind]))
   const recognizedFields = preview ? getRecognizedFields(preview.fields) : []
   const idCardText = preview?.documents.find((document) => document.label === "บัตรประชาชน")?.text
   const idCardThaiTextDetected = Boolean(idCardText && /[ก-๙]{2}/u.test(idCardText))
 
   function openDialog() {
-    setDraftChanges({ ...changes })
-    setDraftPublicAttachmentChanges(publicAttachmentChanges)
+    setDraftAttachmentChanges(attachmentChanges)
     setDraftCarLicenseType(documentCheckCarLicenseType)
     setOpen(true)
   }
@@ -174,47 +169,39 @@ export function ApplicantDocumentUploads({
   function confirmChanges() {
     setPreview(null)
     setApplied(false)
-    if (publicMode) {
-      const publicAttachments: Partial<Record<AttachmentKind, File>> = {}
-      for (const [kind, change] of Object.entries(draftPublicAttachmentChanges) as [AttachmentKind, AttachmentChange][]) {
-        if (change.file) publicAttachments[kind] = change.file
-      }
-      onChange({
-        ...changes,
-        publicAttachments,
-        applicantPhoto: publicAttachments.PHOTO ?? null,
-        idCard: publicAttachments.ID_CARD ?? null,
-        removeApplicantPhoto: false,
-        removeIdCard: false,
-      })
-      setPublicAttachmentChanges(draftPublicAttachmentChanges)
-      onDocumentCheckCarLicenseTypeChange(draftCarLicenseType)
-    } else {
-      onChange(draftChanges)
+    const publicAttachments: Partial<Record<AttachmentKind, File>> = {}
+    const removedAttachments: Partial<Record<AttachmentKind, boolean>> = {}
+    for (const [kind, change] of Object.entries(draftAttachmentChanges) as [AttachmentKind, AttachmentChange][]) {
+      if (change.file) publicAttachments[kind] = change.file
+      if (change.removed) removedAttachments[kind] = true
     }
+    onChange({
+      ...changes,
+      publicAttachments,
+      removedAttachments,
+      applicantPhoto: publicAttachments.PHOTO ?? null,
+      idCard: publicAttachments.ID_CARD ?? null,
+      removeApplicantPhoto: Boolean(removedAttachments.PHOTO),
+      removeIdCard: Boolean(removedAttachments.ID_CARD),
+    })
+    setAttachmentChanges(draftAttachmentChanges)
+    onDocumentCheckCarLicenseTypeChange(draftCarLicenseType)
     setOpen(false)
   }
 
   async function readApplicantData() {
     if (!hasOcrFile) {
-      toast.error(
-        publicMode
-          ? "กรุณาแนบเอกสารประกอบใบสมัครอย่างน้อย 1 รายการก่อนอ่านข้อมูล"
-          : "กรุณาเลือกไฟล์บัตรประชาชนหรือเรซูเม่ก่อน",
-      )
+      toast.error("กรุณาแนบเอกสารประกอบใบสมัครอย่างน้อย 1 รายการก่อนอ่านข้อมูล")
       return
     }
 
     const formData = new FormData()
+    for (const slot of ATTACHMENT_SLOTS) {
+      const file = changes.publicAttachments[slot.kind]
+      if (file) formData.set(`attachment:${slot.kind}`, file)
+    }
     if (publicMode) {
-      for (const slot of ATTACHMENT_SLOTS) {
-        const file = changes.publicAttachments[slot.kind]
-        if (file) formData.set(`attachment:${slot.kind}`, file)
-      }
       formData.set("website", honeypotRef?.current?.value ?? "")
-    } else {
-      if (changes.idCard) formData.set("idCardDocument", changes.idCard)
-      if (changes.resume) formData.set("resumeDocument", changes.resume)
     }
 
     setReading(true)
@@ -259,8 +246,8 @@ export function ApplicantDocumentUploads({
     }
   }
 
-  function onPublicAttachmentChange(kind: AttachmentKind, change: AttachmentChange) {
-    setDraftPublicAttachmentChanges((current) => ({ ...current, [kind]: change }))
+  function onSlotChange(kind: AttachmentKind, change: AttachmentChange) {
+    setDraftAttachmentChanges((current) => ({ ...current, [kind]: change }))
   }
 
   return (
@@ -275,27 +262,20 @@ export function ApplicantDocumentUploads({
           disabled && "pointer-events-none opacity-50",
         )}
       >
-          <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Upload />
+        <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Upload />
+        </span>
+        <span className="font-semibold">
+          {attachedCount > 0 ? "คลิกเพื่อจัดการไฟล์แนบ" : "คลิกเพื่อเลือกไฟล์เอกสาร"}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          กดเพื่อเลือกเอกสารประกอบใบสมัคร (รองรับรูปภาพหรือ PDF ไม่เกิน 5 MB ต่อไฟล์)
+        </span>
+        {attachedCount > 0 && (
+          <span className="text-xs text-primary">
+            แนบแล้ว {attachedCount} / {ATTACHMENT_SLOTS.length} รายการ
           </span>
-          <span className="font-semibold">
-            {publicMode
-              ? attachedPublicCount > 0 ? "คลิกเพื่อจัดการไฟล์แนบ" : "คลิกเพื่อเลือกไฟล์เอกสาร"
-              : hasIdCard || hasResume ? "คลิกเพื่อจัดการไฟล์แนบ" : "คลิกเพื่อเลือกไฟล์เอกสาร"}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {publicMode
-              ? "กดเพื่อเลือกเอกสารประกอบใบสมัคร"
-              : "แนบสำเนาบัตรประชาชนและเรซูเม่ · JPG, PNG, PDF หรือ DOCX ไม่เกิน 5 MB ต่อไฟล์"}
-          </span>
-          {publicMode && attachedPublicCount > 0 && (
-            <span className="text-xs text-primary">แนบแล้ว {attachedPublicCount} / {ATTACHMENT_SLOTS.length} รายการ</span>
-          )}
-          {!publicMode && (hasIdCard || hasResume) && (
-            <span className="text-xs text-primary">
-              แนบแล้ว: {[hasIdCard && "บัตรประชาชน", hasResume && "เรซูเม่"].filter(Boolean).join(" · ")}
-            </span>
-          )}
+        )}
       </button>
 
       <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 sm:flex-row sm:items-center">
@@ -362,84 +342,55 @@ export function ApplicantDocumentUploads({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={publicMode ? "sm:max-w-2xl" : "sm:max-w-md"}>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="text-primary" />
               แนบเอกสารประกอบใบสมัคร
             </DialogTitle>
             <DialogDescription>
-              {publicMode
-                ? "เอกสารรองรับ JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX ไม่เกิน 5 MB ต่อไฟล์ ส่วนรูปถ่ายรับเฉพาะไฟล์รูป"
-                : "แนบสำเนาบัตรประชาชนและเรซูเม่ได้เป็น JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX ไม่เกิน 5 MB ต่อไฟล์"}
+              เอกสารรองรับ JPG, PNG, WEBP, GIF, BMP หรือ PDF ไม่เกิน 5 MB ต่อไฟล์ ส่วนรูปถ่ายรับเฉพาะไฟล์รูป
             </DialogDescription>
           </DialogHeader>
 
-          <div className={cn("space-y-3", publicMode && "max-h-[60vh] overflow-y-auto pr-1")}>
-            {publicMode ? (
-              ATTACHMENT_SLOTS.map((slot) => (
-                <div
-                  key={slot.kind}
-                  className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground">
-                      {slot.no}
-                    </span>
-                    <span className="pt-1 text-sm font-medium">{slot.label}</span>
-                  </div>
-                  <div className="flex w-full flex-col items-start gap-3 pl-10 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:pl-0">
-                    {slot.kind === "CAR_LICENSE" && (
-                      <Select
-                        value={draftCarLicenseType}
-                        onValueChange={(value) => setDraftCarLicenseType(value ?? "")}
-                      >
-                        <SelectTrigger className="w-full sm:w-56" aria-label="ชนิดใบขับขี่รถยนต์">
-                          <SelectValue placeholder="เลือกชนิดใบขับขี่" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {CAR_LICENSE_TYPES.map((type) => (
-                            <SelectItem key={type} value={type}>{type}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                    <AttachmentField
-                      slot={slot}
-                      existing={null}
-                      value={draftPublicAttachmentChanges[slot.kind] ?? NO_CHANGE}
-                      onChange={(change) => onPublicAttachmentChange(slot.kind, change)}
-                      disabled={disabled}
-                    />
-                  </div>
+          <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+            {ATTACHMENT_SLOTS.map((slot) => (
+              <div
+                key={slot.kind}
+                className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground">
+                    {slot.no}
+                  </span>
+                  <span className="pt-1 text-sm font-medium">{slot.label}</span>
                 </div>
-              ))
-            ) : (
-              <>
-                <DocumentUploadField
-                  label="สำเนาบัตรประชาชน"
-                  file={draftChanges.idCard}
-                  existingUrl={existingIdCardUrl}
-                  removed={draftChanges.removeIdCard}
-                  disabled={disabled}
-                  onSelect={(file) => setDraftChanges((current) => ({ ...current, idCard: file, removeIdCard: false }))}
-                  onClearNew={() => setDraftChanges((current) => ({ ...current, idCard: null }))}
-                  onRemoveSaved={() => setDraftChanges((current) => ({ ...current, removeIdCard: true }))}
-                  onUndoRemove={() => setDraftChanges((current) => ({ ...current, removeIdCard: false }))}
-                />
-                <DocumentUploadField
-                  label="เรซูเม่ (Resume)"
-                  file={draftChanges.resume}
-                  existingUrl={existingResumeUrl}
-                  removed={draftChanges.removeResume}
-                  disabled={disabled}
-                  onSelect={(file) => setDraftChanges((current) => ({ ...current, resume: file, removeResume: false }))}
-                  onClearNew={() => setDraftChanges((current) => ({ ...current, resume: null }))}
-                  onRemoveSaved={() => setDraftChanges((current) => ({ ...current, removeResume: true }))}
-                  onUndoRemove={() => setDraftChanges((current) => ({ ...current, removeResume: false }))}
-                />
-              </>
-            )}
+                <div className="flex w-full flex-col items-start gap-3 pl-10 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:pl-0">
+                  {slot.kind === "CAR_LICENSE" && (
+                    <Select
+                      value={draftCarLicenseType}
+                      onValueChange={(value) => setDraftCarLicenseType(value ?? "")}
+                    >
+                      <SelectTrigger className="w-full sm:w-56" aria-label="ชนิดใบขับขี่รถยนต์">
+                        <SelectValue placeholder="เลือกชนิดใบขับขี่" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CAR_LICENSE_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>{type}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <AttachmentField
+                    slot={slot}
+                    existing={existingAttachments[slot.kind] ?? null}
+                    value={draftAttachmentChanges[slot.kind] ?? NO_CHANGE}
+                    onChange={(change) => onSlotChange(slot.kind, change)}
+                    disabled={disabled}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
 
           <DialogFooter>
@@ -452,101 +403,6 @@ export function ApplicantDocumentUploads({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  )
-}
-
-function DocumentUploadField({
-  label,
-  file,
-  existingUrl,
-  removed,
-  disabled,
-  onSelect,
-  onClearNew,
-  onRemoveSaved,
-  onUndoRemove,
-}: {
-  label: string
-  file: File | null
-  existingUrl: string | null
-  removed: boolean
-  disabled: boolean
-  onSelect: (file: File) => void
-  onClearNew: () => void
-  onRemoveSaved: () => void
-  onUndoRemove: () => void
-}) {
-  const [error, setError] = useState<string | null>(null)
-
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const selected = event.currentTarget.files?.[0]
-    event.currentTarget.value = ""
-    if (!selected) return
-
-    const validationError = checkApplicantDocumentFile(selected)
-    if (validationError) {
-      setError(validationError)
-      return
-    }
-
-    setError(null)
-    onSelect(selected)
-  }
-
-  return (
-    <div className="min-w-0 space-y-2 rounded-md border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">{label}</p>
-          {file ? (
-            <p className="break-all text-xs text-muted-foreground">{file.name} · {formatBytes(file.size)}</p>
-          ) : removed ? (
-            <p className="text-xs text-muted-foreground">ทำเครื่องหมายลบไฟล์เดิม</p>
-          ) : existingUrl ? (
-            <a href={existingUrl} target="_blank" rel="noopener" className="text-xs text-primary hover:underline">
-              เปิดไฟล์ที่บันทึกไว้
-            </a>
-          ) : (
-            <p className="text-xs text-muted-foreground">ยังไม่มีไฟล์แนบ</p>
-          )}
-        </div>
-
-        <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), disabled && "pointer-events-none opacity-50")}>
-          <Upload />
-          เลือกไฟล์
-          <input
-            type="file"
-            accept={APPLICANT_DOCUMENT_ACCEPT}
-            className="sr-only"
-            disabled={disabled}
-            onChange={handleFileChange}
-            aria-label={`เลือกไฟล์: ${label}`}
-          />
-        </label>
-      </div>
-
-      <div className="flex flex-wrap gap-1">
-        {file && (
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onClearNew}>
-            <X />
-            ยกเลิกไฟล์ที่เลือก
-          </Button>
-        )}
-        {!file && existingUrl && !removed && (
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemoveSaved}>
-            <X />
-            ลบไฟล์
-          </Button>
-        )}
-        {removed && (
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onUndoRemove}>
-            ยกเลิกลบ
-          </Button>
-        )}
-      </div>
-      {file && <p className="text-xs text-muted-foreground">ไฟล์ใหม่จะถูกบันทึกเมื่อกดบันทึกใบสมัคร</p>}
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
   )
 }
