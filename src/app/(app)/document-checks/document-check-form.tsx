@@ -68,6 +68,11 @@ export function DocumentCheckForm({
     (pickedApplicant?.value === selectedApplicantId ? pickedApplicant : null) ??
     applicants.find((a) => a.value === selectedApplicantId)
   const selectedStaff = staffList.find((s) => String(s.id) === selectedStaffId)
+  // Select ของ Base UI แสดง value ดิบ (รหัสภายใน เช่น "8") ถ้าไม่ได้ส่ง items มาให้จับคู่กับข้อความ
+  const staffItems = staffList.map((staff) => ({
+    value: String(staff.id),
+    label: staff.code ? `${staff.code} — ${staff.name}` : staff.name,
+  }))
 
   /** เลือกไฟล์ใหม่ = ติ๊กช่องนั้นให้ / ยกเลิกไฟล์ที่เลือก = คืนค่าเดิม */
   function onAttachmentChange(slot: AttachmentSlot, next: AttachmentChange) {
@@ -325,15 +330,14 @@ export function DocumentCheckForm({
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="checkedById">ผู้ตรวจเอกสาร (รหัสพนักงาน)</FieldLabel>
-                  <Select value={field.value || ""} onValueChange={field.onChange}>
+                  <Select items={staffItems} value={field.value || ""} onValueChange={field.onChange}>
                     <SelectTrigger id="checkedById" className="w-full" aria-invalid={fieldState.invalid}>
                       <SelectValue placeholder="เลือกพนักงานผู้ตรวจ" />
                     </SelectTrigger>
                     <SelectContent>
-                      {staffList.map((staff) => (
-                        <SelectItem key={staff.id} value={String(staff.id)}>
-                          {staff.code ? `${staff.code} — ` : ""}
-                          {staff.name}
+                      {staffItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
