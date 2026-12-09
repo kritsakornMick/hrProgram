@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
 import type { CurrentUser } from "@/lib/session"
 
-export type AuditAction = "create" | "update" | "delete" | "view" | "export"
+export type AuditAction = "create" | "update" | "delete" | "view" | "export" | "login" | "login_failed" | "logout"
 
 /** ตัวเชื่อมฐานข้อมูลที่ใช้บันทึก: db ปกติ หรือ tx ใน db.$transaction */
 type AuditClient = Pick<Prisma.TransactionClient, "auditLog">
