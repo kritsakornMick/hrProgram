@@ -25,6 +25,8 @@ const viewer: CurrentUser = {
   email: "viewer@example.test",
   role: "viewer",
   impersonatedBy: null,
+  department: null,
+  menuAccess: null,
 }
 const file = { data: Buffer.from([0xff, 0xd8, 0xff]), contentType: "image/jpeg" }
 
@@ -84,5 +86,21 @@ describe("GET /files/[...path]", () => {
     expect(response.status).toBe(200)
     expect(readUpload).toHaveBeenCalledWith("applicants/photo.jpg", "applicants")
     expect(auditView).toHaveBeenCalledWith(hr, "applicant", 23)
+  })
+
+  it("HR ในฝ่ายที่ไม่เห็นเมนูผู้สมัคร เปิดไฟล์ผู้สมัครไม่ได้", async () => {
+    const marketing: CurrentUser = {
+      ...viewer,
+      id: "test-marketing",
+      role: "hr",
+      department: { id: 2, name: "ฝ่ายทดสอบ" },
+      menuAccess: { "/customers": "edit" },
+    }
+    vi.mocked(requireUser).mockResolvedValue(marketing)
+
+    const response = await getUpload(["applicants", "photo.jpg"])
+    expect(response.status).toBe(404)
+    expect(findApplicant).not.toHaveBeenCalled()
+    expect(readUpload).not.toHaveBeenCalled()
   })
 })

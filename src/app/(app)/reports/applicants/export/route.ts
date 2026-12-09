@@ -25,7 +25,7 @@ const COLUMNS: CsvColumn<ApplicantReportValues>[] = [
  * มีชื่อผู้สมัคร (ข้อมูลส่วนบุคคล) จึงจำกัด admin/hr และบันทึก audit "export" ทุกครั้ง
  */
 export async function GET(request: Request) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/reports/applicants")
   const url = new URL(request.url)
   const filters = parseApplicantReportFilters({
     q: url.searchParams.get("q") ?? undefined,

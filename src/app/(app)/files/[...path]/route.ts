@@ -1,6 +1,7 @@
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
-import { hasRole, type Role } from "@/lib/permissions"
+import type { MenuHref } from "@/lib/menu"
+import { canUseMenu, hasRole, type Role } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 import { areValidUploadPathSegments } from "@/lib/upload-path"
@@ -12,12 +13,19 @@ import { areValidUploadPathSegments } from "@/lib/upload-path"
  * - document-checks: ไฟล์แนบของผู้สมัคร (ข้อมูลส่วนบุคคล) เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง
  *   document_attachment และบันทึก audit "view" ทุกครั้ง (PDPA)
  * - applicants: รูปถ่าย สำเนาบัตรประชาชน และเรซูเม่ เฉพาะ admin/hr และบันทึก audit "view" ทุกครั้ง (PDPA)
+ * - menus: ผู้ใช้ที่สังกัดฝ่ายต้องเห็นเมนูใดเมนูหนึ่งในรายการ (ไฟล์ผู้สมัครแสดงทั้งหน้าใบสมัครและหน้าตรวจเอกสาร)
+ *   ว่าง = ไม่จำกัดตามฝ่าย (รูปพนักงานใช้ในเอกสารหลายหน้า)
  */
-const FOLDER_RULES: Record<string, { roles: readonly Role[]; auditEntity?: "applicant" | "document_attachment" }> = {
-  staff: { roles: ["admin", "hr", "viewer"] },
-  "document-checks": { roles: ["admin", "hr"], auditEntity: "document_attachment" },
-  applicants: { roles: ["admin", "hr"], auditEntity: "applicant" },
-  "public-applications": { roles: ["admin", "hr"], auditEntity: "document_attachment" },
+const APPLICANT_FILE_MENUS: readonly MenuHref[] = ["/applicants", "/document-checks", "/documents"]
+
+const FOLDER_RULES: Record<
+  string,
+  { roles: readonly Role[]; menus: readonly MenuHref[]; auditEntity?: "applicant" | "document_attachment" }
+> = {
+  staff: { roles: ["admin", "hr", "viewer"], menus: [] },
+  "document-checks": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
+  applicants: { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "applicant" },
+  "public-applications": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
 }
 
 const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
@@ -35,6 +43,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
   const rule = Object.hasOwn(FOLDER_RULES, folder) ? FOLDER_RULES[folder] : undefined
   // ไม่มีสิทธิ์ตอบ 404 เหมือนไม่มีไฟล์ จะได้ไม่บอกว่าไฟล์มีอยู่จริง
   if (!rule || !hasRole(user.role, rule.roles)) return notFoundResponse()
+  if (rule.menus.length > 0 && !rule.menus.some((menu) => canUseMenu(user, menu))) return notFoundResponse()
 
   const relativePath = segments.join("/")
   if (folder === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {

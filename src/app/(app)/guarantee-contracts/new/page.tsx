@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "ทำสัญญาค้ำปร
 export default async function NewGuaranteeContractPage({
   searchParams,
 }: PageProps<"/guarantee-contracts/new">) {
-  await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
+  await requirePageRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts", "edit")
   const { interviewId: interviewIdParam } = await searchParams
   const preselectedId = parseId(interviewIdParam)
 

@@ -11,8 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { parseId } from "@/lib/validators"
 import { deleteEmploymentContract } from "./actions"
 import { employmentContractPrintHref } from "./data"
@@ -26,8 +26,8 @@ export const metadata: Metadata = { title: "สัญญาจ้างงาน
  * - admin/hr เพิ่ม/แก้/ลบ/พิมพ์ได้ viewer ดูรายการอย่างเดียว
  */
 export default async function EmploymentContractsPage({ searchParams }: PageProps<"/employment-contracts">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, EMPLOYMENT_CONTRACT_EDITORS)
+  const user = await requireMenuPage("/employment-contracts")
+  const canEdit = canEditMenu(user, EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const numericId = parseId(query)

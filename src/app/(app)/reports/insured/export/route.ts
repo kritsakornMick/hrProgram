@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { audit } from "@/lib/audit"
 import { type CsvColumn, toCsv } from "@/lib/csv"
 import { formatThaiDate } from "@/lib/dates"
-import { hasRole } from "@/lib/permissions"
+import { canUseMenu, hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import {
   formatAddress,
@@ -35,7 +35,7 @@ const COLUMNS: CsvColumn<InsuredReportRow>[] = [
  */
 export async function GET(request: NextRequest) {
   const user = await requireUser()
-  if (!hasRole(user.role, INSURED_REPORT_ROLES)) {
+  if (!hasRole(user.role, INSURED_REPORT_ROLES) || !canUseMenu(user, "/reports/insured")) {
     return NextResponse.json({ error: "คุณไม่มีสิทธิ์ส่งออกรายงานนี้" }, { status: 403 })
   }
 

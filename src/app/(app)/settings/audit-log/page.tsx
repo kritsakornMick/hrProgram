@@ -47,7 +47,7 @@ function bangkokDayStart(date: string) {
  * หน้านี้อ่านอย่างเดียว ไม่มีปุ่มแก้หรือลบประวัติ
  */
 export default async function AuditLogPage({ searchParams }: PageProps<"/settings/audit-log">) {
-  await requirePageRole(ADMIN_ROLES)
+  await requirePageRole(ADMIN_ROLES, "/settings/audit-log")
   const sp = await searchParams
   const userId = param(sp.user)
   const action = param(sp.action)

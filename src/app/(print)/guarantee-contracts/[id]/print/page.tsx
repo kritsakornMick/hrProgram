@@ -21,7 +21,7 @@ export default async function PrintGuaranteeContractPage({
   params,
   searchParams,
 }: PageProps<"/guarantee-contracts/[id]/print">) {
-  const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
+  const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   const { id } = await params
   const { auto } = await searchParams
   const recordId = parseId(id)

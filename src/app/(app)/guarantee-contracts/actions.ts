@@ -20,7 +20,7 @@ function revalidateGuaranteeContracts() {
 }
 
 export async function loadGuaranteeParties(interviewId: number): Promise<ActionResult<GuaranteeContractParties>> {
-  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   if (!access.ok) return access
   const user = access.user
   if (!parseId(interviewId)) return { ok: false, error: "ข้อมูลการสัมภาษณ์ไม่ถูกต้อง" }
@@ -33,7 +33,7 @@ export async function loadGuaranteeParties(interviewId: number): Promise<ActionR
 }
 
 export async function createGuaranteeContract(raw: GuaranteeContractInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   if (!access.ok) return access
   const user = access.user
 
@@ -73,7 +73,7 @@ export async function createGuaranteeContract(raw: GuaranteeContractInput): Prom
 }
 
 export async function updateGuaranteeContract(id: number, raw: GuaranteeContractInput): Promise<ActionResult> {
-  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   if (!access.ok) return access
   const user = access.user
   if (!parseId(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }
@@ -115,7 +115,7 @@ export async function updateGuaranteeContract(id: number, raw: GuaranteeContract
 }
 
 export async function deleteGuaranteeContract(id: number): Promise<ActionResult> {
-  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS)
+  const access = await requireRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   if (!access.ok) return access
   const user = access.user
   if (!parseId(id)) return { ok: false, error: "รหัสสัญญาไม่ถูกต้อง" }

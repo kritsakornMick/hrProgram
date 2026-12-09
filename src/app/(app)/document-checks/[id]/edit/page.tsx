@@ -17,7 +17,7 @@ import { DOCUMENT_CHECK_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขแบบตรวจเอกสารสมัครงาน" }
 
 export default async function EditDocumentCheckPage({ params }: PageProps<"/document-checks/[id]/edit">) {
-  const user = await requirePageRole(DOCUMENT_CHECK_EDITORS)
+  const user = await requirePageRole(DOCUMENT_CHECK_EDITORS, "/document-checks", "edit")
   const { id } = await params
   const documentCheckId = Number(id)
   if (!isValidInt4Id(documentCheckId)) notFound()

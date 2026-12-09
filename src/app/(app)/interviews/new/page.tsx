@@ -11,7 +11,7 @@ import { emptyInterview } from "../schema"
 export const metadata: Metadata = { title: "บันทึกผลการสัมภาษณ์" }
 
 export default async function NewInterviewPage() {
-  await requirePageRole(HR_ROLES)
+  await requirePageRole(HR_ROLES, "/interviews", "edit")
 
   const [documentChecks, companies, customers, staffList] = await Promise.all([
     findDocumentCheckOptions({}),

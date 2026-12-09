@@ -40,7 +40,7 @@ function toDbData(parsed: DocumentCheckParsed) {
 }
 
 export async function createDocumentCheck(input: DocumentCheckInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS, "/document-checks")
   if (!access.ok) return access
   const user = access.user
   const parsed = documentCheckSchema.safeParse(input)
@@ -92,7 +92,7 @@ export async function createDocumentCheck(input: DocumentCheckInput): Promise<Ac
 }
 
 export async function updateDocumentCheck(id: number, input: DocumentCheckInput): Promise<ActionResult> {
-  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS, "/document-checks")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {
@@ -154,7 +154,7 @@ export async function updateDocumentCheck(id: number, input: DocumentCheckInput)
 }
 
 export async function deleteDocumentCheck(id: number): Promise<ActionResult> {
-  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS, "/document-checks")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {
@@ -201,7 +201,7 @@ function cleanOriginalName(name: string) {
  */
 export async function saveDocumentCheckAttachment(id: number, kind: string, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
-  const access = await requireRole(DOCUMENT_CHECK_EDITORS)
+  const access = await requireRole(DOCUMENT_CHECK_EDITORS, "/document-checks")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสแบบตรวจเอกสารไม่ถูกต้อง" }

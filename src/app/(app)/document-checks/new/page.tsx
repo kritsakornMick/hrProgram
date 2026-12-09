@@ -12,7 +12,7 @@ import { createEmptyDocumentCheck } from "../schema"
 export const metadata: Metadata = { title: "เพิ่มแบบตรวจเอกสารสมัครงาน" }
 
 export default async function NewDocumentCheckPage() {
-  const user = await requirePageRole(DOCUMENT_CHECK_EDITORS)
+  const user = await requirePageRole(DOCUMENT_CHECK_EDITORS, "/document-checks", "edit")
 
   const [applicants, staffList, currentStaff] = await Promise.all([
     findApplicantOptions({}),

@@ -9,7 +9,7 @@ import { emptyApplicant } from "../schema"
 export const metadata: Metadata = { title: "เพิ่มใบสมัครงาน" }
 
 export default async function NewApplicantPage() {
-  await requirePageRole(APPLICANT_EDITORS)
+  await requirePageRole(APPLICANT_EDITORS, "/applicants", "edit")
 
   return (
     <>

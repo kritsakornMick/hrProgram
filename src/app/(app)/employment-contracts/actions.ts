@@ -43,7 +43,7 @@ function toData(input: EmploymentContractInput) {
 }
 
 export async function createEmploymentContract(input: EmploymentContractInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS)
+  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts")
   if (!access.ok) return access
   const user = access.user
   const parsed = employmentContractSchema.safeParse(input)
@@ -64,7 +64,7 @@ export async function createEmploymentContract(input: EmploymentContractInput): 
 }
 
 export async function updateEmploymentContract(id: number, input: EmploymentContractInput): Promise<ActionResult> {
-  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS)
+  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบสัญญานี้" }
@@ -91,7 +91,7 @@ export async function updateEmploymentContract(id: number, input: EmploymentCont
 }
 
 export async function deleteEmploymentContract(id: number): Promise<ActionResult> {
-  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS)
+  const access = await requireRole(EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบสัญญานี้" }

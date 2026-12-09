@@ -22,11 +22,13 @@ export const createUserSchema = z.object({
   password,
   role,
   staffId: optionalIdString("พนักงานที่เลือกไม่ถูกต้อง"),
+  departmentId: optionalIdString("ฝ่ายที่เลือกไม่ถูกต้อง"),
 })
 
 export const updateUserSchema = z.object({
   role,
   staffId: optionalIdString("พนักงานที่เลือกไม่ถูกต้อง"),
+  departmentId: optionalIdString("ฝ่ายที่เลือกไม่ถูกต้อง"),
 })
 
 export const resetPasswordSchema = z.object({ password })
@@ -35,4 +37,4 @@ export type CreateUserInput = z.infer<typeof createUserSchema>
 export type UpdateUserInput = z.infer<typeof updateUserSchema>
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 
-export const emptyUser: CreateUserInput = { name: "", email: "", password: "", role: "viewer", staffId: "" }
+export const emptyUser: CreateUserInput = { name: "", email: "", password: "", role: "viewer", staffId: "", departmentId: "" }

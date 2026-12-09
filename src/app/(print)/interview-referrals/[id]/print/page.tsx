@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "พิมพ์หนังสือ
  * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintReferralPage({ params, searchParams }: PageProps<"/interview-referrals/[id]/print">) {
-  const user = await requirePageRole(REFERRAL_EDITORS)
+  const user = await requirePageRole(REFERRAL_EDITORS, "/interview-referrals")
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)

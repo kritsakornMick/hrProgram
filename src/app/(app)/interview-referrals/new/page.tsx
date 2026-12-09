@@ -12,7 +12,7 @@ import { emptyReferral } from "../schema"
 export const metadata: Metadata = { title: "ทำหนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
 
 export default async function NewReferralPage() {
-  const user = await requirePageRole(REFERRAL_EDITORS)
+  const user = await requirePageRole(REFERRAL_EDITORS, "/interview-referrals", "edit")
   const [interviewOptions, staffOptions, currentStaff] = await Promise.all([
     findInterviewOptions({}),
     getStaffOptions(),

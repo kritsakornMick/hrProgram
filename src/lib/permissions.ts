@@ -26,3 +26,49 @@ export function toRole(value: string | null | undefined): Role {
 export function hasRole(role: Role, allowed: readonly Role[]) {
   return allowed.includes(role)
 }
+
+/*
+ * สิทธิ์ตามฝ่าย/แผนก (ตาราง department + department_permission)
+ * - role ยังเป็นเพดานสูงสุดเหมือนเดิม ฝ่ายใช้ "จำกัด" ว่าเข้าเมนูใดได้ ระดับใด (ไม่เพิ่มสิทธิ์เกิน role)
+ * - admin ไม่ถูกจำกัดด้วยฝ่าย
+ * - ผู้ใช้ที่ไม่สังกัดฝ่าย ใช้สิทธิ์ตาม role อย่างเดียว (เหมือนก่อนมีระบบฝ่าย)
+ * - ผู้ใช้ที่สังกัดฝ่าย: เมนูที่ฝ่ายไม่ได้ตั้งไว้ = ไม่เห็น
+ */
+export const MENU_ACCESS_LEVELS = ["none", "view", "edit"] as const
+export type MenuAccessLevel = (typeof MENU_ACCESS_LEVELS)[number]
+/** ระดับที่บันทึกในตาราง (none = ไม่มีแถว) */
+export type StoredMenuAccessLevel = Exclude<MenuAccessLevel, "none">
+
+export const MENU_ACCESS_LABELS: Record<MenuAccessLevel, string> = {
+  none: "ไม่เห็น",
+  view: "ดูอย่างเดียว",
+  edit: "เพิ่ม/แก้ไข",
+}
+
+const LEVEL_RANK: Record<MenuAccessLevel, number> = { none: 0, view: 1, edit: 2 }
+
+/** สิทธิ์รายเมนูของฝ่ายที่ผู้ใช้สังกัด (null = ไม่สังกัดฝ่าย) */
+export type MenuAccessMap = Partial<Record<string, StoredMenuAccessLevel>> | null
+
+/** ส่วนของผู้ใช้ที่ใช้ตัดสินสิทธิ์ (CurrentUser มีครบ) */
+export type AccessSubject = { role: Role; menuAccess: MenuAccessMap }
+
+export function isStoredMenuAccessLevel(value: string): value is StoredMenuAccessLevel {
+  return value === "view" || value === "edit"
+}
+
+/** ระดับที่ฝ่ายอนุญาตสำหรับเมนูนี้ (ยังไม่รวม role) */
+export function departmentLevel(subject: AccessSubject, menu: string): MenuAccessLevel {
+  if (subject.role === "admin" || subject.menuAccess === null) return "edit"
+  return subject.menuAccess[menu] ?? "none"
+}
+
+/** ฝ่ายอนุญาตเมนูนี้อย่างน้อยระดับ level หรือไม่ */
+export function canUseMenu(subject: AccessSubject, menu: string, level: StoredMenuAccessLevel = "view") {
+  return LEVEL_RANK[departmentLevel(subject, menu)] >= LEVEL_RANK[level]
+}
+
+/** แสดงปุ่มเพิ่ม/แก้/ลบได้ไหม: role อยู่ในกลุ่มที่แก้ได้ และฝ่ายให้สิทธิ์ "เพิ่ม/แก้ไข" เมนูนี้ */
+export function canEditMenu(subject: AccessSubject, allowed: readonly Role[], menu: string) {
+  return hasRole(subject.role, allowed) && canUseMenu(subject, menu, "edit")
+}

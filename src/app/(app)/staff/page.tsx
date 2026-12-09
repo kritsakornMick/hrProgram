@@ -11,15 +11,15 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
-import { HR_ROLES, hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu, HR_ROLES } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { deleteStaff } from "./actions"
 
 export const metadata: Metadata = { title: "พนักงานบริษัท" }
 
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, HR_ROLES)
+  const user = await requireMenuPage("/staff")
+  const canEdit = canEditMenu(user, HR_ROLES, "/staff")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 

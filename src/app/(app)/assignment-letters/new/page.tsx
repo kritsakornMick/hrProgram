@@ -15,7 +15,7 @@ import { assignmentPartyFields, emptyAssignment } from "../schema"
 export const metadata: Metadata = { title: "ทำหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
 
 export default async function NewAssignmentPage({ searchParams }: PageProps<"/assignment-letters/new">) {
-  const user = await requirePageRole(ASSIGNMENT_EDITORS)
+  const user = await requirePageRole(ASSIGNMENT_EDITORS, "/assignment-letters", "edit")
   const { interviewId: interviewIdParam } = await searchParams
   const requestedId = parseId(interviewIdParam)
 

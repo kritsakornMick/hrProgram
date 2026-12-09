@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "ทำสัญญาจ้างง
 
 /** ?interviewId=12 เลือกการสัมภาษณ์ไว้ให้ (เฉพาะผล "ผ่าน") */
 export default async function NewEmploymentContractPage({ searchParams }: PageProps<"/employment-contracts/new">) {
-  await requirePageRole(EMPLOYMENT_CONTRACT_EDITORS)
+  await requirePageRole(EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts", "edit")
   const { interviewId: interviewIdParam } = await searchParams
   const requestedId = parseId(interviewIdParam)
   const requested = requestedId

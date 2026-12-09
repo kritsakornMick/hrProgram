@@ -58,7 +58,7 @@ async function checkReferences(
 }
 
 export async function createAssignment(input: AssignmentInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(ASSIGNMENT_EDITORS)
+  const access = await requireRole(ASSIGNMENT_EDITORS, "/assignment-letters")
   if (!access.ok) return access
   const user = access.user
   const parsed = assignmentSchema.safeParse(input)
@@ -78,7 +78,7 @@ export async function createAssignment(input: AssignmentInput): Promise<ActionRe
 }
 
 export async function updateAssignment(id: number, input: AssignmentInput): Promise<ActionResult> {
-  const access = await requireRole(ASSIGNMENT_EDITORS)
+  const access = await requireRole(ASSIGNMENT_EDITORS, "/assignment-letters")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
@@ -101,7 +101,7 @@ export async function updateAssignment(id: number, input: AssignmentInput): Prom
 }
 
 export async function deleteAssignment(id: number): Promise<ActionResult> {
-  const access = await requireRole(ASSIGNMENT_EDITORS)
+  const access = await requireRole(ASSIGNMENT_EDITORS, "/assignment-letters")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
@@ -118,7 +118,7 @@ export async function deleteAssignment(id: number): Promise<ActionResult> {
  * เป็นการเปิดดูข้อมูลส่วนบุคคลของผู้สมัคร จึงบันทึก audit "view" ด้วย (PDPA)
  */
 export async function loadAssignmentParties(interviewId: number): Promise<ActionResult<ReferralParties>> {
-  const access = await requireRole(ASSIGNMENT_EDITORS)
+  const access = await requireRole(ASSIGNMENT_EDITORS, "/assignment-letters")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }

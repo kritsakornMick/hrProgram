@@ -12,8 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { maskNationalId } from "@/lib/pdpa"
-import { hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { deleteApplicant } from "./actions"
 import {
@@ -44,8 +44,8 @@ const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
  * - admin/hr เพิ่ม/แก้/ลบได้ viewer ดูรายการที่ส่งแล้วอย่างเดียว
  */
 export default async function ApplicantsPage({ searchParams }: PageProps<"/applicants">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, APPLICANT_EDITORS)
+  const user = await requireMenuPage("/applicants")
+  const canEdit = canEditMenu(user, APPLICANT_EDITORS, "/applicants")
   const { q, page: pageParam, status: statusParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const status = parseApplicantListStatus(statusParam, canEdit)

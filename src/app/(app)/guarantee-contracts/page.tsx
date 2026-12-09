@@ -12,8 +12,8 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
-import { hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { parseId } from "@/lib/validators"
 import { deleteGuaranteeContract } from "./actions"
 import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
@@ -21,8 +21,8 @@ import { GUARANTEE_CONTRACT_EDITORS } from "./permissions"
 export const metadata: Metadata = { title: "สัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
 export default async function GuaranteeContractsPage({ searchParams }: PageProps<"/guarantee-contracts">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, GUARANTEE_CONTRACT_EDITORS)
+  const user = await requireMenuPage("/guarantee-contracts")
+  const canEdit = canEditMenu(user, GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
