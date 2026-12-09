@@ -13,5 +13,9 @@
 		-Server
 	}
 
+	# Docker ตรวจ health จาก loopback ภายใน app โดยตรง
+	@internal_health path /api/health /api/health/
+	respond @internal_health 404
+
 	reverse_proxy app:3000
 }

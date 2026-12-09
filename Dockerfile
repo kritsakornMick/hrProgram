@@ -54,8 +54,8 @@ COPY --from=build --chown=node:node /app/public ./public
 USER node
 EXPOSE 3000
 
-# เช็คว่าเว็บตอบ 200 จริง (ไม่ใช่แค่พอร์ตเปิด) ดู src/instrumentation.ts
+# ตรวจว่า Next.js เชื่อมต่อ PostgreSQL ได้ ดู src/app/api/health/route.ts
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health',{redirect:'error'}).then(async r=>process.exit(r.status===200&&(await r.text())==='ok'?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "server.js"]
