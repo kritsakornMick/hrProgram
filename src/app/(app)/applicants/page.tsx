@@ -9,14 +9,19 @@ import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { maskNationalId, nationalIdSearchTerm } from "@/lib/pdpa"
+import { maskNationalId } from "@/lib/pdpa"
 import { hasRole } from "@/lib/permissions"
 import { requireUser } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { deleteApplicant } from "./actions"
+import {
+  applicantListHref,
+  applicantListOrderBy,
+  applicantListWhere,
+  parseApplicantListStatus,
+} from "./list-filter"
 import { APPLICANT_EDITORS } from "./permissions"
 import { applicantStatusInclude, getApplicantStatus, type ApplicantStatusTone } from "./status"
 
@@ -35,38 +40,28 @@ const STATUS_STYLES: Record<ApplicantStatusTone, string> = {
  * หน้ารายการใบสมัครงาน (#4)
  * - ค้นหาด้วยชื่อ เลขบัตร หรือเบอร์มือถือ (?q=) แบ่งหน้าละ 20 รายการ (?page=)
  * - เลขบัตรในตารางซ่อนเหลือ 3 ตัวท้าย (PDPA)
- * - แสดงเฉพาะใบสมัครที่ส่งแล้ว; admin/hr เพิ่ม/แก้/ลบได้ viewer ดูรายการอย่างเดียว
+ * - แท็บ "ส่งแล้ว" (ค่าเริ่มต้น) และ "ร่าง" (?status=draft) ร่างเห็นได้เฉพาะ admin/hr
+ * - admin/hr เพิ่ม/แก้/ลบได้ viewer ดูรายการที่ส่งแล้วอย่างเดียว
  */
 export default async function ApplicantsPage({ searchParams }: PageProps<"/applicants">) {
   const user = await requireUser()
   const canEdit = hasRole(user.role, APPLICANT_EDITORS)
-  const { q, page: pageParam } = await searchParams
+  const { q, page: pageParam, status: statusParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
-  const digits = query.replace(/[\s-]/g, "")
-  const nationalId = nationalIdSearchTerm(query)
+  const status = parseApplicantListStatus(statusParam, canEdit)
+  const isDraftTab = status === "draft"
+  const where = applicantListWhere(status, query)
 
-  const where: Prisma.ApplicantWhereInput = {
-    isDraft: false,
-    ...(query
-      ? {
-          OR: [
-            { fullNameTh: { contains: query, mode: "insensitive" } },
-            { fullNameEn: { contains: query, mode: "insensitive" } },
-            { mobilePhone: { contains: query } },
-            ...(/^\d+$/.test(digits) ? [{ mobilePhone: { contains: digits } }] : []),
-            ...(nationalId ? [{ nationalId }] : []),
-          ],
-        }
-      : {}),
-  }
-
-  const total = await db.applicant.count({ where })
+  const [total, draftCount] = await Promise.all([
+    db.applicant.count({ where }),
+    canEdit ? db.applicant.count({ where: { isDraft: true } }) : Promise.resolve(0),
+  ])
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const page = Math.min(parsePage(pageParam), totalPages)
 
   const applicants = await db.applicant.findMany({
     where,
-    orderBy: [{ appliedAt: "desc" }, { id: "desc" }],
+    orderBy: applicantListOrderBy(status),
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
     select: {
@@ -102,8 +97,28 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
 
       <Card>
         <CardContent className="space-y-4">
+          {canEdit && (
+            <nav aria-label="ประเภทใบสมัคร" className="flex flex-wrap gap-2">
+              <Link
+                href={applicantListHref("submitted", query)}
+                aria-current={isDraftTab ? undefined : "page"}
+                className={buttonVariants({ variant: isDraftTab ? "outline" : "default", size: "sm" })}
+              >
+                ส่งแล้ว
+              </Link>
+              <Link
+                href={applicantListHref("draft", query)}
+                aria-current={isDraftTab ? "page" : undefined}
+                className={buttonVariants({ variant: isDraftTab ? "default" : "outline", size: "sm" })}
+              >
+                ร่าง ({draftCount.toLocaleString("th-TH")})
+              </Link>
+            </nav>
+          )}
+
           <form className="relative max-w-md">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            {isDraftTab && <input type="hidden" name="status" value="draft" />}
             <Input
               name="q"
               defaultValue={query}
@@ -112,6 +127,12 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
               aria-label="ค้นหาผู้สมัคร"
             />
           </form>
+
+          {isDraftTab && (
+            <p className="text-sm text-muted-foreground">
+              ใบสมัครที่บันทึกร่างไว้และยังไม่ได้ส่ง เปิดเพื่อกรอกต่อแล้วกดส่ง หรือลบทิ้งถ้าไม่ใช้แล้ว
+            </p>
+          )}
 
           <Table>
             <TableHeader>
@@ -129,7 +150,11 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
               {applicants.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={7} className="py-10 text-center whitespace-normal text-muted-foreground">
-                    {query ? `ไม่พบผู้สมัครที่ตรงกับ “${query}”` : "ยังไม่มีใบสมัครงาน"}
+                    {query
+                      ? `ไม่พบผู้สมัครที่ตรงกับ “${query}”`
+                      : isDraftTab
+                        ? "ไม่มีใบสมัครที่บันทึกร่างไว้"
+                        : "ยังไม่มีใบสมัครงาน"}
                   </TableCell>
                 </TableRow>
               )}
@@ -185,7 +210,12 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                 ? `แสดง ${from.toLocaleString("th-TH")}–${to.toLocaleString("th-TH")} จากทั้งหมด ${total.toLocaleString("th-TH")} รายการ`
                 : "ทั้งหมด 0 รายการ"}
             </p>
-            <Pagination page={page} totalPages={totalPages} basePath="/applicants" searchParams={{ q: query }} />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              basePath="/applicants"
+              searchParams={{ q: query, status: isDraftTab ? "draft" : undefined }}
+            />
           </div>
         </CardContent>
       </Card>

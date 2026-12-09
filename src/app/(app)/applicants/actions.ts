@@ -16,6 +16,7 @@ import { takeRateLimit } from "@/lib/public-rate-limit"
 import { checkSubmissionFileSize } from "@/lib/upload-rules"
 import { normalizePublicClientAddress } from "@/lib/public-client-address"
 import { isValidInt4Id } from "@/lib/validators"
+import { duplicateNationalIdMessage, type DuplicateApplicant } from "./duplicate-national-id"
 import { toApplicantData } from "./mapping"
 import type { ApplicantOcrResult } from "./ocr-parser"
 import { APPLICANT_EDITORS } from "./permissions"
@@ -38,20 +39,18 @@ function parseMode(mode: unknown): SaveMode {
   return parsed.success ? parsed.data : "submit"
 }
 
-function duplicateNationalIdError(otherId?: number): ActionResult<never> {
-  const message = otherId
-    ? `เลขบัตรประชาชนนี้มีอยู่แล้วในใบสมัครเลขที่ ${otherId}`
-    : "เลขบัตรประชาชนนี้มีอยู่แล้วในใบสมัครอื่น"
+function duplicateNationalIdError(other?: DuplicateApplicant): ActionResult<never> {
+  const message = duplicateNationalIdMessage(other)
   return { ok: false, error: message, fieldErrors: { nationalId: [message] } }
 }
 
-async function findDuplicateNationalId(nationalId: string, excludeId?: number) {
+async function findDuplicateNationalId(nationalId: string, excludeId?: number): Promise<DuplicateApplicant | undefined> {
   if (!nationalId) return undefined
   const other = await db.applicant.findFirst({
     where: { nationalId, ...(excludeId ? { NOT: { id: excludeId } } : {}) },
-    select: { id: true },
+    select: { id: true, isDraft: true },
   })
-  return other?.id
+  return other ?? undefined
 }
 
 function isUniqueViolation(error: unknown) {
