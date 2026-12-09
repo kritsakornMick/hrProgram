@@ -5,6 +5,7 @@ import { useState, type RefObject } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { runAction } from "@/lib/run-action"
+import { checkSubmissionFileSize, MAX_SUBMISSION_LABEL, UPLOAD_REQUEST_ERROR } from "@/lib/upload-rules"
 import {
   Dialog,
   DialogContent,
@@ -204,13 +205,20 @@ export function ApplicantDocumentUploads({
       formData.set("website", honeypotRef?.current?.value ?? "")
     }
 
+    const sizeError = checkSubmissionFileSize(formData)
+    if (sizeError) {
+      toast.error(sizeError)
+      return
+    }
+
     setReading(true)
     setPreview(null)
     setApplied(false)
     onReadingChange(true)
     try {
-      const result = await runAction(() =>
-        publicMode ? extractPublicApplicantFields(formData) : extractApplicantFields(formData),
+      const result = await runAction(
+        () => publicMode ? extractPublicApplicantFields(formData) : extractApplicantFields(formData),
+        UPLOAD_REQUEST_ERROR,
       )
       if (!result.ok) {
         toast.error(result.error)
@@ -349,7 +357,7 @@ export function ApplicantDocumentUploads({
               แนบเอกสารประกอบใบสมัคร
             </DialogTitle>
             <DialogDescription>
-              เอกสารรองรับ JPG, PNG, WEBP, GIF, BMP หรือ PDF ไม่เกิน 5 MB ต่อไฟล์ ส่วนรูปถ่ายรับเฉพาะไฟล์รูป
+              รองรับ JPG, PNG, WEBP, GIF, BMP หรือ PDF ไม่เกิน 5 MB ต่อไฟล์ และรวมไม่เกิน {MAX_SUBMISSION_LABEL} ส่วนรูปถ่ายรับเฉพาะไฟล์รูป
             </DialogDescription>
           </DialogHeader>
 

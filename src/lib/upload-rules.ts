@@ -8,6 +8,26 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 /** ขนาดไฟล์แนบสูงสุดต่อไฟล์ หลังย่อรูปแล้ว (PDF ไม่ถูกย่อ จึงต้องไม่เกินเท่านี้ตั้งแต่ต้น) */
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 
+/** ขนาดไฟล์รวมต่อคำขอของฟอร์มใบสมัคร หลังย่อรูปและก่อนรวม multipart overhead */
+export const MAX_SUBMISSION_BYTES = 50 * 1024 * 1024
+export const MAX_SUBMISSION_LABEL = `${MAX_SUBMISSION_BYTES / (1024 * 1024)} MB`
+export const UPLOAD_REQUEST_ERROR =
+  "ส่งข้อมูลไม่สำเร็จ ไฟล์อาจใหญ่เกินไปหรือการเชื่อมต่อขัดข้อง ข้อมูลที่กรอกยังอยู่ กรุณาลองใหม่"
+
+export function getSubmissionFileBytes(formData?: FormData): number {
+  let total = 0
+  for (const value of formData?.values() ?? []) {
+    if (typeof value !== "string") total += value.size
+  }
+  return total
+}
+
+export function checkSubmissionFileSize(formData?: FormData): string | null {
+  return getSubmissionFileBytes(formData) > MAX_SUBMISSION_BYTES
+    ? `ไฟล์แนบรวมต้องไม่เกิน ${MAX_SUBMISSION_LABEL} กรุณาลดขนาดหรือนำบางไฟล์ออกแล้วลองใหม่`
+    : null
+}
+
 /** ชนิดรูปที่รับ */
 export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"] as const
 

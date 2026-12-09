@@ -52,6 +52,7 @@ import type { AttachmentKind } from "@/generated/prisma/enums"
 import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
+import { checkSubmissionFileSize, UPLOAD_REQUEST_ERROR } from "@/lib/upload-rules"
 import type { ExistingAttachment } from "../document-checks/attachments"
 import { createApplicant, submitPublicApplicant, updateApplicant } from "./actions"
 import type { ApplicantOcrFields } from "./ocr-parser"
@@ -150,7 +151,7 @@ export function ApplicantForm({
   }, [form, isSubmitted, isPregnant, hasCriminalRecord, idCardIssuedAt, licenseIssuedAt])
 
   useEffect(() => {
-    if (!publicMode || publicSuccessMessage) return
+    if (!publicMode || publicSuccessMessage || pending || ocrPending) return
 
     let idleTimeout: ReturnType<typeof setTimeout>
     const resetAfterIdle = () => {
@@ -174,7 +175,7 @@ export function ApplicantForm({
       clearTimeout(idleTimeout)
       for (const eventName of activityEvents) window.removeEventListener(eventName, scheduleReset)
     }
-  }, [defaultValues, form, publicMode, publicSuccessMessage])
+  }, [defaultValues, form, publicMode, publicSuccessMessage, pending, ocrPending])
 
   function save(mode: SaveMode) {
     if (pending || ocrPending) return
@@ -205,12 +206,19 @@ export function ApplicantForm({
       if (documentChanges.removeResume) documents.set("removeResume", "1")
       if (publicMode) documents.set("website", honeypotRef.current?.value ?? "")
 
-      const result = await runAction(() =>
-        publicMode
+      const sizeError = checkSubmissionFileSize(documents)
+      if (sizeError) {
+        toast.error(sizeError)
+        return
+      }
+
+      const result = await runAction(
+        () => publicMode
           ? submitPublicApplicant(values, documents)
           : applicantId
             ? updateApplicant(applicantId, values, mode, documents)
             : createApplicant(values, mode, documents),
+        UPLOAD_REQUEST_ERROR,
       )
       if (!result.ok) {
         toast.error(result.error)
