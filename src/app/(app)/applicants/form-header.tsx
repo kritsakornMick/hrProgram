@@ -11,8 +11,23 @@ import {
 } from "@/components/ui/breadcrumb"
 import { buttonVariants } from "@/components/ui/button"
 
-/** หัวหน้าเพิ่ม/แก้ไขใบสมัคร: breadcrumb + ชื่อหน้า + ปุ่มกลับ */
-export function ApplicantFormHeader({ crumb, title, description }: { crumb: string; title: string; description?: string }) {
+/**
+ * หัวหน้าดู/เพิ่ม/แก้ไขใบสมัคร: breadcrumb + ชื่อหน้า + ปุ่มกลับ
+ * backHref = ปุ่มกลับไปที่ไหน (หน้าแก้ไขกลับไปหน้าดูใบสมัคร), actions = ปุ่มเพิ่มเติมก่อนปุ่มกลับ
+ */
+export function ApplicantFormHeader({
+  crumb,
+  title,
+  description,
+  backHref = "/applicants",
+  actions,
+}: {
+  crumb: string
+  title: string
+  description?: string
+  backHref?: string
+  actions?: React.ReactNode
+}) {
   return (
     <>
       <Breadcrumb className="mb-3">
@@ -35,10 +50,14 @@ export function ApplicantFormHeader({ crumb, title, description }: { crumb: stri
         title={title}
         description={description}
         actions={
-          <Link href="/applicants" className={buttonVariants({ variant: "outline" })}>
-            <ArrowLeft />
-            กลับ
-          </Link>
+          // flex-wrap: จอมือถือมีหลายปุ่ม ให้ขึ้นบรรทัดใหม่แทนการล้นจอ
+          <div className="flex flex-wrap gap-2">
+            {actions}
+            <Link href={backHref} className={buttonVariants({ variant: "outline" })}>
+              <ArrowLeft />
+              กลับ
+            </Link>
+          </div>
         }
       />
     </>
