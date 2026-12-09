@@ -204,6 +204,7 @@ async function main() {
         result: passed ? "ผ่าน" : "ไม่ผ่าน",
         position: applicant.position,
         wageRate: passed ? faker.number.int({ min: 12_000, max: 22_000 }) : null,
+        wageType: passed ? "รายเดือน" : null,
         startDate: passed ? start : null,
         probationStartDate: passed ? start : null,
         probationEndDate: passed ? daysFromNow(faker.number.int({ min: 3, max: 110 })) : null,

@@ -2,6 +2,7 @@ import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sh
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { ageText, bahtText, formatNationalId } from "@/lib/format"
+import { type AllowanceText, allowancesText, wageUnitText } from "@/app/(app)/interviews/wage"
 
 /*
  * สัญญาจ้างงาน (1 หน้า A4) ตามแบบฟอร์ม rpt-สัญญาจ้างงาน ใน Access ที่ HR ส่งมา
@@ -28,6 +29,10 @@ export type EmploymentContractDocData = {
   workplace: string | null
   /** อัตราค่าจ้าง (บาท) จากผลสัมภาษณ์ */
   wageRate: string | null
+  /** ประเภทค่าจ้าง (รายวัน / รายเดือน) จากผลสัมภาษณ์ */
+  wageType: string | null
+  /** เงินได้อื่น ๆ จากผลสัมภาษณ์ */
+  allowances: AllowanceText[]
   probationDays: number | null
   probationStartDate: Date | null
 }
@@ -93,8 +98,10 @@ export function EmploymentContractDocument({
           <li>
             2. {q("บริษัท")} ตกลงจ่ายค่าจ้างให้ {q("พนักงาน")} ในอัตรา
             <Blank value={wage} width={7} />
-            บาท (
-            <Blank value={bahtText(data.wageRate)} width={14} />) {q("พนักงาน")} จะต้องเป็นผู้เสียภาษีเงินได้
+            บาท{wageUnitText(data.wageType)} (
+            <Blank value={bahtText(data.wageRate)} width={14} />)
+            {data.allowances.length > 0 && ` และเงินได้อื่น ได้แก่ ${allowancesText(data.allowances)}`}{" "}
+            {q("พนักงาน")} จะต้องเป็นผู้เสียภาษีเงินได้
             และเงินสมทบเข้ากองทุนประกันสังคม (ส่วนของลูกจ้าง) โดยให้ {q("บริษัท")} หัก ณ ที่จ่าย
             นำส่งกรมสรรพากรและสำนักงานประกันสังคมตามที่กฎหมายกำหนด และ {q("พนักงาน")} ตกลงปฏิบัติตามที่ {q("บริษัท")}
             กำหนดไว้ในข้อบังคับ
