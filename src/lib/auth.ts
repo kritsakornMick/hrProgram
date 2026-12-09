@@ -26,6 +26,13 @@ const adminRole = ac.newRole({
 const noAdminRole = ac.newRole({ user: [], session: [] })
 
 /**
+ * จำกัดการกดเข้าสู่ระบบด้วยอีเมลต่อ IP (นับทุกครั้ง รวมครั้งที่รหัสผ่านถูก)
+ * HR หลายคนในออฟฟิศเดียวกันมักออกเน็ตผ่าน IP เดียว จึงตั้งให้รองรับการล็อกอินช่วงเช้าพร้อมกันได้
+ * ยังจำกัดการเดารหัสผ่านไว้ที่ราว 5,760 ครั้งต่อวันต่อ IP (ค่าเริ่มต้นของ Better Auth ราว 25,000)
+ */
+export const SIGN_IN_RATE_LIMIT = { window: 5 * 60, max: 20 }
+
+/**
  * ตั้งค่าระบบล็อกอิน (Better Auth)
  * - ล็อกอินด้วยอีเมล + รหัสผ่านเท่านั้น
  * - ปิดการสมัครเอง: ผู้ดูแลระบบเป็นคนสร้างบัญชีให้ (หน้า /settings/users หรือ scripts/create-admin.ts)
@@ -38,7 +45,7 @@ export const auth = betterAuth({
     enabled: true,
     // ตัวนับอยู่ในหน่วยความจำของแต่ละโปรเซส และเริ่มใหม่เมื่อรีสตาร์ต
     storage: "memory",
-    customRules: { "/sign-in/email": { window: 5 * 60, max: 5 } },
+    customRules: { "/sign-in/email": SIGN_IN_RATE_LIMIT },
   },
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
