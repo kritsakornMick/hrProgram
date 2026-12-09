@@ -41,6 +41,8 @@ const ocrLimiter = (globalForOcr.__applicantOcrLimiter ??= createJobLimiter({
   maxActive: MAX_CONCURRENT_OCR_JOBS,
   maxActivePublic: MAX_CONCURRENT_PUBLIC_OCR_JOBS,
   maxWaiting: MAX_WAITING_OCR_JOBS,
+  // งานสาธารณะใช้คิวรอได้สูงสุด 3 ช่อง เพื่อเหลืออย่างน้อย 1 ช่องให้ HR
+  maxWaitingPublic: 3,
   maxWaitMs: OCR_QUEUE_WAIT_MS,
 }))
 

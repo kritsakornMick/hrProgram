@@ -81,6 +81,73 @@ describe("createJobLimiter", () => {
     await expect(Promise.all([second, fourth])).resolves.toEqual(["public second", "staff second"])
   })
 
+  it("reserves a waiting slot for staff when public jobs reach their waiting limit", async () => {
+    const limiter = createJobLimiter({
+      maxActive: 2, maxActivePublic: 1, maxWaiting: 4, maxWaitingPublic: 3, maxWaitMs: 60_000,
+    })
+    const publicJobs = [1, 2, 3, 4, 5].map(controllableTask)
+    const staffFirst = controllableTask("staff first")
+    const staffSecond = controllableTask("staff second")
+    const publicResults = publicJobs.map((job) => limiter.run(job.task, "public"))
+    const [staffFirstResult, staffSecondResult] = [staffFirst, staffSecond].map((job) => limiter.run(job.task, "staff"))
+    const results = Promise.allSettled([...publicResults, staffFirstResult, staffSecondResult])
+
+    await expect(publicResults[4]).rejects.toBeInstanceOf(JobLimiterBusyError)
+    await expect(publicResults[4]).rejects.toMatchObject({ reason: "queue-full" })
+    await flush()
+    expect(publicJobs.map((job) => job.isStarted())).toEqual([true, false, false, false, false])
+    expect(staffFirst.isStarted()).toBe(true)
+    expect(staffSecond.isStarted()).toBe(false)
+    expect(limiter.stats()).toEqual({ active: 2, waiting: 4 })
+
+    staffFirst.finish()
+    await expect(staffFirstResult).resolves.toBe("staff first")
+    await flush()
+    expect(staffSecond.isStarted()).toBe(true)
+    expect(publicJobs[1].isStarted()).toBe(false)
+    staffSecond.finish()
+    await expect(staffSecondResult).resolves.toBe("staff second")
+
+    publicJobs[0].finish()
+    await publicResults[0]
+    await flush()
+    expect(publicJobs[1].isStarted()).toBe(true)
+    const retry = limiter.run(publicJobs[4].task, "public")
+    expect(limiter.stats()).toEqual({ active: 1, waiting: 3 })
+
+    for (const job of publicJobs.slice(1)) {
+      job.finish()
+    }
+    await expect(retry).resolves.toBe(5)
+    const settled = await results
+    expect(settled.slice(0, 4)).toEqual([1, 2, 3, 4].map((value) => ({ status: "fulfilled", value })))
+    expect(limiter.stats()).toEqual({ active: 0, waiting: 0 })
+  })
+
+  it("restores the public waiting quota when a queued job times out", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const limiter = createJobLimiter({
+      maxActive: 2, maxActivePublic: 1, maxWaiting: 4, maxWaitingPublic: 1, maxWaitMs: 1_000,
+    })
+    const running = controllableTask("running")
+    const first = limiter.run(running.task, "public")
+    const expiredTask = vi.fn(async () => "expired")
+    const expired = expect(limiter.run(expiredTask, "public")).rejects.toMatchObject({ reason: "wait-timeout" })
+
+    await expect(limiter.run(async () => "rejected", "public")).rejects.toMatchObject({ reason: "queue-full" })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expired
+    expect(expiredTask).not.toHaveBeenCalled()
+    expect(limiter.stats()).toEqual({ active: 1, waiting: 0 })
+
+    const replacement = limiter.run(async () => "replacement", "public")
+    expect(limiter.stats()).toEqual({ active: 1, waiting: 1 })
+    running.finish()
+    await expect(first).resolves.toBe("running")
+    await expect(replacement).resolves.toBe("replacement")
+    expect(limiter.stats()).toEqual({ active: 0, waiting: 0 })
+  })
+
   it("rejects immediately when the waiting queue is full", async () => {
     const limiter = createJobLimiter({ maxActive: 1, maxWaiting: 1, maxWaitMs: 60_000 })
     const running = controllableTask("a")
