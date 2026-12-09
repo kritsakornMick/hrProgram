@@ -12,6 +12,12 @@ import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
 import { ApplicantOcrError, extractApplicantOcrResult } from "@/lib/applicant-ocr"
 import { deleteUpload, saveApplicantDocument, saveAttachment, saveImage } from "@/lib/storage"
+import {
+  PUBLIC_DAILY_CAP_ERROR,
+  PUBLIC_OCR_PER_DAY,
+  PUBLIC_SUBMISSIONS_PER_DAY,
+  publicDailyCaps,
+} from "@/lib/public-daily-cap"
 import { takeRateLimit } from "@/lib/public-rate-limit"
 import { checkSubmissionFileSize } from "@/lib/upload-rules"
 import { normalizePublicClientAddress } from "@/lib/public-client-address"
@@ -69,6 +75,22 @@ function hasFilledHoneypot(formData: FormData) {
   return value !== null && (typeof value !== "string" || value.trim() !== "")
 }
 
+/**
+ * นับงานสาธารณะเข้าเพดานรวมต่อวัน (ดู src/lib/public-daily-cap.ts) เต็มแล้วคืนข้อความผิดพลาด
+ * บันทึก audit เฉพาะครั้งแรกที่ถึงเพดานของวัน เพื่อให้ HR รู้โดยไม่ต้องบันทึกทุกคำขอ
+ */
+async function takePublicDailyCap(kind: "submit" | "ocr"): Promise<ActionResult<never> | null> {
+  const result = publicDailyCaps[kind].take()
+  if (result.allowed) return null
+  if (result.firstRejectionToday) {
+    await auditAnonymous("limit_reached", "public_application", undefined, {
+      operation: kind === "submit" ? "public-submission" : "public-document-ocr",
+      dailyLimit: kind === "submit" ? PUBLIC_SUBMISSIONS_PER_DAY : PUBLIC_OCR_PER_DAY,
+    })
+  }
+  return { ok: false, error: PUBLIC_DAILY_CAP_ERROR }
+}
+
 const publicRateLimitError = "มีการส่งคำขอจากเครือข่ายนี้บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่"
 const publicDuplicateNationalIdError =
   "เลขบัตรประชาชนนี้ไม่สามารถใช้ส่งใบสมัครได้ กรุณาตรวจสอบข้อมูลหรือติดต่อเจ้าหน้าที่"
@@ -109,6 +131,9 @@ export async function extractPublicApplicantFields(
   }
 
   if (documents.length === 0) return { ok: false, error: "กรุณาแนบเอกสารประกอบใบสมัครอย่างน้อย 1 รายการก่อนอ่านข้อมูล" }
+
+  const dailyCapError = await takePublicDailyCap("ocr")
+  if (dailyCapError) return dailyCapError
 
   await auditAnonymous("view", "applicant", undefined, {
     operation: "public-document-ocr",
@@ -162,6 +187,10 @@ export async function submitPublicApplicant(
   ) {
     return { ok: false, error: "กรุณาเลือกชนิดใบขับขี่รถยนต์" }
   }
+
+  // นับหลังตรวจข้อมูลผ่าน (ใบที่กรอกผิดไม่กินโควตา) และก่อนบันทึกไฟล์ลงดิสก์
+  const dailyCapError = await takePublicDailyCap("submit")
+  if (dailyCapError) return dailyCapError
 
   const checklistUploads = await savePublicChecklistAttachments(formData, "public-applications")
   if (!checklistUploads.ok) return checklistUploads

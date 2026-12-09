@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   delete: "ลบ",
   view: "เปิดดู",
   export: "พิมพ์ / ส่งออก",
+  limit_reached: "ถึงเพดานรายวัน",
 }
 
 /**
@@ -32,6 +33,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   user: "ผู้ใช้งานระบบ",
   applicant_report: "รายงานผู้สมัคร",
   insured_report: "รายงานผู้ประกันตน",
+  public_application: "หน้าสมัครงานออนไลน์ (/apply)",
 }
 
 /** ลิงก์ไปดูข้อมูลที่ถูกกระทำ (ข้อมูลที่ถูกลบไปแล้วจะเปิดได้เป็นหน้า "ไม่พบข้อมูล") */
