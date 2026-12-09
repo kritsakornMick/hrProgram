@@ -542,7 +542,19 @@ export async function updateApplicant(
 
   const existing = await db.applicant.findUnique({
     where: { id },
-    select: { isDraft: true, applicantPhotoFilePath: true, idCardFilePath: true, resumeFilePath: true },
+    select: {
+      isDraft: true,
+      applicantPhotoFilePath: true,
+      idCardFilePath: true,
+      resumeFilePath: true,
+      currentAddress: true,
+      addressNo: true,
+      moo: true,
+      road: true,
+      subdistrict: true,
+      district: true,
+      province: true,
+    },
   })
   if (!existing) return { ok: false, error: "ไม่พบใบสมัครนี้ อาจถูกลบไปแล้ว" }
 
@@ -572,7 +584,7 @@ export async function updateApplicant(
   )
 
   const data = {
-    ...toApplicantData(parsed.data),
+    ...toApplicantData(parsed.data, existing),
     isDraft: saveMode === "draft",
     applicantPhotoFilePath:
       uploaded.documents.applicantPhotoFilePath ??

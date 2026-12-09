@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { composeApplicantAddress } from "./compose"
 import { toApplicantData } from "./mapping"
 import { emptyApplicant } from "./schema"
 
@@ -26,39 +27,67 @@ describe("toApplicantData", () => {
     expect(data.signatureDate).toBeInstanceOf(Date)
   })
 
-  it("persists separately entered address fields when the free-form address has no address parts", () => {
-    const data = toApplicantData({
-      ...emptyApplicant,
-      currentAddress: "ติดต่อผ่านพี่สาว โทร 0800000000",
-      addressNo: "99/1",
-      moo: "5",
-      subdistrict: "บางแก้ว",
-      district: "บางพลี",
-      province: "สมุทรปราการ",
-    })
+  const previous = {
+    currentAddress: "เลขที่ 11 หมู่ 2 ถนนสมมติเดิม ต.ตัวอย่างเดิม อ.ตัวอย่างเหนือ จ.เชียงใหม่",
+    addressNo: "11",
+    moo: "2",
+    road: "สมมติเดิม",
+    subdistrict: "ตัวอย่างเดิม",
+    district: "ตัวอย่างเหนือ",
+    province: "เชียงใหม่",
+  }
+  const newAddress = "เลขที่ 22 หมู่ 7 ถนนสมมติใหม่ ต.ตัวอย่างใหม่ อ.ตัวอย่างอีสาน จ.ขอนแก่น"
+
+  it("replaces all six stored parts when the contact address changes", () => {
+    const data = toApplicantData({ ...emptyApplicant, ...previous, currentAddress: newAddress }, previous)
 
     expect(data).toMatchObject({
-      addressNo: "99/1",
-      moo: "5",
-      subdistrict: "บางแก้ว",
-      district: "บางพลี",
-      province: "สมุทรปราการ",
+      currentAddress: newAddress,
+      addressNo: "22",
+      moo: "7",
+      road: "สมมติใหม่",
+      subdistrict: "ตัวอย่างใหม่",
+      district: "ตัวอย่างอีสาน",
+      province: "ขอนแก่น",
     })
   })
 
-  it("prefers a separately selected province over the one parsed from the free-form address", () => {
-    const data = toApplicantData({
-      ...emptyApplicant,
-      currentAddress: "บ้านเลขที่ 12/3 หมู่ 4 ตำบลบางแก้ว อำเภอบางพลี จังหวัดนนทบุรี",
-      province: "กรุงเทพมหานคร",
-    })
+  it("clears missing parts when the new address has no village number", () => {
+    const data = toApplicantData({ ...emptyApplicant, ...previous, currentAddress: "เลขที่ 22 จ.ขอนแก่น" }, previous)
 
     expect(data).toMatchObject({
-      addressNo: "12/3",
-      moo: "4",
-      subdistrict: "บางแก้ว",
-      district: "บางพลี",
-      province: "กรุงเทพมหานคร",
+      addressNo: "22", moo: null, road: null, subdistrict: null, district: null, province: "ขอนแก่น",
+    })
+  })
+
+  it("keeps the stored parts when the same free-form address cannot be parsed", () => {
+    const stored = { ...previous, currentAddress: "ติดต่อที่อาคารตัวอย่าง" }
+    const data = toApplicantData({ ...emptyApplicant, currentAddress: stored.currentAddress }, stored)
+
+    expect(data).toMatchObject(stored)
+  })
+
+  it("keeps legacy parts when the composed address shown in the form is unchanged", () => {
+    const stored = { ...previous, currentAddress: null, road: "ถนนสมมติเดิม" }
+    const displayed = composeApplicantAddress(stored)
+    const data = toApplicantData({ ...emptyApplicant, currentAddress: displayed }, stored)
+
+    expect(data).toMatchObject({ ...stored, currentAddress: displayed })
+  })
+
+  it("clears every part when an address is removed from a draft", () => {
+    const data = toApplicantData({ ...emptyApplicant, ...previous, currentAddress: "" }, previous)
+
+    expect(data).toMatchObject({
+      currentAddress: null, addressNo: null, moo: null, road: null, subdistrict: null, district: null, province: null,
+    })
+  })
+
+  it("derives a new application's address from the submitted text even with stale OCR suggestions", () => {
+    const data = toApplicantData({ ...emptyApplicant, ...previous, currentAddress: "จ.ขอนแก่น" })
+
+    expect(data).toMatchObject({
+      addressNo: null, moo: null, road: null, subdistrict: null, district: null, province: "ขอนแก่น",
     })
   })
 
