@@ -13,6 +13,7 @@ import { requireRole } from "@/lib/session"
 import { ApplicantOcrError, extractApplicantOcrResult } from "@/lib/applicant-ocr"
 import { deleteUpload, saveApplicantDocument, saveAttachment, saveImage } from "@/lib/storage"
 import { takeRateLimit } from "@/lib/public-rate-limit"
+import { normalizePublicClientAddress } from "@/lib/public-client-address"
 import { isValidInt4Id } from "@/lib/validators"
 import { toApplicantData } from "./mapping"
 import type { ApplicantOcrResult } from "./ocr-parser"
@@ -59,7 +60,7 @@ function isUniqueViolation(error: unknown) {
 async function getPublicClientKey(action: "submit" | "ocr") {
   const requestHeaders = await headers()
   const forwardedFor = requestHeaders.get("x-forwarded-for")
-  const clientAddress = forwardedFor?.split(",")[0]?.trim() || "unknown"
+  const clientAddress = normalizePublicClientAddress(forwardedFor?.split(",")[0]?.trim())
   return `public-applicant:${action}:${clientAddress}`
 }
 
@@ -112,7 +113,7 @@ export async function extractPublicApplicantFields(
   })
 
   try {
-    const extraction = await extractApplicantOcrResult({ documents })
+    const extraction = await extractApplicantOcrResult({ documents }, "public")
     return { ok: true, data: extraction }
   } catch (error) {
     if (error instanceof ApplicantOcrError) return { ok: false, error: error.message }
@@ -280,7 +281,7 @@ export async function extractApplicantFields(
   })
 
   try {
-    const extraction = await extractApplicantOcrResult({ documents })
+    const extraction = await extractApplicantOcrResult({ documents }, "staff")
     return { ok: true, data: extraction }
   } catch (error) {
     if (error instanceof ApplicantOcrError) return { ok: false, error: error.message }

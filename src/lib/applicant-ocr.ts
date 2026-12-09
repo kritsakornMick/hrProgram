@@ -5,6 +5,7 @@ import path from "node:path"
 import { tmpdir } from "node:os"
 import type { AttachmentKind } from "@/generated/prisma/enums"
 import { inspectApplicantDocument, type ApplicantDocumentFormat } from "@/lib/storage"
+import { createJobLimiter, type JobLimiter, type JobSource } from "@/lib/job-limiter"
 import {
   looksLikeIdCardDocument,
   parseApplicantOcrDocuments,
@@ -20,37 +21,40 @@ const COMMAND_OUTPUT_LIMIT = 4 * 1024 * 1024
 const MAX_CONCURRENT_OCR_JOBS = 2
 const MAX_IMAGE_PIXELS = 25_000_000
 
+const MAX_CONCURRENT_PUBLIC_OCR_JOBS = 1
+const MAX_WAITING_OCR_JOBS = 4
+const OCR_QUEUE_WAIT_MS = 60_000
+const MAX_OCR_PAGES_PER_JOB = 20
+const OCR_JOB_TIME_BUDGET_MS = 90_000
+const OCR_BUSY_MESSAGE = "ระบบอ่านเอกสารมีผู้ใช้จำนวนมาก กรุณากรอกข้อมูลเองหรือลองใหม่ภายหลัง"
+const OCR_TIMEOUT_MESSAGE = "อ่านเอกสารใช้เวลานานเกินไป กรุณาแนบไฟล์ให้น้อยลงหรือกรอกข้อมูลเอง"
+
+// Tesseract ใช้ทุก core ของเครื่องต่อ 1 process ถ้าไม่จำกัด บน server ที่ใช้ร่วมกับระบบอื่นจะกิน CPU เต็ม
+// จำกัดเหลือ 1 thread ต่อ process (อ่านพร้อมกันสูงสุด = MAX_CONCURRENT_OCR_JOBS core)
+const TESSERACT_THREAD_LIMIT = "1"
+
+// ใช้คิวเดียวกันระหว่าง route/bundle ใน process เดียวกัน
 const globalForOcr = globalThis as typeof globalThis & {
-  __applicantOcrQueue?: { active: number; waiting: Array<() => void> }
+  __applicantOcrLimiter?: JobLimiter
 }
-const ocrQueue = (globalForOcr.__applicantOcrQueue ??= { active: 0, waiting: [] })
+const ocrLimiter = (globalForOcr.__applicantOcrLimiter ??= createJobLimiter({
+  maxActive: MAX_CONCURRENT_OCR_JOBS,
+  maxActivePublic: MAX_CONCURRENT_PUBLIC_OCR_JOBS,
+  maxWaiting: MAX_WAITING_OCR_JOBS,
+  // งานสาธารณะใช้คิวรอได้สูงสุด 3 ช่อง เพื่อเหลืออย่างน้อย 1 ช่องให้ HR
+  maxWaitingPublic: 3,
+  maxWaitMs: OCR_QUEUE_WAIT_MS,
+}))
 
-function acquireOcrSlot(): Promise<void> {
-  if (ocrQueue.active < MAX_CONCURRENT_OCR_JOBS) {
-    ocrQueue.active += 1
-    return Promise.resolve()
+type OcrJobBudget = { pagesLeft: number; signal: AbortSignal }
+
+function takeOcrPages(budget: OcrJobBudget, count: number) {
+  if (count > budget.pagesLeft) {
+    throw new ApplicantOcrError(
+      `อ่านเอกสารได้ไม่เกิน ${MAX_OCR_PAGES_PER_JOB} หน้าต่อครั้ง กรุณาลดจำนวนไฟล์หรือจำนวนหน้า PDF แล้วลองใหม่`,
+    )
   }
-  return new Promise<void>((resolve) => {
-    ocrQueue.waiting.push(() => {
-      ocrQueue.active += 1
-      resolve()
-    })
-  })
-}
-
-function releaseOcrSlot() {
-  ocrQueue.active = Math.max(0, ocrQueue.active - 1)
-  const next = ocrQueue.waiting.shift()
-  if (next) next()
-}
-
-async function withOcrConcurrencyLimit<T>(task: () => Promise<T>): Promise<T> {
-  await acquireOcrSlot()
-  try {
-    return await task()
-  } finally {
-    releaseOcrSlot()
-  }
+  budget.pagesLeft -= count
 }
 
 export class ApplicantOcrError extends Error {
@@ -145,12 +149,27 @@ export async function readImageDimensions(bytes: Buffer): Promise<{ width: numbe
   return null
 }
 
-export async function extractApplicantOcrResult(input: { documents: ApplicantOcrInputDocument[] }): Promise<ApplicantOcrResult> {
+export async function extractApplicantOcrResult(
+  input: { documents: ApplicantOcrInputDocument[] },
+  source: JobSource = "staff",
+): Promise<ApplicantOcrResult> {
   if (input.documents.length === 0) throw new ApplicantOcrError("กรุณาแนบเอกสารอย่างน้อย 1 รายการก่อนอ่านข้อมูล")
   if (input.documents.length > 9) throw new ApplicantOcrError("อ่านเอกสารได้ไม่เกิน 9 รายการต่อครั้ง")
 
+  try {
+    // รอคิวด้วย File เดิม เริ่มอ่านเป็น Buffer เมื่อได้ช่องทำงานแล้ว
+    return await ocrLimiter.run(() => runOcrJob(input.documents), source)
+  } catch (error) {
+    // คิวถูกแชร์ข้าม bundle จึงตรวจชื่อ error ที่คิวคืนมาได้โดยไม่อาศัย constructor เดียวกัน
+    if (error instanceof Error && error.name === "JobLimiterBusyError") throw new ApplicantOcrError(OCR_BUSY_MESSAGE)
+    throw error
+  }
+}
+
+async function validateDocuments(inputDocuments: ApplicantOcrInputDocument[], signal: AbortSignal) {
   const documents: ValidatedDocument[] = []
-  for (const [index, document] of input.documents.entries()) {
+  for (const [index, document] of inputDocuments.entries()) {
+    signal.throwIfAborted()
     const inspected = await inspectApplicantDocument(document.file)
     if (!inspected.ok) throw new ApplicantOcrError(`ไฟล์${document.label}: ${inspected.error}`)
     if (inspected.format === "docx") {
@@ -178,33 +197,44 @@ export async function extractApplicantOcrResult(input: { documents: ApplicantOcr
     })
   }
 
-  return withOcrConcurrencyLimit(async () => {
-    const workingDirectory = await mkdtemp(path.join(tmpdir(), "hr-applicant-ocr-"))
-    try {
-      const extractedDocuments: ApplicantOcrResult["documents"] = []
-      const parsedDocuments: ApplicantOcrDocumentText[] = []
-      for (const document of documents) {
-        const text = await extractDocumentText(document, workingDirectory)
-        extractedDocuments.push({ label: document.label, text })
-        parsedDocuments.push({
-          label: document.label,
-          text,
-          isIdCard: document.isIdCardSlot,
-          kind: document.kind,
-        })
-      }
-      checkTextLength(extractedDocuments.map((document) => `${document.label}\n${document.text}`).join("\n\n"))
-      return {
-        fields: parseApplicantOcrDocuments(parsedDocuments),
-        documents: extractedDocuments,
-      }
-    } finally {
-      await rm(workingDirectory, { recursive: true, force: true })
-    }
-  })
+  return documents
 }
 
-async function extractDocumentText(document: ValidatedDocument, workingDirectory: string) {
+async function runOcrJob(inputDocuments: ApplicantOcrInputDocument[]): Promise<ApplicantOcrResult> {
+  const controller = new AbortController()
+  const budget = { pagesLeft: MAX_OCR_PAGES_PER_JOB, signal: controller.signal }
+  const timeout = setTimeout(() => controller.abort(new ApplicantOcrError(OCR_TIMEOUT_MESSAGE)), OCR_JOB_TIME_BUDGET_MS)
+  let workingDirectory: string | undefined
+  try {
+    const documents = await validateDocuments(inputDocuments, budget.signal)
+    budget.signal.throwIfAborted()
+    workingDirectory = await mkdtemp(path.join(tmpdir(), "hr-applicant-ocr-"))
+    const extractedDocuments: ApplicantOcrResult["documents"] = []
+    const parsedDocuments: ApplicantOcrDocumentText[] = []
+    for (const document of documents) {
+      const text = await extractDocumentText(document, workingDirectory, budget)
+      extractedDocuments.push({ label: document.label, text })
+      parsedDocuments.push({
+        label: document.label,
+        text,
+        isIdCard: document.isIdCardSlot,
+        kind: document.kind,
+      })
+    }
+    budget.signal.throwIfAborted()
+    checkTextLength(extractedDocuments.map((document) => `${document.label}\n${document.text}`).join("\n\n"))
+    return {
+      fields: parseApplicantOcrDocuments(parsedDocuments),
+      documents: extractedDocuments,
+    }
+  } finally {
+    clearTimeout(timeout)
+    if (workingDirectory) await rm(workingDirectory, { recursive: true, force: true })
+  }
+}
+
+async function extractDocumentText(document: ValidatedDocument, workingDirectory: string, budget: OcrJobBudget) {
+  budget.signal.throwIfAborted()
   const filePath = path.join(/* turbopackIgnore: true */ workingDirectory, `${document.filename}.${document.format}`)
   await writeFile(filePath, document.bytes)
 
@@ -218,15 +248,19 @@ async function extractDocumentText(document: ValidatedDocument, workingDirectory
         missingCommandMessage: "ไม่พบเครื่องมือ Poppler สำหรับอ่าน PDF บนเซิร์ฟเวอร์",
         failureMessage: "อ่าน PDF ไม่สำเร็จ กรุณาตรวจสอบว่าไฟล์ไม่เสียหายหรือมีรหัสผ่าน",
       },
+      budget.signal,
     )
     if (text.replace(/\s/g, "").length >= 30) return checkTextLength(text)
-    return extractScannedPdfText(filePath, workingDirectory, document.filename, document.isIdCardSlot)
+    return extractScannedPdfText(filePath, workingDirectory, document.filename, document.isIdCardSlot, budget)
   }
 
+  // ทำรอบอ่านซ้ำเฉพาะไฟล์รูปภาพในช่องบัตรประชาชนหรือช่องรูปถ่ายเท่านั้น
+  takeOcrPages(budget, 1)
   const allowRetryPass = document.isIdCardSlot || document.isPhotoSlot
   return recognizeImage(filePath, {
     isIdCardSlot: document.isIdCardSlot,
     allowRetryPass,
+    budget,
   })
 }
 
@@ -235,6 +269,7 @@ async function extractScannedPdfText(
   workingDirectory: string,
   filename: string,
   isIdCardSlot: boolean,
+  budget: OcrJobBudget,
 ) {
   const prefix = path.join(workingDirectory, `${filename}-page`)
   const pdfToPpmCommand = await resolvePopplerCommand(process.env.PDFTOPPM_CMD, "pdftoppm.exe")
@@ -246,6 +281,7 @@ async function extractScannedPdfText(
       missingCommandMessage: "ไม่พบเครื่องมือ Poppler สำหรับแปลง PDF บนเซิร์ฟเวอร์",
       failureMessage: "แปลง PDF ไม่สำเร็จ กรุณาตรวจสอบว่าไฟล์ไม่เสียหายหรือมีรหัสผ่าน",
     },
+    budget.signal,
   )
 
   const pages = (await readdir(workingDirectory))
@@ -256,12 +292,15 @@ async function extractScannedPdfText(
     throw new ApplicantOcrError(`อ่าน PDF ได้ไม่เกิน ${MAX_PDF_PAGES} หน้า กรุณาแบ่งไฟล์แล้วลองใหม่`)
   }
 
+  // ไม่ทำรอบอ่านซ้ำกับ PDF ทุกหน้า เพื่อลดภาระ CPU
+  takeOcrPages(budget, pages.length)
   const results: string[] = []
   for (const page of pages) {
     results.push(
       await recognizeImage(path.join(workingDirectory, page), {
         isIdCardSlot: false,
         allowRetryPass: false,
+        budget,
       }),
     )
     if (results.join("\n").length > MAX_TEXT_CHARACTERS) {
@@ -318,7 +357,7 @@ function isMissingFile(error: unknown) {
 
 async function recognizeImage(
   imagePath: string,
-  options: { isIdCardSlot: boolean; allowRetryPass: boolean },
+  options: { isIdCardSlot: boolean; allowRetryPass: boolean; budget: OcrJobBudget },
 ) {
   const tessdataDir = await resolveTessdataDir()
   const command = process.env.TESSERACT_CMD?.trim() || defaultTesseractCommand()
@@ -341,6 +380,8 @@ async function recognizeImage(
         missingCommandMessage: "ไม่พบ Tesseract บนเซิร์ฟเวอร์ กรุณาติดตั้ง Tesseract และชุดภาษาไทย/อังกฤษ",
         failureMessage: "อ่านรูปไม่สำเร็จ กรุณาตรวจสอบว่าติดตั้งชุดภาษาไทยและอังกฤษของ Tesseract แล้ว",
       },
+      options.budget.signal,
+      { ...process.env, OMP_THREAD_LIMIT: TESSERACT_THREAD_LIMIT },
     )
 
   const blockText = await recognizeWithMode("6")
@@ -398,13 +439,25 @@ function runCommand(
     missingCommandMessage: string
     failureMessage: string
   },
+  signal: AbortSignal,
+  env?: NodeJS.ProcessEnv,
 ) {
+  signal.throwIfAborted()
   return new Promise<string>((resolve, reject) => {
-    execFile(
+    const child = execFile(
       command,
       args,
-      { encoding: "utf8", timeout: COMMAND_TIMEOUT_MS, maxBuffer: COMMAND_OUTPUT_LIMIT, windowsHide: true },
+      {
+        encoding: "utf8",
+        timeout: COMMAND_TIMEOUT_MS,
+        killSignal: "SIGKILL",
+        signal,
+        maxBuffer: COMMAND_OUTPUT_LIMIT,
+        windowsHide: true,
+        env,
+      },
       (error, stdout) => {
+        if (signal.aborted) return
         if (!error) {
           resolve(stdout)
           return
@@ -420,6 +473,10 @@ function runCommand(
         reject(new ApplicantOcrError(messages.failureMessage))
       },
     )
+    // execFile อาจแจ้ง abort ก่อน child process ปิด รอให้ปิดก่อนลบไฟล์และคืนช่องคิว
+    child.once("close", () => {
+      if (signal.aborted) reject(signal.reason)
+    })
   })
 }
 

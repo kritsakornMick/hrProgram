@@ -49,6 +49,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?ต้องตั้งใน .env.production}
       BETTER_AUTH_URL: https://${APP_DOMAIN:?ต้องตั้งใน .env.production}
+      OMP_THREAD_LIMIT: "1"
     volumes:
       - uploads:/data/uploads
     depends_on:
