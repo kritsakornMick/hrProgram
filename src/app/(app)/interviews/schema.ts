@@ -9,7 +9,17 @@ export const interviewResultOptions = [INTERVIEW_PASSED, INTERVIEW_FAILED, "ร�
 
 export const employmentStatusOptions = ["รอเริ่มงาน", "ทดลองงาน", "บรรจุ", "ไม่ผ่าน"] as const
 
-export const evaluationResultOptions = ["ผ่าน", "ไม่ผ่าน", "รอประเมิน"] as const
+/** ประเภทค่าจ้าง: ใช้ต่อท้ายอัตราค่าจ้างในเอกสาร เช่น "350 บาท/วัน" */
+export const wageTypeOptions = ["รายวัน", "รายเดือน"] as const
+
+/** หน่วยของเงินได้อื่น ๆ */
+export const allowanceUnitOptions = ["ต่อวัน", "ต่อเดือน", "ต่อครั้ง"] as const
+
+/** ชื่อรายการเงินได้อื่น ๆ ที่ใช้บ่อย (แนะนำในช่องกรอก พิมพ์ชื่ออื่นได้) */
+export const allowanceNameSuggestions = ["ค่าครองชีพ", "ค่าตำแหน่ง", "ค่าเดินทาง", "ค่าอาหาร", "ค่าเบี้ยขยัน", "ค่าโทรศัพท์"] as const
+
+/** จำนวนรายการเงินได้อื่น ๆ สูงสุดต่อการสัมภาษณ์ */
+export const MAX_ALLOWANCES = 20
 
 export const bankOptions = [
   "ธนาคารกสิกรไทย",
@@ -53,6 +63,23 @@ const optionalDateString = (label: string) =>
       return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
     }, `${label}ไม่ถูกต้อง`)
 
+/** เงินได้อื่น ๆ 1 รายการ (ชื่อและจำนวนเงินต้องกรอกคู่กัน) */
+export const allowanceSchema = z.object({
+  name: z.string().trim().min(1, "กรุณากรอกชื่อรายการ").max(100, "ชื่อรายการต้องไม่เกิน 100 ตัวอักษร"),
+  amount: z
+    .string()
+    .trim()
+    .min(1, "กรุณากรอกจำนวนเงิน")
+    .refine((val) => WAGE_PATTERN.test(val), "ใส่ตัวเลขไม่เกิน 9,999,999,999.99 (ทศนิยม 2 ตำแหน่ง)"),
+  unit: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || (allowanceUnitOptions as readonly string[]).includes(val), "หน่วยไม่ถูกต้อง"),
+})
+
+export type AllowanceInput = z.infer<typeof allowanceSchema>
+
 export const interviewSchema = z.object({
   documentCheckId: z
     .string()
@@ -82,6 +109,15 @@ export const interviewSchema = z.object({
       (val) => !val || WAGE_PATTERN.test(val),
       "ใส่ตัวเลขไม่เกิน 9,999,999,999.99 (ทศนิยม 2 ตำแหน่ง)",
     ),
+  wageType: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || (wageTypeOptions as readonly string[]).includes(val), "ประเภทค่าจ้างไม่ถูกต้อง"),
+  allowances: z
+    .array(allowanceSchema)
+    .max(MAX_ALLOWANCES, `เงินได้อื่น ๆ ใส่ได้ไม่เกิน ${MAX_ALLOWANCES} รายการ`)
+    .optional(),
   position: z.string().trim().max(200, "ตำแหน่งต้องไม่เกิน 200 ตัวอักษร").optional(),
   startDate: optionalDateString("วันที่เริ่มงาน"),
   probationDays: z
@@ -94,12 +130,8 @@ export const interviewSchema = z.object({
     ),
   probationStartDate: optionalDateString("วันที่เริ่มทดลองงาน"),
   probationEndDate: optionalDateString("วันที่จบทดลองงาน"),
-  evaluatedAt: optionalDateString("วันที่ทำการประเมิน"),
-  evaluationResult: z
-    .string()
-    .trim()
-    .optional()
-    .refine((val) => !val || (evaluationResultOptions as readonly string[]).includes(val), "ผลการประเมินไม่ถูกต้อง"),
+  // การประเมินผู้สมัครงาน (evaluatedAt, evaluationResult) ตัดออกจากหน้าจอตามที่ผู้ใช้ขอ
+  // คอลัมน์ในฐานข้อมูลยังอยู่เพื่อเก็บข้อมูลเดิมจาก Access และการบันทึกจะไม่แตะค่าเดิม
   comment: z.string().trim().max(1000, "ความคิดเห็นต้องไม่เกิน 1,000 ตัวอักษร").optional(),
   bankName: z
     .string()
@@ -125,13 +157,13 @@ export const emptyInterview: InterviewInput = {
   resultReason: "",
   employmentStatus: "",
   wageRate: "",
+  wageType: "",
+  allowances: [],
   position: "",
   startDate: "",
   probationDays: "",
   probationStartDate: "",
   probationEndDate: "",
-  evaluatedAt: "",
-  evaluationResult: "",
   comment: "",
   bankName: "",
   bankAccountNo: "",

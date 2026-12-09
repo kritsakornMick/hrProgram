@@ -1,11 +1,11 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Briefcase, ClipboardCheck, FileCheck2, Save, UserCheck, X } from "lucide-react"
+import { Briefcase, ClipboardCheck, Landmark, Plus, Save, Trash2, UserCheck, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
-import { Controller, useForm, useWatch } from "react-hook-form"
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { SearchSelectField } from "@/components/form/fields"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -18,13 +18,19 @@ import { createInterview, updateInterview } from "./actions"
 import { searchDocumentCheckOptions } from "./option-actions"
 import type { DocumentCheckOption } from "./options"
 import {
+  allowanceNameSuggestions,
+  allowanceUnitOptions,
   bankOptions,
   employmentStatusOptions,
-  evaluationResultOptions,
   interviewResultOptions,
   interviewSchema,
+  MAX_ALLOWANCES,
+  wageTypeOptions,
   type InterviewInput,
 } from "./schema"
+
+/** หน่วยที่ต่อท้ายป้ายอัตราค่าจ้าง ตามประเภทที่เลือก */
+const WAGE_LABEL_SUFFIX: Record<string, string> = { รายวัน: "บาท/วัน", รายเดือน: "บาท/เดือน" }
 
 export type CompanyOption = {
   id: number
@@ -77,6 +83,9 @@ export function InterviewForm({
   const selectedStaffId = useWatch({ control: form.control, name: "staffId" })
   const probationStart = useWatch({ control: form.control, name: "probationStartDate" })
   const probationDays = useWatch({ control: form.control, name: "probationDays" })
+  const wageType = useWatch({ control: form.control, name: "wageType" })
+  const allowanceFields = useFieldArray({ control: form.control, name: "allowances" })
+  const allowancesError = form.formState.errors.allowances
 
   // เก็บค่าก่อนหน้าของวันเริ่มทดลองงานและจำนวนวัน เพื่อไม่ให้คำนวณทับค่าเดิมตอนเปิดหน้าแก้ไข
   const prevProbationRef = useRef({
@@ -207,13 +216,13 @@ export function InterviewForm({
 
         <CardContent className="pt-6">
           <FieldGroup className="grid gap-5 md:grid-cols-12">
-            <TextField form={form} name="interviewedAt" label="วันที่สัมภาษณ์" type="date" className="md:col-span-3" />
+            <TextField form={form} name="interviewedAt" label="วันที่สัมภาษณ์" type="date" className="md:col-span-4" />
 
             <Controller
               control={form.control}
               name="result"
               render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                <Field data-invalid={fieldState.invalid} className="md:col-span-4">
                   <FieldLabel htmlFor="result">ผลการสัมภาษณ์</FieldLabel>
                   <select id="result" aria-invalid={fieldState.invalid} className={selectClassName} {...field}>
                     <option value="">-- เลือกผลการสัมภาษณ์ --</option>
@@ -232,7 +241,7 @@ export function InterviewForm({
               control={form.control}
               name="employmentStatus"
               render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                <Field data-invalid={fieldState.invalid} className="md:col-span-4">
                   <FieldLabel htmlFor="employmentStatus">สถานะการจ้างงาน</FieldLabel>
                   <select id="employmentStatus" aria-invalid={fieldState.invalid} className={selectClassName} {...field}>
                     <option value="">-- เลือกสถานะ --</option>
@@ -247,15 +256,6 @@ export function InterviewForm({
               )}
             />
 
-            <TextField
-              form={form}
-              name="wageRate"
-              label="อัตราค่าจ้าง (บาท)"
-              type="number"
-              step="0.01"
-              className="text-right md:col-span-3"
-            />
-
             <Controller
               control={form.control}
               name="resultReason"
@@ -267,6 +267,160 @@ export function InterviewForm({
                 </Field>
               )}
             />
+
+            <Controller
+              control={form.control}
+              name="wageType"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="md:col-span-5">
+                  <FieldLabel id="wageType-label">ประเภทค่าจ้าง</FieldLabel>
+                  <div role="radiogroup" aria-labelledby="wageType-label" className="grid grid-cols-2 gap-2">
+                    {wageTypeOptions.map((opt) => (
+                      <label
+                        key={opt}
+                        className="flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-xs transition-colors has-checked:border-primary has-checked:bg-tint-green has-checked:font-medium has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                      >
+                        <input
+                          type="radio"
+                          name={field.name}
+                          value={opt}
+                          checked={field.value === opt}
+                          onChange={() => field.onChange(opt)}
+                          onBlur={field.onBlur}
+                          className="accent-primary"
+                        />
+                        {opt}
+                      </label>
+                    ))}
+                  </div>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+
+            <TextField
+              form={form}
+              name="wageRate"
+              label={`อัตราค่าจ้าง (${(wageType && WAGE_LABEL_SUFFIX[wageType]) || "บาท"})`}
+              type="number"
+              step="0.01"
+              min="0"
+              className="text-right md:col-span-4"
+            />
+
+            {/* เงินได้อื่น ๆ: ค่าครองชีพ ค่าตำแหน่ง ฯลฯ เพิ่มได้หลายแถว */}
+            <div className="space-y-3 md:col-span-12">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">เงินได้อื่น ๆ</h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={allowanceFields.fields.length >= MAX_ALLOWANCES}
+                  onClick={() => allowanceFields.append({ name: "", amount: "", unit: "ต่อเดือน" })}
+                >
+                  <Plus />
+                  เพิ่มรายการ
+                </Button>
+              </div>
+
+              {allowanceFields.fields.length === 0 ? (
+                <p className="rounded-md border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+                  ยังไม่มีเงินได้อื่น ๆ กด &quot;เพิ่มรายการ&quot; เพื่อใส่ค่าครองชีพ ค่าตำแหน่ง ค่าเดินทาง ฯลฯ
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {allowanceFields.fields.map((item, index) => (
+                    <li
+                      key={item.id}
+                      className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_9rem_8rem_auto] sm:items-start sm:border-0 sm:p-0"
+                    >
+                      <Controller
+                        control={form.control}
+                        name={`allowances.${index}.name`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor={`allowances-${index}-name`} className={index > 0 ? "sm:sr-only" : undefined}>
+                              ชื่อรายการ
+                            </FieldLabel>
+                            <Input
+                              id={`allowances-${index}-name`}
+                              list="allowance-name-suggestions"
+                              placeholder="เช่น ค่าครองชีพ"
+                              aria-invalid={fieldState.invalid}
+                              {...field}
+                            />
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                      <Controller
+                        control={form.control}
+                        name={`allowances.${index}.amount`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor={`allowances-${index}-amount`} className={index > 0 ? "sm:sr-only" : undefined}>
+                              จำนวนเงิน (บาท)
+                            </FieldLabel>
+                            <Input
+                              id={`allowances-${index}-amount`}
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              className="text-right"
+                              aria-invalid={fieldState.invalid}
+                              {...field}
+                            />
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                      <Controller
+                        control={form.control}
+                        name={`allowances.${index}.unit`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor={`allowances-${index}-unit`} className={index > 0 ? "sm:sr-only" : undefined}>
+                              หน่วย
+                            </FieldLabel>
+                            <select
+                              id={`allowances-${index}-unit`}
+                              aria-invalid={fieldState.invalid}
+                              className={selectClassName}
+                              {...field}
+                            >
+                              <option value="">-- ไม่ระบุ --</option>
+                              {allowanceUnitOptions.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`ลบรายการที่ ${index + 1}`}
+                        className={`justify-self-end text-destructive hover:bg-destructive/10 hover:text-destructive ${index === 0 ? "sm:mt-6" : ""}`}
+                        onClick={() => allowanceFields.remove(index)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <datalist id="allowance-name-suggestions">
+                {allowanceNameSuggestions.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+              <FieldError errors={[allowancesError?.root, allowancesError?.message ? allowancesError : undefined]} />
+            </div>
           </FieldGroup>
         </CardContent>
       </Card>
@@ -398,49 +552,22 @@ export function InterviewForm({
         </CardContent>
       </Card>
 
-      {/* การ์ดที่ 4: การประเมินผู้สมัครงาน */}
+      {/* การ์ดที่ 4: บัญชีธนาคาร (ส่วนการประเมินผู้สมัครงานตัดออกตามที่ผู้ใช้ขอ) */}
       <Card className="overflow-hidden pt-0">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
           <CardTitle className="flex items-center gap-2 text-base">
-            <FileCheck2 className="size-4" />
-            การประเมินผู้สมัครงาน
+            <Landmark className="size-4" />
+            บัญชีธนาคาร
           </CardTitle>
         </CardHeader>
 
         <CardContent className="pt-6">
           <FieldGroup className="grid gap-5 md:grid-cols-12">
-            <TextField
-              form={form}
-              name="evaluatedAt"
-              label="วันที่ทำการประเมิน"
-              type="date"
-              className="md:col-span-3"
-            />
-
-            <Controller
-              control={form.control}
-              name="evaluationResult"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
-                  <FieldLabel htmlFor="evaluationResult">ผลการประเมิน</FieldLabel>
-                  <select id="evaluationResult" aria-invalid={fieldState.invalid} className={selectClassName} {...field}>
-                    <option value="">-- เลือกผลการประเมิน --</option>
-                    {evaluationResultOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-
             <Controller
               control={form.control}
               name="bankName"
               render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
                   <FieldLabel htmlFor="bankName">บัญชีธนาคาร</FieldLabel>
                   <select id="bankName" aria-invalid={fieldState.invalid} className={selectClassName} {...field}>
                     <option value="">-- เลือกธนาคาร --</option>
@@ -455,7 +582,7 @@ export function InterviewForm({
               )}
             />
 
-            <TextField form={form} name="bankAccountNo" label="เลขบัญชีธนาคาร" className="md:col-span-3" />
+            <TextField form={form} name="bankAccountNo" label="เลขบัญชีธนาคาร" className="md:col-span-6" />
           </FieldGroup>
         </CardContent>
       </Card>
@@ -491,7 +618,7 @@ function TextField({
   ...inputProps
 }: {
   form: ReturnType<typeof useForm<InterviewInput>>
-  name: keyof InterviewInput
+  name: Exclude<keyof InterviewInput, "allowances">
   label: string
   required?: boolean
 } & Omit<React.ComponentProps<typeof Input>, "form" | "name">) {
