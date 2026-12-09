@@ -139,6 +139,9 @@ RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/hr
 RESTIC_PASSWORD_FILE=/etc/hr-backup.pass
 AWS_ACCESS_KEY_ID=<key>
 AWS_SECRET_ACCESS_KEY=<secret>
+# ตัวเลือกแจ้งเตือน ใส่ URL ในเครื่องหมายอัญประกาศ หรือเว้นว่าง
+ALERT_WEBHOOK=""
+HEARTBEAT_URL=""
 EOF
 sudo chmod 600 /etc/hr-backup.env
 
@@ -148,19 +151,82 @@ sudo bash /opt/hr/scripts/backup.sh
 
 # 4) ให้รันทุกคืนตี 2 และเช็คพื้นที่ disk ทุกชั่วโมง
 sudo tee /etc/cron.d/hr >/dev/null <<'EOF'
-0 2 * * * root bash /opt/hr/scripts/backup.sh 2>&1 | logger -t hr-backup
+0 2 * * * root bash -o pipefail -c 'bash /opt/hr/scripts/backup.sh 2>&1 | logger -t hr-backup'
 15 * * * * root bash /opt/hr/scripts/check-disk.sh
 EOF
 ```
 
 ดูผล backup: `journalctl -t hr-backup --since today` · ดูรายการ backup: `sudo bash -c 'set -a; source /etc/hr-backup.env; restic snapshots'`
 
-**ทดสอบกู้คืนอย่างน้อยเดือนละครั้ง** (backup ที่กู้ไม่ได้ = ไม่มี backup):
+ตั้ง `ALERT_WEBHOOK` เป็น Discord webhook เพื่อรับเลขบรรทัดและ exit code เมื่องานล้ม หากตั้ง `ALERT_WEBHOOK_URL`
+สำหรับสคริปต์ตรวจพื้นที่ดิสก์อยู่แล้ว backup จะใช้ URL เดิมได้เมื่อเว้น `ALERT_WEBHOOK` ว่าง ข้อความไม่มีข้อมูลส่วนบุคคล
+ตั้ง `HEARTBEAT_URL` เป็น URL ที่รับ GET เมื่อสำรอง ตรวจสอบ และลบไฟล์ชั่วคราวสำเร็จ
+ตั้งรอบแจ้งเตือนเมื่อขาด heartbeat ให้เผื่อเวลาที่งาน backup ใช้ และเก็บ URL ทั้งสองเป็นความลับในไฟล์สิทธิ์ 600
+
+**ทดสอบกู้คืนอย่างน้อยเดือนละครั้ง**
+
+กู้ snapshot ล่าสุดของระบบ HR ลงในโฟลเดอร์ที่ root เข้าถึงได้ แล้วใช้ `pg_restore` กับฐานชื่อ `hr_restore_test_*`
+ที่สร้างใหม่ สคริปต์จะแสดงเฉพาะยอดแถวของตารางหลักเพื่อนำมาเทียบกับฐานจริง
+ยอดอาจต่างกันเมื่อมีการเพิ่มหรือลบข้อมูลหลังเวลาที่สำรอง ให้ตรวจความต่างกับเวลาของ snapshot
+ก่อนสรุปผล บล็อกนี้ลบฐานทดสอบและไฟล์ที่กู้มาซึ่งมีข้อมูลส่วนบุคคลเมื่อจบ รวมถึงเมื่อคำสั่งล้มเหลว
 
 ```bash
-sudo bash -c 'set -a; source /etc/hr-backup.env; restic restore latest --target /tmp/hr-restore'
-ls -lh /tmp/hr-restore/tmp/hr-backup.*/      # ต้องมี hr.dump และ uploads.tar
-sudo rm -rf /tmp/hr-restore                  # ลบทิ้งหลังตรวจ (มีข้อมูลส่วนบุคคล)
+sudo bash <<'BASH'
+set -euo pipefail
+umask 077
+set -a
+source /etc/hr-backup.env
+set +a
+
+compose=(docker compose -f /opt/hr/docker-compose.prod.yml --env-file /opt/hr/.env.production)
+restore_dir="$(mktemp -d /tmp/hr-restore.XXXXXX)"
+restore_db="hr_restore_test_${restore_dir##*.}"
+restore_db_created=0
+
+cleanup() {
+  local status=$?
+  if (( restore_db_created )); then
+    "${compose[@]}" exec -T db sh -c 'dropdb -U "$POSTGRES_USER" -- "$1"' sh "$restore_db" || status=1
+  fi
+  rm -rf -- "$restore_dir" || status=1
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+restic restore latest --host hr-server --tag hr --target "$restore_dir"
+dumps=("$restore_dir"/tmp/hr-backup.*/hr.dump)
+if [[ ${#dumps[@]} -ne 1 || ! -s "${dumps[0]}" ]]; then
+  echo "ไม่พบ hr.dump ที่ใช้กู้คืนได้" >&2
+  exit 1
+fi
+tar -tf "${dumps[0]%/*}/uploads.tar" >/dev/null
+
+"${compose[@]}" exec -T db sh -c \
+  'test "$1" != "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" -- "$1"' sh "$restore_db"
+restore_db_created=1
+"${compose[@]}" exec -T db sh -c \
+  'pg_restore -U "$POSTGRES_USER" -d "$1" --single-transaction --no-owner --no-privileges' \
+  sh "$restore_db" < "${dumps[0]}"
+
+count_sql="
+SELECT 'applicant' AS table_name, count(*) AS row_count FROM public.applicant
+UNION ALL SELECT 'company', count(*) FROM public.company
+UNION ALL SELECT 'customer', count(*) FROM public.customer
+UNION ALL SELECT 'document_attachment', count(*) FROM public.document_attachment
+UNION ALL SELECT 'interview', count(*) FROM public.interview
+UNION ALL SELECT 'staff', count(*) FROM public.staff
+ORDER BY 1;"
+
+echo "จำนวนแถวในฐานที่กู้จาก snapshot"
+"${compose[@]}" exec -T db sh -c \
+  'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh "$restore_db" "$count_sql"
+
+echo "จำนวนแถวในฐานจริง ณ เวลาตรวจ"
+"${compose[@]}" exec -T db sh -c \
+  'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$count_sql"
+BASH
 ```
 
 กู้ฐานข้อมูลจริง (เมื่อจำเป็นเท่านั้น ข้อมูลปัจจุบันจะถูกแทนที่):
