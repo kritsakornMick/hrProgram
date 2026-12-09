@@ -6,6 +6,7 @@ import {
   NAME_TITLES,
   matchProvinceName,
 } from "./options"
+import { composeApplicantAddress } from "./compose"
 import type { ApplicantFormInput } from "./schema"
 
 export type ApplicantOcrFields = Partial<
@@ -160,7 +161,26 @@ export function parseApplicantOcrDocuments(documents: ApplicantOcrDocumentText[]
   }
   if (documents.some((document) => document.kind === "CAR_LICENSE")) fields.hasCarLicense = true
   if (documents.some((document) => document.kind === "MOTORCYCLE_LICENSE")) fields.hasMotorcycleLicense = true
-  return fields
+  return withComposedAddress(fields)
+}
+
+/**
+ * เอกสารบางฉบับเขียนที่อยู่แยกบรรทัด (บ้านเลขที่/หมู่/ตำบล/อำเภอ/จังหวัด) โดยไม่มีบรรทัด "ที่อยู่"
+ * ตอนบันทึก ระบบแยกช่องที่อยู่จาก currentAddress เท่านั้น (ดู toApplicantAddress ใน mapping.ts)
+ * จึงต้องประกอบ currentAddress ให้ ไม่งั้นที่อยู่ที่อ่านได้จะหายตอนบันทึก
+ * และผู้สมัครจะเห็นที่อยู่ในช่องที่อยู่และแก้ได้ก่อนส่ง
+ */
+export function withComposedAddress(fields: ApplicantOcrFields): ApplicantOcrFields {
+  if (fields.currentAddress?.trim()) return fields
+  const currentAddress = composeApplicantAddress({
+    addressNo: fields.addressNo,
+    moo: fields.moo,
+    road: undefined,
+    subdistrict: fields.subdistrict,
+    district: fields.district,
+    province: fields.province,
+  })
+  return currentAddress ? { ...fields, currentAddress } : fields
 }
 
 export function parseApplicantOcrTexts(idCardText: string, resumeText: string): ApplicantOcrFields {
