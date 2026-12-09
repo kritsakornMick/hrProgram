@@ -13,8 +13,24 @@ import {
 import { matchProvinceName } from "./options"
 import { emptyApplicant, type ApplicantInput } from "./schema"
 
+type StoredAddress = Pick<Applicant, "currentAddress" | "addressNo" | "moo" | "road" | "subdistrict" | "district" | "province">
+
+function displayedAddress(applicant: StoredAddress) {
+  return applicant.currentAddress || composeApplicantAddress(applicant)
+}
+
+export function toApplicantAddress(value: string, previous?: StoredAddress): StoredAddress {
+  const currentAddress = value.trim() || null
+  // ใบสมัครเก่าอาจมีเฉพาะช่องแยก จึงเทียบกับที่อยู่เดียวกับที่แสดงในฟอร์ม
+  const parts = previous && displayedAddress(previous).trim() === (currentAddress ?? "")
+    ? previous
+    : emptyToNull(splitApplicantAddress(value))
+  const { addressNo, moo, road, subdistrict, district, province } = parts
+  return { currentAddress, addressNo, moo, road, subdistrict, district, province }
+}
+
 /** แปลงข้อมูลจากฟอร์ม (string) เป็นข้อมูลสำหรับบันทึก (ตัวเลข/วันที่/null) */
-export function toApplicantData(d: ApplicantInput) {
+export function toApplicantData(d: ApplicantInput, previousAddress?: StoredAddress) {
   // ช่องที่มีเฉพาะในฟอร์ม แยกออกมารวมเป็นช่องเดียวก่อนบันทึก
   const {
     titleTh,
@@ -30,18 +46,10 @@ export function toApplicantData(d: ApplicantInput) {
     signatureDate,
     ...columns
   } = d
-  const parsedAddress = splitApplicantAddress(currentAddress)
-  const pickAddress = (typed: string, parsed: string) => typed.trim() || parsed || null
 
   return {
     ...emptyToNull(columns),
-    currentAddress: currentAddress.trim() || null,
-    addressNo: pickAddress(d.addressNo, parsedAddress.addressNo),
-    moo: pickAddress(d.moo, parsedAddress.moo),
-    road: parsedAddress.road || null,
-    subdistrict: pickAddress(d.subdistrict, parsedAddress.subdistrict),
-    district: pickAddress(d.district, parsedAddress.district),
-    province: pickAddress(d.province, parsedAddress.province),
+    ...toApplicantAddress(currentAddress, previousAddress),
     fullNameTh: composeFullNameTh(titleTh, firstNameTh, lastNameTh),
     fullNameEn: composeFullNameEn(titleTh, firstNameEn, lastNameEn) || null,
     languageDetail:
@@ -91,7 +99,7 @@ export function toApplicantInput(applicant: Applicant): ApplicantInput {
   const lang = splitLanguageDetail(applicant.languageDetail)
   return {
     ...fromColumns,
-    currentAddress: applicant.currentAddress || composeApplicantAddress(applicant),
+    currentAddress: displayedAddress(applicant),
     titleTh: th.title,
     firstNameTh: th.first,
     lastNameTh: th.last,

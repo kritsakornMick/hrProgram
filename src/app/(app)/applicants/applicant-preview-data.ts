@@ -1,6 +1,7 @@
 import { parseDateInput, todayDate } from "@/lib/dates"
 import type { ApplicantApplicationPreviewData } from "../documents/applicant-application-document"
 import { composeFullNameEn, composeFullNameTh, composeLanguageDetail } from "./compose"
+import { toApplicantAddress } from "./mapping"
 import type { ApplicantFormInput } from "./schema"
 
 export function toApplicantApplicationPreview(
@@ -32,13 +33,7 @@ export function toApplicantApplicationPreview(
     ethnicity: nullableText(values.ethnicity),
     nationality: nullableText(values.nationality),
     religion: nullableText(values.religion),
-    currentAddress: nullableText(values.currentAddress),
-    addressNo: nullableText(values.addressNo),
-    moo: nullableText(values.moo),
-    road: nullableText(values.road),
-    subdistrict: nullableText(values.subdistrict),
-    district: nullableText(values.district),
-    province: nullableText(values.province),
+    ...toApplicantAddress(text(values.currentAddress)),
     homePhone: nullableText(values.homePhone),
     mobilePhone: nullableText(values.mobilePhone),
     livingWith: nullableText(values.livingWith),
