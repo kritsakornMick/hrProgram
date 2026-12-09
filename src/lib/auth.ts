@@ -1,10 +1,12 @@
 import "server-only"
 import { betterAuth } from "better-auth"
+import { createAuthMiddleware, isAPIError } from "better-auth/api"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { nextCookies } from "better-auth/next-js"
 import { admin } from "better-auth/plugins/admin"
 import { createAccessControl } from "better-auth/plugins/access"
 import { defaultStatements } from "better-auth/plugins/admin/access"
+import { recordAuthAudit } from "@/lib/auth-audit"
 import { db } from "@/lib/db"
 
 /*
@@ -29,6 +31,35 @@ const noAdminRole = ac.newRole({ user: [], session: [] })
  */
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "postgresql" }),
+  // Production เปิดให้เข้าผ่าน Caddy ซึ่งตั้ง X-Forwarded-For จาก IP ของผู้เชื่อมต่อ
+  advanced: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
+  rateLimit: {
+    enabled: true,
+    // ตัวนับอยู่ในหน่วยความจำของแต่ละโปรเซส และเริ่มใหม่เมื่อรีสตาร์ต
+    storage: "memory",
+    customRules: { "/sign-in/email": { window: 5 * 60, max: 5 } },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/email") return
+      if (isAPIError(ctx.context.returned)) {
+        await recordAuthAudit({ action: "login_failed", email: ctx.body?.email })
+      } else if (ctx.context.newSession) {
+        await recordAuthAudit({ action: "login", userId: ctx.context.newSession.user.id })
+      }
+    }),
+  },
+  databaseHooks: {
+    session: {
+      delete: {
+        after: async (session, ctx) => {
+          if (ctx?.path === "/sign-out") {
+            await recordAuthAudit({ action: "logout", userId: session.userId })
+          }
+        },
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,

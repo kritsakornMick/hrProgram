@@ -2,6 +2,9 @@ import type { AuditAction } from "@/lib/audit"
 
 /** ชื่อการกระทำที่แสดงบนหน้าจอ (ค่าในตาราง audit_log.action) */
 export const ACTION_LABELS: Record<AuditAction, string> = {
+  login: "เข้าสู่ระบบ",
+  login_failed: "เข้าสู่ระบบไม่สำเร็จ",
+  logout: "ออกจากระบบ",
   create: "เพิ่ม",
   update: "แก้ไข",
   delete: "ลบ",
