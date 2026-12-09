@@ -12,16 +12,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { deleteCustomer } from "./actions"
 import { CUSTOMER_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หน่วยงานลูกค้า" }
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, CUSTOMER_EDITORS)
+  const user = await requireMenuPage("/customers")
+  const canEdit = canEditMenu(user, CUSTOMER_EDITORS, "/customers")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 

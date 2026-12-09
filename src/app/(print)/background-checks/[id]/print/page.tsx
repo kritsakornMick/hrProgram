@@ -21,7 +21,7 @@ export default async function PrintBackgroundCheckPage({
   params,
   searchParams,
 }: PageProps<"/background-checks/[id]/print">) {
-  const user = await requirePageRole(BACKGROUND_CHECK_EDITORS)
+  const user = await requirePageRole(BACKGROUND_CHECK_EDITORS, "/background-checks")
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)

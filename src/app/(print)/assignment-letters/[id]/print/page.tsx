@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "พิมพ์หนังสือ
  * ?auto=1 เปิดหน้าต่างพิมพ์ให้เอง
  */
 export default async function PrintAssignmentPage({ params, searchParams }: PageProps<"/assignment-letters/[id]/print">) {
-  const user = await requirePageRole(ASSIGNMENT_EDITORS)
+  const user = await requirePageRole(ASSIGNMENT_EDITORS, "/assignment-letters")
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)

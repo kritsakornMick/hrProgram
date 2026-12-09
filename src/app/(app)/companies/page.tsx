@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Prisma } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
-import { ADMIN_ROLES, hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu, ADMIN_ROLES } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { deleteCompany } from "./actions"
 
 export const metadata: Metadata = { title: "บริษัท/องค์กร" }
@@ -23,8 +23,8 @@ export const metadata: Metadata = { title: "บริษัท/องค์ก�
  * - ปุ่มเพิ่ม/แก้/ลบ แสดงเฉพาะ admin (และ Server Action เช็คสิทธิ์ซ้ำอีกชั้น)
  */
 export default async function CompaniesPage({ searchParams }: PageProps<"/companies">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, ADMIN_ROLES)
+  const user = await requireMenuPage("/companies")
+  const canEdit = canEditMenu(user, ADMIN_ROLES, "/companies")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 

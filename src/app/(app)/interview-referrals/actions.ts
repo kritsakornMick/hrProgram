@@ -42,7 +42,7 @@ async function checkReferences(data: ReferralInput): Promise<ActionResult<never>
 }
 
 export async function createReferral(input: ReferralInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS, "/interview-referrals")
   if (!access.ok) return access
   const user = access.user
   const parsed = referralSchema.safeParse(input)
@@ -62,7 +62,7 @@ export async function createReferral(input: ReferralInput): Promise<ActionResult
 }
 
 export async function updateReferral(id: number, input: ReferralInput): Promise<ActionResult> {
-  const access = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS, "/interview-referrals")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
@@ -83,7 +83,7 @@ export async function updateReferral(id: number, input: ReferralInput): Promise<
 }
 
 export async function deleteReferral(id: number): Promise<ActionResult> {
-  const access = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS, "/interview-referrals")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบหนังสือนี้" }
@@ -100,7 +100,7 @@ export async function deleteReferral(id: number): Promise<ActionResult> {
  * เป็นการเปิดดูข้อมูลส่วนบุคคลของผู้สมัคร จึงบันทึก audit "view" ด้วย (PDPA)
  */
 export async function loadReferralParties(interviewId: number): Promise<ActionResult<ReferralParties>> {
-  const access = await requireRole(REFERRAL_EDITORS)
+  const access = await requireRole(REFERRAL_EDITORS, "/interview-referrals")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(interviewId)) return { ok: false, error: "ไม่พบการสัมภาษณ์ที่เลือก" }

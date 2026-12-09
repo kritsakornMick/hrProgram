@@ -13,7 +13,7 @@ import { BACKGROUND_CHECK_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขหนังสือมอบอำนาจ" }
 
 export default async function EditBackgroundCheckPage({ params }: PageProps<"/background-checks/[id]/edit">) {
-  const user = await requirePageRole(BACKGROUND_CHECK_EDITORS)
+  const user = await requirePageRole(BACKGROUND_CHECK_EDITORS, "/background-checks", "edit")
   const { id } = await params
   const recordId = Number(id)
   if (!isValidInt4Id(recordId)) notFound()

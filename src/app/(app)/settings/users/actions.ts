@@ -64,12 +64,33 @@ async function linkStaff(user: CurrentUser, userId: string, staffId: number | nu
   }
 }
 
+/** ย้ายผู้ใช้เข้า/ออกจากฝ่าย (มีผลกับเมนูที่เห็นตั้งแต่หน้าถัดไป) พร้อมบันทึกประวัติ */
+async function setDepartment(user: CurrentUser, userId: string, departmentId: number | null): Promise<string | null> {
+  try {
+    return await db.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({ where: { id: userId }, select: { departmentId: true } })
+      if (!target) return "ไม่พบผู้ใช้นี้"
+      const previousDepartmentId = target.departmentId
+      if (previousDepartmentId === departmentId) return null
+      if (departmentId !== null) {
+        const department = await tx.department.findUnique({ where: { id: departmentId }, select: { id: true } })
+        if (!department) return "ไม่พบฝ่ายที่เลือก อาจถูกลบไปแล้ว"
+      }
+      await tx.user.update({ where: { id: userId }, data: { departmentId } })
+      await audit(user, "update", ENTITY, userId, { previousDepartmentId, departmentId }, tx)
+      return null
+    })
+  } catch {
+    return "บันทึกฝ่ายไม่สำเร็จ กรุณาลองใหม่"
+  }
+}
+
 function fieldError(parsed: { error: z.ZodError }): ActionResult<never> {
   return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
 }
 
 export async function createUser(input: CreateUserInput): Promise<ActionResult<{ id: string }>> {
-  const access = await requireRole(ADMIN_ROLES)
+  const access = await requireRole(ADMIN_ROLES, "/settings/users")
   if (!access.ok) return access
   const user = access.user
   const parsed = createUserSchema.safeParse(input)
@@ -92,13 +113,19 @@ export async function createUser(input: CreateUserInput): Promise<ActionResult<{
 
   const staffId = toInt(parsed.data.staffId)
   const linkError = staffId === null ? null : await linkStaff(user, createdId, staffId)
+  const departmentId = toInt(parsed.data.departmentId)
+  const departmentError = departmentId === null ? null : await setDepartment(user, createdId, departmentId)
   revalidatePath("/settings/users")
+  revalidatePath("/settings/departments")
   if (linkError) return { ok: true, data: { id: createdId }, message: `เพิ่มผู้ใช้แล้ว แต่ผูกพนักงานไม่สำเร็จ: ${linkError}` }
+  if (departmentError) {
+    return { ok: true, data: { id: createdId }, message: `เพิ่มผู้ใช้แล้ว แต่กำหนดฝ่ายไม่สำเร็จ: ${departmentError}` }
+  }
   return { ok: true, data: { id: createdId }, message: "เพิ่มผู้ใช้เรียบร้อย" }
 }
 
 export async function updateUser(userId: string, input: UpdateUserInput): Promise<ActionResult> {
-  const access = await requireRole(ADMIN_ROLES)
+  const access = await requireRole(ADMIN_ROLES, "/settings/users")
   if (!access.ok) return access
   const user = access.user
   const parsed = updateUserSchema.safeParse(input)
@@ -129,18 +156,25 @@ export async function updateUser(userId: string, input: UpdateUserInput): Promis
   if (roleChange === "missing") return { ok: false, error: "ไม่พบผู้ใช้นี้ อาจถูกลบไปแล้ว" }
 
   const linkError = await linkStaff(user, userId, toInt(parsed.data.staffId))
+  const departmentError = await setDepartment(user, userId, toInt(parsed.data.departmentId))
   revalidatePath("/settings/users")
   revalidatePath(`/settings/users/${userId}/edit`)
+  revalidatePath("/settings/departments")
   if (linkError) {
     const error = roleChange === "changed" ? `เปลี่ยนสิทธิ์แล้ว แต่ผูกพนักงานไม่สำเร็จ: ${linkError}` : linkError
-    return { ok: false, error, fieldErrors: { staffId: [linkError] } }
+    return {
+      ok: false,
+      error,
+      fieldErrors: { staffId: [linkError], ...(departmentError ? { departmentId: [departmentError] } : {}) },
+    }
   }
+  if (departmentError) return { ok: false, error: departmentError, fieldErrors: { departmentId: [departmentError] } }
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
 }
 
 /** ระงับ / เปิดใช้บัญชี (ระงับแล้ว Better Auth ตัด session ที่ค้างอยู่ทั้งหมดและเข้าสู่ระบบไม่ได้) */
 export async function setUserBanned(userId: string, banned: boolean): Promise<ActionResult> {
-  const access = await requireRole(ADMIN_ROLES)
+  const access = await requireRole(ADMIN_ROLES, "/settings/users")
   if (!access.ok) return access
   const user = access.user
   if (typeof userId !== "string" || !userId) return { ok: false, error: "ไม่พบผู้ใช้นี้" }
@@ -165,7 +199,7 @@ export async function setUserBanned(userId: string, banned: boolean): Promise<Ac
 
 /** ตั้งรหัสผ่านใหม่ให้ผู้ใช้ (ลืมรหัสผ่าน) และตัด session เดิมทั้งหมด ให้เข้าสู่ระบบใหม่ด้วยรหัสใหม่ */
 export async function resetUserPassword(userId: string, input: ResetPasswordInput): Promise<ActionResult> {
-  const access = await requireRole(ADMIN_ROLES)
+  const access = await requireRole(ADMIN_ROLES, "/settings/users")
   if (!access.ok) return access
   const user = access.user
   if (typeof userId !== "string" || !userId) return { ok: false, error: "ไม่พบผู้ใช้นี้" }

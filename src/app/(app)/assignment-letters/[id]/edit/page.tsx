@@ -14,7 +14,7 @@ import { ASSIGNMENT_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขหนังสือส่งตัวเพื่อเข้าปฏิบัติงาน" }
 
 export default async function EditAssignmentPage({ params }: PageProps<"/assignment-letters/[id]/edit">) {
-  const user = await requirePageRole(ASSIGNMENT_EDITORS)
+  const user = await requirePageRole(ASSIGNMENT_EDITORS, "/assignment-letters", "edit")
   const { id } = await params
   const recordId = Number(id)
   if (!isValidInt4Id(recordId)) notFound()

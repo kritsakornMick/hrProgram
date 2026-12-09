@@ -6,6 +6,7 @@ import { A4Frame } from "@/components/document/a4-sheet"
 import { buttonVariants } from "@/components/ui/button"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
+import { canEditMenu, canUseMenu } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
@@ -24,7 +25,7 @@ export const metadata: Metadata = { title: "ใบสมัครงาน" }
  *   (หน้าพิมพ์รับเฉพาะใบที่ส่งแล้ว ใบร่างจึงไม่มีปุ่มพิมพ์)
  */
 export default async function ApplicantViewPage({ params }: PageProps<"/applicants/[id]">) {
-  const user = await requirePageRole(APPLICANT_EDITORS)
+  const user = await requirePageRole(APPLICANT_EDITORS, "/applicants")
   const { id } = await params
   const applicantId = Number(id)
   if (!isValidInt4Id(applicantId)) notFound()
@@ -39,6 +40,9 @@ export default async function ApplicantViewPage({ params }: PageProps<"/applican
     toApplicantInput(applicant),
     uploadUrl(applicant.applicantPhotoFilePath),
   )
+  // ฝ่ายที่ได้แค่ "ดูอย่างเดียว" ไม่เห็นปุ่มแก้ไข · ปุ่มพิมพ์ใช้หน้าของเมนูพิมพ์เอกสาร
+  const canEdit = canEditMenu(user, APPLICANT_EDITORS, "/applicants")
+  const canPrint = canUseMenu(user, "/documents")
   const printHref = `/documents/print?applicantId=${applicant.id}&doc=${encodeURIComponent("ใบสมัครงาน")}&auto=1`
 
   return (
@@ -49,11 +53,13 @@ export default async function ApplicantViewPage({ params }: PageProps<"/applican
         description={applicant.isDraft ? `${applicant.fullNameTh} (ร่าง)` : applicant.fullNameTh}
         actions={
           <>
-            <Link href={`/applicants/${applicant.id}/edit`} className={buttonVariants()}>
-              <Pencil />
-              แก้ไข
-            </Link>
-            {!applicant.isDraft && (
+            {canEdit && (
+              <Link href={`/applicants/${applicant.id}/edit`} className={buttonVariants()}>
+                <Pencil />
+                แก้ไข
+              </Link>
+            )}
+            {canPrint && !applicant.isDraft && (
               <Link
                 href={printHref}
                 prefetch={false}

@@ -14,7 +14,7 @@ import { EMPLOYMENT_CONTRACT_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขสัญญาจ้างงาน" }
 
 export default async function EditEmploymentContractPage({ params }: PageProps<"/employment-contracts/[id]/edit">) {
-  await requirePageRole(EMPLOYMENT_CONTRACT_EDITORS)
+  await requirePageRole(EMPLOYMENT_CONTRACT_EDITORS, "/employment-contracts", "edit")
   const { id } = await params
   const recordId = parseId(id)
   if (!recordId) notFound()

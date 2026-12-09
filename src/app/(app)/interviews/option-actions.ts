@@ -16,7 +16,7 @@ export async function searchInterviewOptions(
   query: string,
   filter?: { passedOnly?: boolean },
 ): Promise<ActionResult<SearchOption[]>> {
-  const access = await requireRole(HR_ROLES)
+  const access = await requireRole(HR_ROLES, "/interviews")
   if (!access.ok) return access
   const options = await findInterviewOptions({
     query: normalizeOptionQuery(query),
@@ -26,7 +26,7 @@ export async function searchInterviewOptions(
 }
 
 export async function searchDocumentCheckOptions(query: string): Promise<ActionResult<DocumentCheckOption[]>> {
-  const access = await requireRole(HR_ROLES)
+  const access = await requireRole(HR_ROLES, "/interviews")
   if (!access.ok) return access
   return { ok: true, data: await findDocumentCheckOptions({ query: normalizeOptionQuery(query) }) }
 }

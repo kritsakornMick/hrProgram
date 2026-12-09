@@ -10,7 +10,7 @@ import { emptyCustomer } from "../schema"
 export const metadata: Metadata = { title: "เพิ่มหน่วยงานลูกค้า" }
 
 export default async function NewCustomerPage() {
-  await requirePageRole(HR_ROLES)
+  await requirePageRole(HR_ROLES, "/customers", "edit")
   const companies = await db.company.findMany({
     select: { id: true, nameTh: true },
     orderBy: { code: "asc" },

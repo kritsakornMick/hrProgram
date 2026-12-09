@@ -13,7 +13,7 @@ import { ReferralForm } from "../../referral-form"
 export const metadata: Metadata = { title: "แก้ไขหนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
 
 export default async function EditReferralPage({ params }: PageProps<"/interview-referrals/[id]/edit">) {
-  const user = await requirePageRole(REFERRAL_EDITORS)
+  const user = await requirePageRole(REFERRAL_EDITORS, "/interview-referrals", "edit")
   const { id } = await params
   const recordId = Number(id)
   if (!isValidInt4Id(recordId)) notFound()

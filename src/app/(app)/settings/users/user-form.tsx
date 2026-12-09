@@ -24,6 +24,8 @@ import {
 
 const ROLE_OPTIONS: SelectOption[] = ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))
 
+const DEPARTMENT_HELP = "จำกัดเมนูที่ผู้ใช้เห็นตามที่ตั้งไว้ในเมนู ฝ่ายและสิทธิ์การใช้งาน (ไม่มีผลกับผู้ดูแลระบบ)"
+
 const ROLE_HELP =
   "ผู้ดูแลระบบ = ทำได้ทุกอย่าง รวมถึงจัดการผู้ใช้ · เจ้าหน้าที่ HR = เพิ่ม/แก้ข้อมูลและออกเอกสาร · ดูอย่างเดียว = เห็นรายการ (เลขบัตรถูกซ่อน)"
 
@@ -51,7 +53,15 @@ function FormButtons({ pending }: { pending: boolean }) {
 }
 
 /** ฟอร์มเพิ่มผู้ใช้ใหม่ (ตั้งรหัสผ่านเริ่มต้นให้ แล้วแจ้งผู้ใช้เปลี่ยนเอง) */
-export function CreateUserForm({ defaultValues, staffOptions }: { defaultValues: CreateUserInput; staffOptions: SelectOption[] }) {
+export function CreateUserForm({
+  defaultValues,
+  staffOptions,
+  departmentOptions,
+}: {
+  defaultValues: CreateUserInput
+  staffOptions: SelectOption[]
+  departmentOptions: SelectOption[]
+}) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const form = useForm<CreateUserInput>({ resolver: zodResolver(createUserSchema), defaultValues })
@@ -83,12 +93,19 @@ export function CreateUserForm({ defaultValues, staffOptions }: { defaultValues:
         <SelectField control={control} name="role" label="สิทธิ์การใช้งาน" required options={ROLE_OPTIONS} description={ROLE_HELP} />
         <SelectField
           control={control}
+          name="departmentId"
+          label="ฝ่าย/แผนก"
+          options={departmentOptions}
+          placeholder="-- ไม่สังกัดฝ่าย (เห็นทุกเมนูตามสิทธิ์) --"
+          description={DEPARTMENT_HELP}
+        />
+        <SelectField
+          control={control}
           name="staffId"
           label="พนักงานที่ผูกกับบัญชีนี้"
           options={staffOptions}
           placeholder="-- ไม่ผูก --"
           description="ใช้เป็นผู้ตรวจ/ผู้ทำหนังสือเริ่มต้นในฟอร์มต่างๆ"
-          className="sm:col-span-2"
         />
       </FormSection>
       <FormButtons pending={pending} />
@@ -102,11 +119,13 @@ export function EditUserForm({
   isSelf,
   defaultValues,
   staffOptions,
+  departmentOptions,
 }: {
   userId: string
   isSelf: boolean
   defaultValues: UpdateUserInput
   staffOptions: SelectOption[]
+  departmentOptions: SelectOption[]
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -125,7 +144,7 @@ export function EditUserForm({
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
-      <FormSection icon={UserCog} title="สิทธิ์และพนักงานที่ผูก" contentClassName="grid gap-4 sm:grid-cols-2">
+      <FormSection icon={UserCog} title="สิทธิ์ ฝ่าย และพนักงานที่ผูก" contentClassName="grid gap-4 sm:grid-cols-2">
         <SelectField
           control={control}
           name="role"
@@ -134,6 +153,14 @@ export function EditUserForm({
           disabled={isSelf}
           options={ROLE_OPTIONS}
           description={isSelf ? "เปลี่ยนสิทธิ์ของบัญชีตัวเองไม่ได้ (กันระบบไม่เหลือผู้ดูแล)" : ROLE_HELP}
+        />
+        <SelectField
+          control={control}
+          name="departmentId"
+          label="ฝ่าย/แผนก"
+          options={departmentOptions}
+          placeholder="-- ไม่สังกัดฝ่าย (เห็นทุกเมนูตามสิทธิ์) --"
+          description={DEPARTMENT_HELP}
         />
         <SelectField
           control={control}

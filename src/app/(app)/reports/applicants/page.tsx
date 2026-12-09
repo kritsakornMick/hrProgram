@@ -32,7 +32,7 @@ const REPORT_COLUMNS = [
 ] as const satisfies readonly { key: keyof ApplicantReportValues; label: string; className: string }[]
 
 export default async function ApplicantReportPage({ searchParams }: PageProps<"/reports/applicants">) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/reports/applicants")
   const filters = parseApplicantReportFilters(await searchParams)
   let total = 0
   let applicants: ApplicantReportRow[] = []

@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "ผู้ใช้งานระบ
  * ไม่มีการลบผู้ใช้ (ประวัติ PDPA ต้องรู้ว่าใครทำ) ให้ระงับบัญชีแทน
  */
 export default async function UsersPage({ searchParams }: PageProps<"/settings/users">) {
-  await requirePageRole(ADMIN_ROLES)
+  await requirePageRole(ADMIN_ROLES, "/settings/users")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
@@ -51,6 +51,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
       banned: true,
       createdAt: true,
       staff: { select: { name: true } },
+      department: { select: { name: true } },
       sessions: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
     },
   })
@@ -63,7 +64,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
       <PageHeader
         icon={Users}
         title="ผู้ใช้งานระบบ"
-        description="บัญชีเข้าสู่ระบบ สิทธิ์การใช้งาน และพนักงานที่ผูกกับบัญชี"
+        description="บัญชีเข้าสู่ระบบ สิทธิ์การใช้งาน ฝ่าย และพนักงานที่ผูกกับบัญชี"
         actions={
           <Link href="/settings/users/new" className={buttonVariants()}>
             <Plus />
@@ -83,7 +84,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
             <TableHeader>
               <TableRow>
                 <TableHead>ชื่อ / อีเมล</TableHead>
-                <TableHead>สิทธิ์</TableHead>
+                <TableHead>สิทธิ์ / ฝ่าย</TableHead>
                 <TableHead className="hidden md:table-cell">พนักงานที่ผูก</TableHead>
                 <TableHead className="hidden lg:table-cell">เข้าสู่ระบบล่าสุด</TableHead>
                 <TableHead>สถานะ</TableHead>
@@ -104,7 +105,10 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
                     <p className="truncate font-medium">{u.name}</p>
                     <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                   </TableCell>
-                  <TableCell>{ROLE_LABELS[toRole(u.role)]}</TableCell>
+                  <TableCell>
+                    <p>{ROLE_LABELS[toRole(u.role)]}</p>
+                    <p className="text-xs text-muted-foreground">{u.department?.name ?? "ไม่สังกัดฝ่าย"}</p>
+                  </TableCell>
                   <TableCell className="hidden md:table-cell">{u.staff?.name ?? "-"}</TableCell>
                   <TableCell className="hidden lg:table-cell">{formatThaiDate(u.sessions[0]?.createdAt)}</TableCell>
                   <TableCell>

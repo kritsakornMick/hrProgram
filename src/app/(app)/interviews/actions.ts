@@ -77,7 +77,7 @@ async function validateForeignKeys(
 }
 
 export async function createInterview(input: InterviewInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   const parsed = interviewSchema.safeParse(input)
@@ -105,7 +105,7 @@ export async function createInterview(input: InterviewInput): Promise<ActionResu
 }
 
 export async function updateInterview(id: number, input: InterviewInput): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {
@@ -157,7 +157,7 @@ export async function updateInterview(id: number, input: InterviewInput): Promis
 }
 
 export async function deleteInterview(id: number): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {

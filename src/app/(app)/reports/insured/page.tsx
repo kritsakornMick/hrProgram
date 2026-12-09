@@ -45,7 +45,7 @@ function buildExportUrl(query: string, start: string, stop: string): string {
 }
 
 export default async function InsuredReportPage({ searchParams }: PageProps<"/reports/insured">) {
-  const user = await requirePageRole(INSURED_REPORT_ROLES)
+  const user = await requirePageRole(INSURED_REPORT_ROLES, "/reports/insured")
   const canExport = hasRole(user.role, INSURED_REPORT_ROLES)
 
   const { q, start: startParam, stop: stopParam, page: pageParam } = await searchParams

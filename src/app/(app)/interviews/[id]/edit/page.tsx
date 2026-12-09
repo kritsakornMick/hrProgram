@@ -14,7 +14,7 @@ import { findDocumentCheckOptions } from "../../options"
 export const metadata: Metadata = { title: "แก้ไขข้อมูลการสัมภาษณ์" }
 
 export default async function EditInterviewPage({ params }: PageProps<"/interviews/[id]/edit">) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/interviews", "edit")
   const { id } = await params
   const interviewId = Number(id)
   if (!isValidInt4Id(interviewId)) notFound()

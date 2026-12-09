@@ -16,7 +16,7 @@ import { GUARANTEE_CONTRACT_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขสัญญาค้ำประกันบุคคลเข้าทำงาน" }
 
 export default async function EditGuaranteeContractPage({ params }: PageProps<"/guarantee-contracts/[id]/edit">) {
-  const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS)
+  const user = await requirePageRole(GUARANTEE_CONTRACT_EDITORS, "/guarantee-contracts", "edit")
   const { id } = await params
   const contractId = parseId(id)
   if (!contractId) notFound()

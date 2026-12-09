@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react"
+import { type AccessSubject, canUseMenu } from "@/lib/permissions"
 import {
   BarChart3,
   Building2,
@@ -12,6 +13,7 @@ import {
   Handshake,
   History,
   IdCard,
+  KeyRound,
   Landmark,
   Send,
   Settings,
@@ -28,9 +30,37 @@ import {
  * screen = เลขหน้าจอในเอกสารแผนงาน, owner = ผู้รับผิดชอบ
  * ถ้าจะเพิ่มเมนู ให้ขอ Tech Lead ก่อน
  */
+
+/**
+ * href ของทุกเมนู ใช้เป็นรหัสสิทธิ์ของฝ่าย/แผนกด้วย (ตาราง department_permission.menu)
+ * - เพิ่มเมนูใหม่ต้องเพิ่มที่นี่ก่อน ไม่งั้น type ของ MENU ด้านล่างจะ error
+ * - ห้ามเปลี่ยน href ของเมนูเดิม เพราะสิทธิ์ที่ admin ตั้งไว้ผูกกับค่านี้
+ */
+export const MENU_HREFS = [
+  "/companies",
+  "/customers",
+  "/staff",
+  "/applicants",
+  "/document-checks",
+  "/interviews",
+  "/employment-contracts",
+  "/background-checks",
+  "/interview-referrals",
+  "/assignment-letters",
+  "/guarantee-contracts",
+  "/documents",
+  "/reports/applicants",
+  "/reports/insured",
+  "/settings/users",
+  "/settings/departments",
+  "/settings/audit-log",
+] as const
+
+export type MenuHref = (typeof MENU_HREFS)[number]
+
 export type MenuItem = {
   title: string
-  href: string
+  href: MenuHref
   icon: LucideIcon
   screen: string
   owner: "Tech Lead" | "น้อง A" | "น้อง B"
@@ -107,6 +137,7 @@ export const MENU: MenuGroup[] = [
     tone: "green",
     items: [
       { title: "ผู้ใช้งานระบบ", href: "/settings/users", icon: Users, screen: "#0", owner: "Tech Lead", ready: true },
+      { title: "ฝ่ายและสิทธิ์การใช้งาน", href: "/settings/departments", icon: KeyRound, screen: "#0", owner: "Tech Lead", ready: true },
       { title: "ประวัติการใช้งาน", href: "/settings/audit-log", icon: History, screen: "#0", owner: "Tech Lead", ready: true },
     ],
   },
@@ -137,6 +168,30 @@ export const OTHER_DOCUMENT_TYPES = [
 
 /** เอกสาร 12 แบบทั้งหมดในหน้า /documents (#13) */
 export const DOCUMENT_TYPES = [...APPLICATION_ATTACHMENT_TYPES, ...OTHER_DOCUMENT_TYPES] as const
+
+/** เมนูที่กำหนดสิทธิ์รายฝ่ายได้ (ไม่รวมกลุ่ม "ตั้งค่าระบบ" ซึ่งเป็นของผู้ดูแลระบบเท่านั้น) */
+export const DEPARTMENT_MENU_GROUPS = MENU.filter((group) => group.key !== "settings")
+
+/**
+ * href ของเมนูที่ผู้ใช้คนนี้เห็น (ใช้กรองเมนูซ้ายและกล่องเมนูบนหน้าหลัก)
+ * - กลุ่ม "ตั้งค่าระบบ" เห็นเฉพาะผู้ดูแลระบบ
+ * - เมนูอื่นซ่อนถ้าฝ่ายของผู้ใช้ไม่ได้ให้สิทธิ์ (ซ่อนอย่างเดียว ทุกหน้าและ Server Action เช็คสิทธิ์เองอีกชั้น)
+ */
+export function visibleMenuHrefs(subject: AccessSubject): MenuHref[] {
+  return MENU.flatMap((group) =>
+    group.key === "settings" && subject.role !== "admin"
+      ? []
+      : group.items.filter((item) => canUseMenu(subject, item.href)).map((item) => item.href),
+  )
+}
+
+/** กรองกลุ่มเมนูให้เหลือเฉพาะเมนูที่เห็น (กลุ่มที่ไม่เหลือเมนูถูกตัดออก) */
+export function filterMenuGroups(groups: readonly MenuGroup[], visible: readonly MenuHref[]): MenuGroup[] {
+  const allowed = new Set<string>(visible)
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => allowed.has(item.href)) }))
+    .filter((group) => group.items.length > 0)
+}
 
 export function findMenuItem(href: string) {
   for (const group of MENU) {

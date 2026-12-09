@@ -11,8 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { hasRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { deleteBackgroundCheck } from "./actions"
 import { BACKGROUND_CHECK_EDITORS } from "./permissions"
 
@@ -24,8 +24,8 @@ export const metadata: Metadata = { title: "มอบอำนาจและต
  * - admin/hr เพิ่ม/แก้/ลบ/พิมพ์ได้ viewer ดูรายการอย่างเดียว
  */
 export default async function BackgroundChecksPage({ searchParams }: PageProps<"/background-checks">) {
-  const user = await requireUser()
-  const canEdit = hasRole(user.role, BACKGROUND_CHECK_EDITORS)
+  const user = await requireMenuPage("/background-checks")
+  const canEdit = canEditMenu(user, BACKGROUND_CHECK_EDITORS, "/background-checks")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 

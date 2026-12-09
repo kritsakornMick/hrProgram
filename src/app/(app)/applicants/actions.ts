@@ -285,7 +285,7 @@ export async function submitPublicApplicant(
 export async function extractApplicantFields(
   formData: FormData,
 ): Promise<ActionResult<ApplicantOcrResult>> {
-  const access = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS, "/applicants")
   if (!access.ok) return access
 
   const sizeError = checkSubmissionFileSize(formData)
@@ -451,7 +451,7 @@ export async function createApplicant(
   mode: SaveMode = "submit",
   formData?: FormData,
 ): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS, "/applicants")
   if (!access.ok) return access
   const user = access.user
 
@@ -560,7 +560,7 @@ export async function updateApplicant(
   mode: SaveMode = "submit",
   formData?: FormData,
 ): Promise<ActionResult> {
-  const access = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS, "/applicants")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
@@ -746,7 +746,7 @@ export async function updateApplicant(
 }
 
 export async function deleteApplicant(id: number): Promise<ActionResult> {
-  const access = await requireRole(APPLICANT_EDITORS)
+  const access = await requireRole(APPLICANT_EDITORS, "/applicants")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }

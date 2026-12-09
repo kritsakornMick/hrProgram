@@ -783,13 +783,47 @@ model User {
   banned        Boolean?  @default(false)
   banReason     String?
   banExpires    DateTime?
+  /// ฝ่าย/แผนก (ไม่ใช่ช่องของ Better Auth) ว่าง = ใช้สิทธิ์ตาม role อย่างเดียว
+  departmentId  Int?
 
-  sessions  Session[]
-  accounts  Account[]
-  staff     Staff?
-  auditLogs AuditLog[]
+  sessions   Session[]
+  accounts   Account[]
+  staff      Staff?
+  auditLogs  AuditLog[]
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  @@index([departmentId])
   @@map("user")
+}
+
+/// ฝ่าย/แผนก: กำหนดว่าผู้ใช้ในฝ่ายเข้าเมนูใดได้ (ดู src/lib/permissions.ts)
+model Department {
+  id          Int      @id @default(autoincrement())
+  /// ชื่อฝ่าย เช่น ฝ่ายบุคคล ฝ่ายการตลาด ฝ่ายบัญชี
+  name        String   @unique
+  /// คำอธิบาย
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+  permissions DepartmentPermission[]
+
+  @@map("department")
+}
+
+/// สิทธิ์ของฝ่ายต่อแต่ละเมนู (ไม่มีแถว = ไม่เห็นเมนูนั้น)
+model DepartmentPermission {
+  departmentId Int
+  /// href ของเมนูใน src/lib/menu.ts (MENU_HREFS) เช่น /interviews
+  menu         String
+  /// view = ดูอย่างเดียว / edit = เพิ่ม-แก้-ลบได้ (ไม่เกินสิทธิ์ตาม role ของผู้ใช้)
+  level        String
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, menu])
+  @@map("department_permission")
 }
 
 model Session {

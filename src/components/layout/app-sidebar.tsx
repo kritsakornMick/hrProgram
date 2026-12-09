@@ -14,15 +14,19 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
-import { MENU } from "@/lib/menu"
+import { filterMenuGroups, MENU, type MenuHref } from "@/lib/menu"
 
 /** เมนูที่เลือกอยู่: พื้นส้มไล่สี + เงา */
 const ACTIVE = "data-active:bg-linear-to-r data-active:from-brand-orange data-active:to-brand-orange-dark data-active:text-sidebar-primary-foreground data-active:shadow-md"
 
-/** เมนูซ้าย สร้างจาก MENU ใน src/lib/menu.ts (ไม่ต้องแก้ไฟล์นี้เวลาเพิ่มหน้า) */
-export function AppSidebar() {
+/**
+ * เมนูซ้าย สร้างจาก MENU ใน src/lib/menu.ts (ไม่ต้องแก้ไฟล์นี้เวลาเพิ่มหน้า)
+ * visibleHrefs = เมนูที่ผู้ใช้เห็นตามฝ่าย/สิทธิ์ (คำนวณฝั่ง server ใน layout)
+ */
+export function AppSidebar({ visibleHrefs }: { visibleHrefs: MenuHref[] }) {
   const pathname = usePathname()
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+  const groups = filterMenuGroups(MENU, visibleHrefs)
 
   return (
     <Sidebar
@@ -44,7 +48,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
 
-            {MENU.map((group) => {
+            {groups.map((group) => {
               const groupActive = group.items.some((i) => isActive(i.href))
               return (
                 <SidebarMenuItem key={group.key}>

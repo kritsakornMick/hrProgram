@@ -55,7 +55,7 @@ function toDateOrNull(value: string | null) {
 }
 
 export async function createStaff(input: StaffInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS, "/staff")
   if (!access.ok) return access
   const user = access.user
   const parsed = staffSchema.safeParse(input)
@@ -84,7 +84,7 @@ export async function createStaff(input: StaffInput): Promise<ActionResult<{ id:
 }
 
 export async function updateStaff(id: number, input: StaffInput): Promise<ActionResult> {
-  const access = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS, "/staff")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
@@ -120,7 +120,7 @@ export async function updateStaff(id: number, input: StaffInput): Promise<Action
 }
 
 export async function deleteStaff(id: number): Promise<ActionResult> {
-  const access = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS, "/staff")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสพนักงานไม่ถูกต้อง" }
@@ -166,7 +166,7 @@ export async function deleteStaff(id: number): Promise<ActionResult> {
  */
 export async function saveStaffImages(id: number, formData: FormData): Promise<ActionResult> {
   // 1. เช็คสิทธิ์
-  const access = await requireRole(STAFF_EDITORS)
+  const access = await requireRole(STAFF_EDITORS, "/staff")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "ไม่พบข้อมูลพนักงาน" }

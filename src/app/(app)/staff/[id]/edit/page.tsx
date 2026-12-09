@@ -14,7 +14,7 @@ import { StaffForm } from "../../staff-form"
 export const metadata: Metadata = { title: "แก้ไขพนักงานบริษัท" }
 
 export default async function EditStaffPage({ params }: PageProps<"/staff/[id]/edit">) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/staff", "edit")
   const { id } = await params
   const staffId = Number(id)
   if (!isValidInt4Id(staffId)) notFound()

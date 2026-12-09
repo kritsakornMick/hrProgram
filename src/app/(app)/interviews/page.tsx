@@ -12,7 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { requireUser } from "@/lib/session"
+import { canEditMenu, HR_ROLES } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { deleteInterview } from "./actions"
 import { INTERVIEW_FAILED, INTERVIEW_PASSED } from "./schema"
 
@@ -25,8 +26,8 @@ function getResultBadgeVariant(result: string | null) {
 }
 
 export default async function InterviewsPage({ searchParams }: PageProps<"/interviews">) {
-  const user = await requireUser()
-  const canManage = user.role === "admin" || user.role === "hr"
+  const user = await requireMenuPage("/interviews")
+  const canManage = canEditMenu(user, HR_ROLES, "/interviews")
   const { q, page: pageParam } = await searchParams
   // ?q= ซ้ำหลายครั้งจะได้เป็น array จึงต้องเช็กว่าเป็น string ก่อน
   const keyword = typeof q === "string" ? q.trim() : ""
