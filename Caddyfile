@@ -4,9 +4,9 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 
-	# เผื่อ multipart overhead จากไฟล์แนบสูงสุด 15 MB (ดู next.config.ts serverActions.bodySizeLimit)
+	# Caddy ใช้ MB ฐานสิบ ตั้ง 55 MB ให้สูงกว่า serverActions.bodySizeLimit (52 MiB) ใน next.config.ts
 	request_body {
-		max_size 17MB
+		max_size 55MB
 	}
 
 	header {

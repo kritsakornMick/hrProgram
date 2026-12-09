@@ -11,12 +11,15 @@ export const UNEXPECTED_ERROR_MESSAGE =
  * ตัวอย่าง:
  *   const result = await runAction(() => (id ? updateCompany(id, values) : createCompany(values)))
  */
-export async function runAction<T>(call: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+export async function runAction<T>(
+  call: () => Promise<ActionResult<T>>,
+  unexpectedErrorMessage = UNEXPECTED_ERROR_MESSAGE,
+): Promise<ActionResult<T>> {
   try {
     return await call()
   } catch (error) {
     // รายละเอียดอยู่ใน log ของ server (ฝั่ง browser ได้แค่ข้อความทั่วไป) แสดงใน console ไว้ช่วยตอนพัฒนา
     console.error(error)
-    return { ok: false, error: UNEXPECTED_ERROR_MESSAGE }
+    return { ok: false, error: unexpectedErrorMessage }
   }
 }

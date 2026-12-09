@@ -13,6 +13,7 @@ import { requireRole } from "@/lib/session"
 import { ApplicantOcrError, extractApplicantOcrResult } from "@/lib/applicant-ocr"
 import { deleteUpload, saveApplicantDocument, saveAttachment, saveImage } from "@/lib/storage"
 import { takeRateLimit } from "@/lib/public-rate-limit"
+import { checkSubmissionFileSize } from "@/lib/upload-rules"
 import { normalizePublicClientAddress } from "@/lib/public-client-address"
 import { isValidInt4Id } from "@/lib/validators"
 import { toApplicantData } from "./mapping"
@@ -86,6 +87,9 @@ export async function extractPublicApplicantFields(
     return { ok: false, error: "หน้าใบสมัครนี้ไม่รองรับการแนบเรซูเม่" }
   }
 
+  const sizeError = checkSubmissionFileSize(formData)
+  if (sizeError) return { ok: false, error: sizeError }
+
   const documents: { file: File; label: string; isIdCard: boolean; allowPdf: boolean; kind: AttachmentKind }[] = []
   const documentKinds: AttachmentKind[] = []
   for (const slot of ATTACHMENT_SLOTS) {
@@ -134,6 +138,9 @@ export async function submitPublicApplicant(
   if (resumeValue !== null && resumeValue !== "") {
     return { ok: false, error: "หน้าใบสมัครนี้ไม่รองรับการแนบเรซูเม่" }
   }
+
+  const sizeError = checkSubmissionFileSize(formData)
+  if (sizeError) return { ok: false, error: sizeError }
 
   const parsed = schemaFor("submit").safeParse(input)
   if (!parsed.success) {
@@ -252,6 +259,9 @@ export async function extractApplicantFields(
 ): Promise<ActionResult<ApplicantOcrResult>> {
   const access = await requireRole(APPLICANT_EDITORS)
   if (!access.ok) return access
+
+  const sizeError = checkSubmissionFileSize(formData)
+  if (sizeError) return { ok: false, error: sizeError }
 
   const documents: { file: File; label: string; isIdCard?: boolean; allowPdf?: boolean; kind?: AttachmentKind }[] = []
   const documentKinds: AttachmentKind[] = []
@@ -417,6 +427,9 @@ export async function createApplicant(
   if (!access.ok) return access
   const user = access.user
 
+  const sizeError = checkSubmissionFileSize(formData)
+  if (sizeError) return { ok: false, error: sizeError }
+
   const saveMode = parseMode(mode)
   const parsed = schemaFor(saveMode).safeParse(input)
   if (!parsed.success) {
@@ -523,6 +536,9 @@ export async function updateApplicant(
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสใบสมัครไม่ถูกต้อง" }
+
+  const sizeError = checkSubmissionFileSize(formData)
+  if (sizeError) return { ok: false, error: sizeError }
 
   const existing = await db.applicant.findUnique({
     where: { id },

@@ -1,5 +1,8 @@
 import type { NextConfig } from "next"
 
+// ไฟล์แนบใบสมัครรวมสูงสุด 50 MiB เผื่อ multipart overhead และข้อมูลฟอร์มเพิ่ม 2 MiB
+const applicationBodyLimit = "52mb"
+
 const nextConfig: NextConfig = {
   // ระบบนี้ทุกหน้าต้องล็อกอิน (ข้อมูลเปลี่ยนตามผู้ใช้) จึงไม่เปิด cacheComponents
   // หน้าที่อ่าน cookie/session จะ render ตอนมี request ทุกครั้ง ซึ่งเข้าใจง่ายกว่าสำหรับทีม
@@ -11,9 +14,10 @@ const nextConfig: NextConfig = {
     serverFunctions: false,
   },
   experimental: {
+    // Proxy ต้องส่ง body ได้ครบก่อนที่ Server Action จะตรวจขนาด
+    proxyClientMaxBodySize: applicationBodyLimit,
     serverActions: {
-      // เอกสารประกอบใบสมัครสูงสุด 9 ไฟล์และเรซูเม่ รวมกันได้ 50 MB บวก multipart overhead
-      bodySizeLimit: "52mb",
+      bodySizeLimit: applicationBodyLimit,
     },
   },
   turbopack: {
