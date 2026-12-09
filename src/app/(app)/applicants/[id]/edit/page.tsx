@@ -55,6 +55,7 @@ export default async function EditApplicantPage({ params }: PageProps<"/applican
     <>
       <ApplicantFormHeader
         crumb={`แก้ไขเลขที่ ${applicant.id}`}
+        backHref={`/applicants/${applicant.id}`}
         title={`ใบสมัครงาน เลขที่ ${applicant.id}`}
         description={applicant.isDraft ? `${applicant.fullNameTh} (ร่าง)` : applicant.fullNameTh}
       />

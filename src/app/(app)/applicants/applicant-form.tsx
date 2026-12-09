@@ -240,7 +240,9 @@ export function ApplicantForm({
       toast.success(result.message)
       setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
       if (mode === "submit") {
-        router.push("/applicants")
+        // บันทึกใบสมัครแล้วไปหน้าดูใบสมัคร (A4) ให้เห็นผลที่แก้ทันที
+        const savedId = applicantId ?? result.data?.id
+        router.push(savedId ? `/applicants/${savedId}` : "/applicants")
         return
       }
       if (!applicantId && result.data?.id) {

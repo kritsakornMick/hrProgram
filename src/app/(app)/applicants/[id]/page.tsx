@@ -1,0 +1,78 @@
+import { Pencil, Printer } from "lucide-react"
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { A4Frame } from "@/components/document/a4-sheet"
+import { buttonVariants } from "@/components/ui/button"
+import { auditView } from "@/lib/audit"
+import { db } from "@/lib/db"
+import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
+import { isValidInt4Id } from "@/lib/validators"
+import { ApplicantApplicationDocument } from "../../documents/applicant-application-document"
+import { toApplicantApplicationPreview } from "../applicant-preview-data"
+import { ApplicantFormHeader } from "../form-header"
+import { toApplicantInput } from "../mapping"
+import { APPLICANT_EDITORS } from "../permissions"
+
+export const metadata: Metadata = { title: "ใบสมัครงาน" }
+
+/**
+ * หน้าดูใบสมัครงาน 1 ใบ ในรูปแบบใบสมัคร A4 ที่ผู้สมัครกรอกมา
+ * - จำกัดเฉพาะ admin/hr เหมือนหน้าแก้ไข เพราะแสดงเลขบัตรเต็มและประวัติคดี (PDPA) และบันทึก audit การเปิดดู
+ * - ปุ่ม "แก้ไข" ไปหน้าฟอร์ม ปุ่ม "พิมพ์ / PDF" ไปหน้าพิมพ์ของเมนูพิมพ์เอกสาร
+ *   (หน้าพิมพ์รับเฉพาะใบที่ส่งแล้ว ใบร่างจึงไม่มีปุ่มพิมพ์)
+ */
+export default async function ApplicantViewPage({ params }: PageProps<"/applicants/[id]">) {
+  const user = await requirePageRole(APPLICANT_EDITORS)
+  const { id } = await params
+  const applicantId = Number(id)
+  if (!isValidInt4Id(applicantId)) notFound()
+
+  const applicant = await db.applicant.findUnique({ where: { id: applicantId } })
+  if (!applicant) notFound()
+
+  await auditView(user, "applicant", applicant.id)
+
+  // ใช้ตัวแปลงเดียวกับตัวอย่างใบสมัครในหน้า /apply ข้อมูลที่แสดงจึงตรงกับตอนผู้สมัครกรอก
+  const preview = toApplicantApplicationPreview(
+    toApplicantInput(applicant),
+    uploadUrl(applicant.applicantPhotoFilePath),
+  )
+  const printHref = `/documents/print?applicantId=${applicant.id}&doc=${encodeURIComponent("ใบสมัครงาน")}&auto=1`
+
+  return (
+    <>
+      <ApplicantFormHeader
+        crumb={`เลขที่ ${applicant.id}`}
+        title={`ใบสมัครงาน เลขที่ ${applicant.id}`}
+        description={applicant.isDraft ? `${applicant.fullNameTh} (ร่าง)` : applicant.fullNameTh}
+        actions={
+          <>
+            <Link href={`/applicants/${applicant.id}/edit`} className={buttonVariants()}>
+              <Pencil />
+              แก้ไข
+            </Link>
+            {!applicant.isDraft && (
+              <Link
+                href={printHref}
+                prefetch={false}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Printer />
+                พิมพ์ / PDF
+              </Link>
+            )}
+          </>
+        }
+      />
+      <div className="rounded-xl bg-muted p-3 sm:p-4">
+        <A4Frame className="mx-auto w-full max-w-[210mm]">
+          <ApplicantApplicationDocument applicant={preview} size="fit" />
+        </A4Frame>
+      </div>
+    </>
+  )
+}

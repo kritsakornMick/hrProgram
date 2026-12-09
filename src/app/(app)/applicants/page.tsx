@@ -1,4 +1,4 @@
-import { FileText, Pencil, Plus, Search } from "lucide-react"
+import { Eye, FileText, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { DeleteButton } from "@/components/delete-button"
@@ -166,7 +166,7 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                     <TableCell className="hidden lg:table-cell">{formatThaiDate(a.appliedAt)}</TableCell>
                     <TableCell className="whitespace-normal">
                       {canEdit ? (
-                        <Link href={`/applicants/${a.id}/edit`} className="font-medium hover:text-primary hover:underline">
+                        <Link href={`/applicants/${a.id}`} className="font-medium hover:text-primary hover:underline">
                           {a.fullNameTh}
                         </Link>
                       ) : (
@@ -187,6 +187,14 @@ export default async function ApplicantsPage({ searchParams }: PageProps<"/appli
                     {canEdit && (
                       <TableCell>
                         <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                        <Link
+                          href={`/applicants/${a.id}`}
+                          className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                          aria-label={`ดูใบสมัคร ${a.fullNameTh}`}
+                          title="ดูใบสมัคร"
+                        >
+                          <Eye />
+                        </Link>
                         <Link
                           href={`/applicants/${a.id}/edit`}
                           className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
