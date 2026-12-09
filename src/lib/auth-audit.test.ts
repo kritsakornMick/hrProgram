@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto"
 import { betterAuth } from "better-auth"
 import { memoryAdapter } from "better-auth/adapters/memory"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "./auth"
+import { SIGN_IN_RATE_LIMIT, auth } from "./auth"
 import { recordAuthAudit } from "./auth-audit"
 
 const { findUser, createAudit } = vi.hoisted(() => ({ findUser: vi.fn(), createAudit: vi.fn() }))
@@ -39,7 +39,7 @@ describe("recordAuthAudit", () => {
   })
 })
 
-it("records the email sign-in and sign-out hooks and limits the sixth sign-in from one IP", async () => {
+it("records the email sign-in and sign-out hooks and limits sign-ins from one IP after SIGN_IN_RATE_LIMIT.max attempts", async () => {
   const baseURL = "http://localhost:3001"
   const testAuth = betterAuth({
     ...auth.options,
@@ -60,14 +60,14 @@ it("records the email sign-in and sign-out hooks and limits the sixth sign-in fr
     }),
   )
 
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < SIGN_IN_RATE_LIMIT.max; attempt++) {
     const failure = await post("/sign-in/email", { email, password: "incorrect" }, "192.0.2.1")
     expect(failure.status).toBe(401)
   }
   const limited = await post("/sign-in/email", { email, password }, "192.0.2.1")
   expect(limited.status).toBe(429)
   expect(Number(limited.headers.get("x-retry-after"))).toBeGreaterThan(290)
-  expect(createAudit).toHaveBeenCalledTimes(5)
+  expect(createAudit).toHaveBeenCalledTimes(SIGN_IN_RATE_LIMIT.max)
   expect(createAudit).toHaveBeenLastCalledWith({ data: { action: "login_failed", entity: "user", userId: user.id } })
 
   const success = await post("/sign-in/email", { email, password }, "192.0.2.2")
@@ -76,6 +76,6 @@ it("records the email sign-in and sign-out hooks and limits the sixth sign-in fr
   const cookie = success.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ")
   const logout = await post("/sign-out", {}, "192.0.2.2", cookie)
   expect(logout.status).toBe(200)
-  expect(createAudit).toHaveBeenCalledTimes(7)
+  expect(createAudit).toHaveBeenCalledTimes(SIGN_IN_RATE_LIMIT.max + 2)
   expect(createAudit).toHaveBeenLastCalledWith({ data: { action: "logout", entity: "user", userId: user.id } })
 })
