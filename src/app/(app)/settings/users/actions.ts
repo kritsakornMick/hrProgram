@@ -6,10 +6,10 @@ import { headers } from "next/headers"
 import { z } from "zod"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
-import { auth } from "@/lib/auth"
+import { authForUserTransaction } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { ADMIN_ROLES } from "@/lib/permissions"
-import { requireRole } from "@/lib/session"
+import { ADMIN_ROLES, toRole } from "@/lib/permissions"
+import { requireRole, type CurrentUser } from "@/lib/session"
 import { toInt } from "@/lib/validators"
 import {
   createUserSchema,
@@ -41,18 +41,27 @@ function authErrorMessage(error: unknown): string {
   return "ทำรายการไม่สำเร็จ กรุณาลองใหม่"
 }
 
-/** ผูกบัญชีกับพนักงาน (staff.userId) 1 บัญชีต่อพนักงาน 1 คน: ล้างของเดิมก่อนแล้วผูกใหม่ */
-async function linkStaff(userId: string, staffId: number | null): Promise<string | null> {
-  if (staffId !== null) {
-    const staff = await db.staff.findUnique({ where: { id: staffId }, select: { userId: true } })
-    if (!staff) return "ไม่พบพนักงานที่เลือก"
-    if (staff.userId && staff.userId !== userId) return "พนักงานคนนี้ผูกกับบัญชีอื่นอยู่แล้ว"
+/** การย้ายหรือยกเลิกการผูกและประวัติต้องสำเร็จพร้อมกัน */
+async function linkStaff(user: CurrentUser, userId: string, staffId: number | null): Promise<string | null> {
+  try {
+    return await db.$transaction(async (tx) => {
+      const previous = await tx.staff.findUnique({ where: { userId }, select: { id: true } })
+      const previousStaffId = previous?.id ?? null
+      if (previousStaffId === staffId) return null
+
+      if (staffId !== null) {
+        const staff = await tx.staff.findUnique({ where: { id: staffId }, select: { userId: true } })
+        if (!staff) return "ไม่พบพนักงานที่เลือก"
+        if (staff.userId !== null) return "พนักงานคนนี้ผูกกับบัญชีอื่นอยู่แล้ว"
+      }
+      if (previous) await tx.staff.update({ where: { id: previous.id }, data: { userId: null } })
+      if (staffId !== null) await tx.staff.update({ where: { id: staffId }, data: { userId } })
+      await audit(user, "update", ENTITY, userId, { previousStaffId, staffId }, tx)
+      return null
+    }, { isolationLevel: "Serializable" })
+  } catch {
+    return "บันทึกการผูกพนักงานไม่สำเร็จ กรุณาลองใหม่"
   }
-  await db.$transaction([
-    db.staff.updateMany({ where: { userId, ...(staffId !== null ? { NOT: { id: staffId } } : {}) }, data: { userId: null } }),
-    ...(staffId !== null ? [db.staff.update({ where: { id: staffId }, data: { userId } })] : []),
-  ])
-  return null
 }
 
 function fieldError(parsed: { error: z.ZodError }): ActionResult<never> {
@@ -69,15 +78,20 @@ export async function createUser(input: CreateUserInput): Promise<ActionResult<{
   const { name, email, password, role } = parsed.data
   let createdId: string
   try {
-    const result = await auth.api.createUser({ body: { name, email, password, role }, headers: await headers() })
-    createdId = result.user.id
+    const requestHeaders = await headers()
+    createdId = await db.$transaction(async (tx) => {
+      const auth = authForUserTransaction(tx)
+      const result = await auth.api.createUser({ body: { name, email, password, role }, headers: requestHeaders })
+      await audit(user, "create", ENTITY, result.user.id, { role }, tx)
+      return result.user.id
+    })
   } catch (error) {
     const message = authErrorMessage(error)
     return { ok: false, error: message, fieldErrors: message.includes("อีเมล") ? { email: [message] } : undefined }
   }
 
-  const linkError = await linkStaff(createdId, toInt(parsed.data.staffId))
-  await audit(user, "create", ENTITY, createdId, { role })
+  const staffId = toInt(parsed.data.staffId)
+  const linkError = staffId === null ? null : await linkStaff(user, createdId, staffId)
   revalidatePath("/settings/users")
   if (linkError) return { ok: true, data: { id: createdId }, message: `เพิ่มผู้ใช้แล้ว แต่ผูกพนักงานไม่สำเร็จ: ${linkError}` }
   return { ok: true, data: { id: createdId }, message: "เพิ่มผู้ใช้เรียบร้อย" }
@@ -90,25 +104,37 @@ export async function updateUser(userId: string, input: UpdateUserInput): Promis
   const parsed = updateUserSchema.safeParse(input)
   if (!parsed.success) return fieldError(parsed)
 
-  const target = typeof userId === "string" ? await db.user.findUnique({ where: { id: userId }, select: { role: true } }) : null
-  if (!target) return { ok: false, error: "ไม่พบผู้ใช้นี้ อาจถูกลบไปแล้ว" }
-  if (userId === user.id && parsed.data.role !== user.role) {
+  if (typeof userId !== "string" || !userId) return { ok: false, error: "ไม่พบผู้ใช้นี้" }
+  const { role } = parsed.data
+  if (userId === user.id && role !== user.role) {
     return { ok: false, error: "เปลี่ยนสิทธิ์ของบัญชีตัวเองไม่ได้ ให้ผู้ดูแลระบบคนอื่นเปลี่ยนให้", fieldErrors: { role: ["เปลี่ยนสิทธิ์ตัวเองไม่ได้"] } }
   }
 
-  if (target.role !== parsed.data.role) {
-    try {
-      await auth.api.setRole({ body: { userId, role: parsed.data.role }, headers: await headers() })
-    } catch (error) {
-      return { ok: false, error: authErrorMessage(error) }
-    }
+  let roleChange: "missing" | "unchanged" | "changed"
+  try {
+    const requestHeaders = await headers()
+    roleChange = await db.$transaction(async (tx) => {
+      // อ่านสิทธิ์หลังล็อกแถว เพื่อให้ผู้ดูแลที่บันทึกพร้อมกันเห็นค่าก่อนเปลี่ยนจริง
+      const [target] = await tx.$queryRaw<{ role: string | null }[]>`SELECT role FROM "user" WHERE id = ${userId} FOR UPDATE`
+      if (!target) return "missing"
+      const previousRole = toRole(target.role)
+      if (role === previousRole) return "unchanged"
+      await authForUserTransaction(tx).api.setRole({ body: { userId, role }, headers: requestHeaders })
+      await audit(user, "update", ENTITY, userId, { role, previousRole }, tx)
+      return "changed"
+    })
+  } catch (error) {
+    return { ok: false, error: authErrorMessage(error) }
   }
-  const linkError = await linkStaff(userId, toInt(parsed.data.staffId))
-  if (linkError) return { ok: false, error: linkError, fieldErrors: { staffId: [linkError] } }
+  if (roleChange === "missing") return { ok: false, error: "ไม่พบผู้ใช้นี้ อาจถูกลบไปแล้ว" }
 
-  await audit(user, "update", ENTITY, userId, { role: parsed.data.role, previousRole: target.role })
+  const linkError = await linkStaff(user, userId, toInt(parsed.data.staffId))
   revalidatePath("/settings/users")
   revalidatePath(`/settings/users/${userId}/edit`)
+  if (linkError) {
+    const error = roleChange === "changed" ? `เปลี่ยนสิทธิ์แล้ว แต่ผูกพนักงานไม่สำเร็จ: ${linkError}` : linkError
+    return { ok: false, error, fieldErrors: { staffId: [linkError] } }
+  }
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
 }
 
@@ -121,13 +147,17 @@ export async function setUserBanned(userId: string, banned: boolean): Promise<Ac
   if (userId === user.id) return { ok: false, error: "ระงับบัญชีของตัวเองไม่ได้" }
 
   try {
-    if (banned) await auth.api.banUser({ body: { userId, banReason: "ระงับโดยผู้ดูแลระบบ" }, headers: await headers() })
-    else await auth.api.unbanUser({ body: { userId }, headers: await headers() })
+    const requestHeaders = await headers()
+    await db.$transaction(async (tx) => {
+      const auth = authForUserTransaction(tx)
+      if (banned) await auth.api.banUser({ body: { userId, banReason: "ระงับโดยผู้ดูแลระบบ" }, headers: requestHeaders })
+      else await auth.api.unbanUser({ body: { userId }, headers: requestHeaders })
+      await audit(user, "update", ENTITY, userId, { banned }, tx)
+    })
   } catch (error) {
     return { ok: false, error: authErrorMessage(error) }
   }
 
-  await audit(user, "update", ENTITY, userId, { banned })
   revalidatePath("/settings/users")
   revalidatePath(`/settings/users/${userId}/edit`)
   return { ok: true, message: banned ? "ระงับบัญชีเรียบร้อย" : "เปิดใช้บัญชีเรียบร้อย" }
@@ -144,13 +174,15 @@ export async function resetUserPassword(userId: string, input: ResetPasswordInpu
 
   try {
     const requestHeaders = await headers()
-    await auth.api.setUserPassword({ body: { userId, newPassword: parsed.data.password }, headers: requestHeaders })
-    if (userId !== user.id) await auth.api.revokeUserSessions({ body: { userId }, headers: requestHeaders })
+    await db.$transaction(async (tx) => {
+      const auth = authForUserTransaction(tx)
+      await auth.api.setUserPassword({ body: { userId, newPassword: parsed.data.password }, headers: requestHeaders })
+      await audit(user, "update", ENTITY, userId, { passwordReset: true }, tx)
+      if (userId !== user.id) await auth.api.revokeUserSessions({ body: { userId }, headers: requestHeaders })
+    })
   } catch (error) {
     return { ok: false, error: authErrorMessage(error) }
   }
 
-  // ไม่เก็บรหัสผ่านใน audit
-  await audit(user, "update", ENTITY, userId, { passwordReset: true })
   return { ok: true, message: "ตั้งรหัสผ่านใหม่เรียบร้อย" }
 }

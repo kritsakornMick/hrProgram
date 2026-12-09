@@ -6,6 +6,7 @@ import { nextCookies } from "better-auth/next-js"
 import { admin } from "better-auth/plugins/admin"
 import { createAccessControl } from "better-auth/plugins/access"
 import { defaultStatements } from "better-auth/plugins/admin/access"
+import type { Prisma } from "@/generated/prisma/client"
 import { recordAuthAudit } from "@/lib/auth-audit"
 import { db } from "@/lib/db"
 
@@ -78,3 +79,8 @@ export const auth = betterAuth({
     nextCookies(),
   ],
 })
+
+/** ให้คำสั่งของ admin plugin และ audit ใช้ transaction เดียวกัน */
+export function authForUserTransaction(tx: Prisma.TransactionClient) {
+  return betterAuth({ ...auth.options, database: prismaAdapter(tx, { provider: "postgresql" }) })
+}
