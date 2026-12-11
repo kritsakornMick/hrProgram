@@ -71,12 +71,46 @@ async function main() {
   await db.session.deleteMany()
   await db.account.deleteMany()
   await db.user.deleteMany()
+  await db.department.deleteMany()
 
   console.log("สร้างผู้ใช้...")
   const password = process.env.SEED_PASSWORD ?? "password123"
   const adminId = await createUser("admin@example.com", "ผู้ดูแลระบบ", "admin", password)
   const hrId = await createUser("hr@example.com", "เจ้าหน้าที่ HR", "hr", password)
   await createUser("viewer@example.com", "ผู้ใช้ดูอย่างเดียว", "viewer", password)
+
+  console.log("สร้างฝ่าย (ตัวอย่างสิทธิ์รายเมนู ยังไม่ผูกกับผู้ใช้ ผู้ใช้ทุกคนจึงเห็นทุกเมนูตาม role)...")
+  const hrMenus = [
+    "/companies", "/customers", "/staff", "/applicants", "/document-checks", "/interviews", "/employment-contracts",
+    "/background-checks", "/interview-referrals", "/assignment-letters", "/guarantee-contracts", "/documents",
+    "/reports/applicants", "/reports/insured",
+  ]
+  const departments: { name: string; description: string; permissions: { menu: string; level: "view" | "edit" }[] }[] = [
+    { name: "ฝ่ายบุคคล", description: "งานสรรหาและเอกสารพนักงานทั้งหมด", permissions: hrMenus.map((menu) => ({ menu, level: "edit" })) },
+    {
+      name: "ฝ่ายการตลาด",
+      description: "ดูแลหน่วยงานลูกค้า",
+      permissions: [
+        { menu: "/customers", level: "edit" },
+        { menu: "/companies", level: "view" },
+        { menu: "/reports/applicants", level: "view" },
+      ],
+    },
+    {
+      name: "ฝ่ายบัญชี",
+      description: "ดูข้อมูลพนักงานและรายงานผู้ประกันตน",
+      permissions: [
+        { menu: "/staff", level: "view" },
+        { menu: "/employment-contracts", level: "view" },
+        { menu: "/reports/insured", level: "view" },
+      ],
+    },
+  ]
+  for (const d of departments) {
+    await db.department.create({
+      data: { name: d.name, description: d.description, permissions: { createMany: { data: d.permissions } } },
+    })
+  }
 
   console.log("สร้างพนักงาน HR...")
   const staff = await Promise.all(
@@ -204,6 +238,7 @@ async function main() {
         result: passed ? "ผ่าน" : "ไม่ผ่าน",
         position: applicant.position,
         wageRate: passed ? faker.number.int({ min: 12_000, max: 22_000 }) : null,
+        wageType: passed ? "รายเดือน" : null,
         startDate: passed ? start : null,
         probationStartDate: passed ? start : null,
         probationEndDate: passed ? daysFromNow(faker.number.int({ min: 3, max: 110 })) : null,

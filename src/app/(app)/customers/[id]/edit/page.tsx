@@ -16,7 +16,7 @@ function toDateInputValue(date: Date | null): string {
 }
 
 export default async function EditCustomerPage({ params }: PageProps<"/customers/[id]/edit">) {
-  await requirePageRole(HR_ROLES)
+  await requirePageRole(HR_ROLES, "/customers", "edit")
   const { id } = await params
   const customerId = Number(id)
   if (!isValidInt4Id(customerId)) notFound()

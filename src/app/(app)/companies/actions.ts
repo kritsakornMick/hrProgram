@@ -23,7 +23,7 @@ import { companySchema, type CompanyInput } from "./schema"
 const ADMIN_ONLY = ADMIN_ROLES
 
 export async function createCompany(input: CompanyInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY, "/companies")
   if (!access.ok) return access
   const user = access.user
   const parsed = companySchema.safeParse(input)
@@ -42,7 +42,7 @@ export async function createCompany(input: CompanyInput): Promise<ActionResult<{
 }
 
 export async function updateCompany(id: number, input: CompanyInput): Promise<ActionResult> {
-  const access = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY, "/companies")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }
@@ -68,7 +68,7 @@ export async function updateCompany(id: number, input: CompanyInput): Promise<Ac
 }
 
 export async function deleteCompany(id: number): Promise<ActionResult> {
-  const access = await requireRole(ADMIN_ONLY)
+  const access = await requireRole(ADMIN_ONLY, "/companies")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสบริษัทไม่ถูกต้อง" }

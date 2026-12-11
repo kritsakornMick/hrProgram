@@ -11,7 +11,7 @@ import { CompanyForm } from "../../company-form"
 export const metadata: Metadata = { title: "แก้ไขบริษัท" }
 
 export default async function EditCompanyPage({ params }: PageProps<"/companies/[id]/edit">) {
-  await requirePageRole(ADMIN_ROLES)
+  await requirePageRole(ADMIN_ROLES, "/companies", "edit")
   const { id } = await params
   const companyId = Number(id)
   if (!isValidInt4Id(companyId)) notFound()

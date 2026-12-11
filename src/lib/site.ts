@@ -2,5 +2,5 @@
 export const SITE = {
   systemName: "ระบบบริหารทรัพยากรบุคคล",
   systemNameEn: "HR Management System",
-  companyName: "บริษัท สปีดี้แพคเก็จ เอ็กซ์เพรส",
+  companyName: "บริษัท สปีดี้ แพคเก็จ เอ็กซ์เพรส จำกัด",
 }

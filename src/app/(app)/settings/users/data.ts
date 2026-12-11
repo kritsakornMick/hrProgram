@@ -11,3 +11,9 @@ export async function getLinkableStaffOptions(userId?: string): Promise<SelectOp
   })
   return staff.map((s) => ({ value: String(s.id), label: [s.code, s.name, s.position].filter(Boolean).join(" · ") }))
 }
+
+/** ฝ่ายทั้งหมด (ไม่กี่ฝ่าย) สำหรับช่องเลือกฝ่ายในฟอร์มผู้ใช้ */
+export async function getDepartmentOptions(): Promise<SelectOption[]> {
+  const departments = await db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })
+  return departments.map((d) => ({ value: String(d.id), label: d.name }))
+}

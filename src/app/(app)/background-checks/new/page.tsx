@@ -10,7 +10,7 @@ import { emptyBackgroundCheck } from "../schema"
 export const metadata: Metadata = { title: "ทำหนังสือมอบอำนาจ" }
 
 export default async function NewBackgroundCheckPage() {
-  await requirePageRole(BACKGROUND_CHECK_EDITORS)
+  await requirePageRole(BACKGROUND_CHECK_EDITORS, "/background-checks", "edit")
   const interviewOptions = await findInterviewOptions({})
 
   return (

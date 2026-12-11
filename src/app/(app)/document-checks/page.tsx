@@ -13,8 +13,8 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { nationalIdSearchTerm } from "@/lib/pdpa"
-import { hasRole, toRole } from "@/lib/permissions"
-import { requireUser } from "@/lib/session"
+import { canEditMenu } from "@/lib/permissions"
+import { requireMenuPage } from "@/lib/session"
 import { parseId } from "@/lib/validators"
 import { deleteDocumentCheck } from "./actions"
 import { DOCUMENT_CHECK_EDITORS } from "./permissions"
@@ -46,8 +46,8 @@ function countCheckedDocs(item: {
 }
 
 export default async function DocumentChecksPage({ searchParams }: PageProps<"/document-checks">) {
-  const user = await requireUser()
-  const canEdit = hasRole(toRole(user.role), DOCUMENT_CHECK_EDITORS)
+  const user = await requireMenuPage("/document-checks")
+  const canEdit = canEditMenu(user, DOCUMENT_CHECK_EDITORS, "/document-checks")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
   const nationalId = nationalIdSearchTerm(query)

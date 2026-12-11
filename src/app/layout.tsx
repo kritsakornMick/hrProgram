@@ -1,21 +1,21 @@
 import type { Metadata } from "next"
-import { IBM_Plex_Sans_Thai, Kanit } from "next/font/google"
+import { Sarabun } from "next/font/google"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SITE } from "@/lib/site"
 import "./globals.css"
 
-const fontSans = IBM_Plex_Sans_Thai({
+/**
+ * ฟอนต์ทั้งระบบ (หน้าจอและเอกสาร A4) ใช้ Sarabun ตามที่ผู้ใช้ขอ "TH Sarabun PSK"
+ * - Sarabun บน Google Fonts คือแบบตัวอักษรตระกูลเดียวกับ TH Sarabun PSK / TH Sarabun New (ฟอนต์มาตรฐานหนังสือราชการ)
+ *   ปรับขนาดให้เท่าฟอนต์ทั่วไปแล้ว จึงไม่ต้องขยายขนาดตัวอักษรทั้งระบบเหมือนไฟล์ PSK ตัวเดิม
+ * - โหลดผ่าน next/font/google แบบเดียวกับฟอนต์เดิม (ฝังไฟล์ตอน build ไม่ต้องติดตั้ง library เพิ่ม)
+ * - หัวข้อ (class font-heading) ใช้ฟอนต์เดียวกัน ต่างกันที่ความหนา
+ */
+const fontSans = Sarabun({
   variable: "--font-sans",
   subsets: ["thai", "latin"],
   weight: ["400", "500", "600", "700"],
-})
-
-/** ฟอนต์หัวข้อ (class font-heading) ตามภาพดีไซน์ */
-const fontHeading = Kanit({
-  variable: "--font-kanit",
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
 })
 
 export const metadata: Metadata = {
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="th" className={`${fontSans.variable} ${fontHeading.variable} h-full antialiased`}>
+    <html lang="th" className={`${fontSans.variable} h-full antialiased`}>
       <body className="min-h-full">
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />

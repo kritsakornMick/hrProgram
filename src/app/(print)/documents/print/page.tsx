@@ -23,7 +23,7 @@ export default async function PrintApplicantDocumentPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/documents")
   const resolvedSearch = await searchParams
 
   const rawApplicantId = typeof resolvedSearch.applicantId === "string" ? resolvedSearch.applicantId : undefined

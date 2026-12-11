@@ -6,6 +6,7 @@ import { A4Frame } from "@/components/document/a4-sheet"
 import { buttonVariants } from "@/components/ui/button"
 import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
+import { canEditMenu, canUseMenu } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { cn } from "@/lib/utils"
@@ -40,7 +41,7 @@ export default async function ApplicantViewPage({
   params: Promise<{ id: string }>
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const user = await requirePageRole(APPLICANT_EDITORS)
+  const user = await requirePageRole(APPLICANT_EDITORS, "/applicants")
   const [{ id }, resolvedSearch] = await Promise.all([params, searchParams])
   const applicantId = Number(id)
   if (!isValidInt4Id(applicantId)) notFound()
@@ -58,6 +59,9 @@ export default async function ApplicantViewPage({
     toApplicantInput(applicant),
     uploadUrl(applicant.applicantPhotoFilePath),
   )
+  // ฝ่ายที่ได้แค่ "ดูอย่างเดียว" ไม่เห็นปุ่มแก้ไข · ปุ่มพิมพ์ใช้หน้าของเมนูพิมพ์เอกสาร
+  const canEdit = canEditMenu(user, APPLICANT_EDITORS, "/applicants")
+  const canPrint = canUseMenu(user, "/documents")
   const printHref = `/documents/print?applicantId=${applicant.id}&doc=${encodeURIComponent("ใบสมัครงาน")}&brand=${headerBrand}&auto=1`
 
   return (
@@ -91,11 +95,13 @@ export default async function ApplicantViewPage({
                 )
               })}
             </div>
-            <Link href={`/applicants/${applicant.id}/edit`} className={buttonVariants()}>
-              <Pencil />
-              แก้ไข
-            </Link>
-            {!applicant.isDraft && (
+            {canEdit && (
+              <Link href={`/applicants/${applicant.id}/edit`} className={buttonVariants()}>
+                <Pencil />
+                แก้ไข
+              </Link>
+            )}
+            {canPrint && !applicant.isDraft && (
               <Link
                 href={printHref}
                 prefetch={false}

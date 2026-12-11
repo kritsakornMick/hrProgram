@@ -9,7 +9,7 @@ import { emptyCompany } from "../schema"
 export const metadata: Metadata = { title: "เพิ่มบริษัท" }
 
 export default async function NewCompanyPage() {
-  await requirePageRole(ADMIN_ROLES)
+  await requirePageRole(ADMIN_ROLES, "/companies", "edit")
   return (
     <>
       <PageHeader icon={Building2} title="เพิ่มบริษัท" />

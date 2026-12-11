@@ -14,7 +14,7 @@ import { findDocumentCheckOptions } from "../../options"
 export const metadata: Metadata = { title: "แก้ไขข้อมูลการสัมภาษณ์" }
 
 export default async function EditInterviewPage({ params }: PageProps<"/interviews/[id]/edit">) {
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/interviews", "edit")
   const { id } = await params
   const interviewId = Number(id)
   if (!isValidInt4Id(interviewId)) notFound()
@@ -28,6 +28,7 @@ export default async function EditInterviewPage({ params }: PageProps<"/intervie
         },
       },
       customer: { select: { companyId: true } },
+      allowances: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
     },
   })
   if (!interview) notFound()
@@ -74,13 +75,17 @@ export default async function EditInterviewPage({ params }: PageProps<"/intervie
           resultReason: interview.resultReason ?? "",
           employmentStatus: interview.employmentStatus ?? "",
           wageRate: interview.wageRate ? String(interview.wageRate) : "",
+          wageType: interview.wageType ?? "",
+          allowances: interview.allowances.map((item) => ({
+            name: item.name,
+            amount: String(item.amount),
+            unit: item.unit ?? "",
+          })),
           position: interview.position ?? "",
           startDate: toDateInput(interview.startDate),
           probationDays: interview.probationDays ? String(interview.probationDays) : "",
           probationStartDate: toDateInput(interview.probationStartDate),
           probationEndDate: toDateInput(interview.probationEndDate),
-          evaluatedAt: toDateInput(interview.evaluatedAt),
-          evaluationResult: interview.evaluationResult ?? "",
           comment: interview.comment ?? "",
           bankName: interview.bankName ?? "",
           bankAccountNo: interview.bankAccountNo ?? "",

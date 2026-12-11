@@ -163,6 +163,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                   },
                 },
                 staff: { select: { name: true } },
+                allowances: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
                 employmentContracts: { orderBy: { id: "desc" }, take: 1 },
                 backgroundChecks: { orderBy: { id: "desc" }, take: 1 },
                 interviewReferrals: {
@@ -311,6 +312,12 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           result: interview.result,
           employmentStatus: interview.employmentStatus,
           wageRate: interview.wageRate ? String(interview.wageRate) : null,
+          wageType: interview.wageType,
+          allowances: interview.allowances.map((item) => ({
+            name: item.name,
+            amount: String(item.amount),
+            unit: item.unit,
+          })),
           position: interview.position,
           startDate: interview.startDate,
           probationStartDate: interview.probationStartDate,

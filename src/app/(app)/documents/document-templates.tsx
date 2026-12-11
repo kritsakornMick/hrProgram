@@ -9,6 +9,7 @@ import type { GuaranteeContractParties } from "@/app/(app)/guarantee-contracts/t
 import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-document"
 import { emptyReferral, type ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
+import { type AllowanceText, allowancesText, wageUnitShort, wageUnitText } from "@/app/(app)/interviews/wage"
 import { A4Frame, A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
@@ -120,6 +121,10 @@ export type FullApplicantDocumentData = {
     result: string | null
     employmentStatus: string | null
     wageRate: string | null
+    /** ประเภทค่าจ้าง (รายวัน / รายเดือน) */
+    wageType: string | null
+    /** เงินได้อื่น ๆ */
+    allowances: AllowanceText[]
     position: string | null
     startDate: Date | null
     probationStartDate: Date | null
@@ -390,6 +395,8 @@ export function DocumentPreviewSheet({
           position: interview?.position || applicant.position,
           workplace: interview?.customerName ?? null,
           wageRate: interview?.wageRate ?? null,
+          wageType: interview?.wageType ?? null,
+          allowances: interview?.allowances ?? [],
           probationDays: interview?.probationDays ?? null,
           probationStartDate: interview?.probationStartDate ?? interview?.startDate ?? null,
         }}
@@ -622,7 +629,8 @@ export function DocumentPreviewSheet({
               <Blank value={interview?.customerName} width={12} />
               อัตราค่าจ้าง
               <Blank value={interview?.wageRate ? formatMoney(interview.wageRate) : ""} width={7} />
-              บาท
+              บาท{wageUnitText(interview?.wageType)}
+              {interview?.allowances.length ? ` พร้อมเงินได้อื่น ได้แก่ ${allowancesText(interview.allowances)}` : ""}
             </p>
             <p className="indent-[3em]">
               ทั้งนี้ ท่านจะต้องเข้ารับการทดลองปฏิบัติงานเป็นเวลา
@@ -670,6 +678,7 @@ export function DocumentPreviewSheet({
                   </td>
                   <td className="border border-current px-[0.4em] py-[0.3em] text-right">
                     {formatMoney(interview?.wageRate ?? applicant.expectedSalary)}
+                    {interview?.wageRate ? wageUnitShort(interview.wageType) : ""}
                   </td>
                 </tr>
               </tbody>

@@ -15,7 +15,7 @@ import { APPLICANT_EDITORS } from "../../permissions"
 export const metadata: Metadata = { title: "แก้ไขใบสมัครงาน" }
 
 export default async function EditApplicantPage({ params }: PageProps<"/applicants/[id]/edit">) {
-  const user = await requirePageRole(APPLICANT_EDITORS)
+  const user = await requirePageRole(APPLICANT_EDITORS, "/applicants", "edit")
   const { id } = await params
   const applicantId = Number(id)
   if (!isValidInt4Id(applicantId)) notFound()

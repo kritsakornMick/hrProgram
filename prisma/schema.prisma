@@ -446,6 +446,8 @@ model Interview {
   employmentStatus   String?
   /// อัตราค่าจ้าง
   wageRate           Decimal?  @db.Decimal(12, 2)
+  /// ประเภทค่าจ้าง (รายวัน / รายเดือน)
+  wageType           String?
   /// ตำแหน่งงาน
   position           String?
   /// วันที่เริ่มงาน
@@ -456,9 +458,9 @@ model Interview {
   probationEndDate   DateTime? @db.Date
   /// ทดลองงาน (วัน)
   probationDays      Int?
-  /// วันที่ทำการประเมิน
+  /// วันที่ทำการประเมิน (ข้อมูลเดิมจาก Access หน้าจอไม่ได้ใช้แล้ว)
   evaluatedAt        DateTime? @db.Date
-  /// ผลการประเมิน
+  /// ผลการประเมิน (ข้อมูลเดิมจาก Access หน้าจอไม่ได้ใช้แล้ว)
   evaluationResult   String?
   /// ความคิดเห็น
   comment            String?
@@ -477,6 +479,7 @@ model Interview {
   interviewReferrals     InterviewReferralLetter[]
   assignmentLetters      AssignmentLetter[]
   guaranteeContracts     GuaranteeContract[]
+  allowances             InterviewAllowance[]
 
   @@index([documentCheckId])
   @@index([customerId])
@@ -487,6 +490,26 @@ model Interview {
   /// หน้าหลัก: ทดลองงานจะครบใน 14 วัน
   @@index([probationEndDate])
   @@map("interview")
+}
+
+/// เงินได้อื่น ๆ ที่ตกลงตอนสัมภาษณ์ (ค่าครองชีพ ค่าตำแหน่ง ค่าเดินทาง ฯลฯ) มีได้หลายรายการต่อการสัมภาษณ์
+model InterviewAllowance {
+  id          Int      @id @default(autoincrement())
+  interviewId Int
+  /// ชื่อรายการ
+  name        String
+  /// จำนวนเงิน (บาท)
+  amount      Decimal  @db.Decimal(12, 2)
+  /// หน่วย (ต่อวัน / ต่อเดือน / ต่อครั้ง)
+  unit        String?
+  /// ลำดับที่แสดง
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@index([interviewId])
+  @@map("interview_allowance")
 }
 
 // -----------------------------------------------------------------------------
@@ -760,13 +783,47 @@ model User {
   banned        Boolean?  @default(false)
   banReason     String?
   banExpires    DateTime?
+  /// ฝ่าย/แผนก (ไม่ใช่ช่องของ Better Auth) ว่าง = ใช้สิทธิ์ตาม role อย่างเดียว
+  departmentId  Int?
 
-  sessions  Session[]
-  accounts  Account[]
-  staff     Staff?
-  auditLogs AuditLog[]
+  sessions   Session[]
+  accounts   Account[]
+  staff      Staff?
+  auditLogs  AuditLog[]
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  @@index([departmentId])
   @@map("user")
+}
+
+/// ฝ่าย/แผนก: กำหนดว่าผู้ใช้ในฝ่ายเข้าเมนูใดได้ (ดู src/lib/permissions.ts)
+model Department {
+  id          Int      @id @default(autoincrement())
+  /// ชื่อฝ่าย เช่น ฝ่ายบุคคล ฝ่ายการตลาด ฝ่ายบัญชี
+  name        String   @unique
+  /// คำอธิบาย
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+  permissions DepartmentPermission[]
+
+  @@map("department")
+}
+
+/// สิทธิ์ของฝ่ายต่อแต่ละเมนู (ไม่มีแถว = ไม่เห็นเมนูนั้น)
+model DepartmentPermission {
+  departmentId Int
+  /// href ของเมนูใน src/lib/menu.ts (MENU_HREFS) เช่น /interviews
+  menu         String
+  /// view = ดูอย่างเดียว / edit = เพิ่ม-แก้-ลบได้ (ไม่เกินสิทธิ์ตาม role ของผู้ใช้)
+  level        String
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, menu])
+  @@map("department_permission")
 }
 
 model Session {

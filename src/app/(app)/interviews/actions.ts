@@ -17,8 +17,8 @@ function parseInterviewPayload(data: InterviewInput) {
     result: data.result,
     resultReason: data.resultReason,
     employmentStatus: data.employmentStatus,
+    wageType: data.wageType,
     position: data.position,
-    evaluationResult: data.evaluationResult,
     comment: data.comment,
     bankName: data.bankName,
     bankAccountNo: data.bankAccountNo,
@@ -35,8 +35,17 @@ function parseInterviewPayload(data: InterviewInput) {
     probationDays: data.probationDays ? Number.parseInt(data.probationDays, 10) : null,
     probationStartDate: data.probationStartDate ? new Date(`${data.probationStartDate}T00:00:00.000Z`) : null,
     probationEndDate: data.probationEndDate ? new Date(`${data.probationEndDate}T00:00:00.000Z`) : null,
-    evaluatedAt: data.evaluatedAt ? new Date(`${data.evaluatedAt}T00:00:00.000Z`) : null,
   }
+}
+
+/** แปลงเงินได้อื่น ๆ จากฟอร์มเป็นแถวที่บันทึก (ลำดับตามที่กรอก) */
+function parseAllowances(data: InterviewInput) {
+  return (data.allowances ?? []).map((item, index) => ({
+    name: item.name,
+    amount: Number(item.amount),
+    unit: item.unit || null,
+    sortOrder: index,
+  }))
 }
 
 async function validateForeignKeys(
@@ -68,7 +77,7 @@ async function validateForeignKeys(
 }
 
 export async function createInterview(input: InterviewInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   const parsed = interviewSchema.safeParse(input)
@@ -86,7 +95,9 @@ export async function createInterview(input: InterviewInput): Promise<ActionResu
     return { ok: false, error: fkError }
   }
 
-  const interview = await db.interview.create({ data: payload })
+  const interview = await db.interview.create({
+    data: { ...payload, allowances: { create: parseAllowances(parsed.data) } },
+  })
 
   await audit(user, "create", "interview", interview.id)
   revalidatePath("/interviews")
@@ -94,7 +105,7 @@ export async function createInterview(input: InterviewInput): Promise<ActionResu
 }
 
 export async function updateInterview(id: number, input: InterviewInput): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {
@@ -122,11 +133,20 @@ export async function updateInterview(id: number, input: InterviewInput): Promis
   }
 
   // updateMany ไม่ throw ถ้าข้อมูลถูกลบไประหว่างที่กำลังแก้ (update จะ error P2025 เป็นหน้า 500)
-  const updated = await db.interview.updateMany({
-    where: { id },
-    data: payload,
+  // เงินได้อื่น ๆ ลบของเดิมแล้วใส่ตามฟอร์มใหม่ทั้งชุด ใน transaction เดียวกัน
+  const allowances = parseAllowances(parsed.data)
+  const updatedCount = await db.$transaction(async (tx) => {
+    const updated = await tx.interview.updateMany({ where: { id }, data: payload })
+    if (updated.count === 0) return 0
+    await tx.interviewAllowance.deleteMany({ where: { interviewId: id } })
+    if (allowances.length > 0) {
+      await tx.interviewAllowance.createMany({
+        data: allowances.map((item) => ({ ...item, interviewId: id })),
+      })
+    }
+    return updated.count
   })
-  if (updated.count === 0) {
+  if (updatedCount === 0) {
     return { ok: false, error: "ไม่พบข้อมูลการสัมภาษณ์ที่ต้องการแก้ไข อาจถูกลบไปแล้ว" }
   }
 
@@ -137,7 +157,7 @@ export async function updateInterview(id: number, input: InterviewInput): Promis
 }
 
 export async function deleteInterview(id: number): Promise<ActionResult> {
-  const access = await requireRole(CAN_MANAGE_INTERVIEW)
+  const access = await requireRole(CAN_MANAGE_INTERVIEW, "/interviews")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) {

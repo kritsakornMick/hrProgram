@@ -31,6 +31,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   customer: "หน่วยงานลูกค้า",
   staff: "พนักงานบริษัท",
   user: "ผู้ใช้งานระบบ",
+  department: "ฝ่ายและสิทธิ์การใช้งาน",
   applicant_report: "รายงานผู้สมัคร",
   insured_report: "รายงานผู้ประกันตน",
   public_application: "หน้าสมัครงานออนไลน์ (/apply)",
@@ -50,6 +51,7 @@ const ENTITY_PATHS: Record<string, (id: string) => string> = {
   customer: (id) => `/customers/${id}/edit`,
   staff: (id) => `/staff/${id}/edit`,
   user: (id) => `/settings/users/${id}/edit`,
+  department: (id) => `/settings/departments/${id}/edit`,
 }
 
 export function entityHref(entity: string, entityId: string | null): string | null {

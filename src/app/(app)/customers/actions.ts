@@ -76,7 +76,7 @@ async function parseCustomer(input: CustomerInput) {
 }
 
 export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
-  const access = await requireRole(CUSTOMER_EDITORS)
+  const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
   const user = access.user
 
@@ -99,7 +99,7 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
 }
 
 export async function updateCustomer(id: number, input: CustomerInput): Promise<ActionResult> {
-  const access = await requireRole(CUSTOMER_EDITORS)
+  const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
@@ -128,7 +128,7 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
 }
 
 export async function deleteCustomer(id: number): Promise<ActionResult> {
-  const access = await requireRole(CUSTOMER_EDITORS)
+  const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }

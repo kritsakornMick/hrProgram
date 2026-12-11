@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "พิมพ์เอกสาร (1
 
 export default async function DocumentsPage({ searchParams }: PageProps<"/documents">) {
   // เอกสารแนบท้ายแสดงเลขบัตรเต็มและเลขบัญชีธนาคาร จำกัดเฉพาะ admin และ hr (PDPA)
-  const user = await requirePageRole(HR_ROLES)
+  const user = await requirePageRole(HR_ROLES, "/documents")
   const resolvedSearch = await searchParams
 
   const rawApplicantId = typeof resolvedSearch.applicantId === "string" ? resolvedSearch.applicantId : undefined
