@@ -98,7 +98,7 @@ async function main() {
     },
     {
       name: "ฝ่ายบัญชี",
-      description: "ดูข้อมูลพนักงานและรายงานผู้ประกันตน",
+      description: "ดูข้อมูลพนักงานและทะเบียนประวัติคนรับงาน",
       permissions: [
         { menu: "/staff", level: "view" },
         { menu: "/employment-contracts", level: "view" },

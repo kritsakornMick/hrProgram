@@ -12,7 +12,7 @@ import {
   resolveInsuredReportFilters,
 } from "../data"
 
-/** คอลัมน์ตาม qry-rpt-ผู้ประกันตน ใน Access (เลขบัตร/เบอร์/เลขบัญชีเก็บเป็นข้อความ ไม่ให้ Excel ตัดเลข 0) */
+/** คอลัมน์ตามแบบทะเบียนประวัติคนรับงานที่ย้ายจาก Access (เลขบัตร/เบอร์/เลขบัญชีเก็บเป็นข้อความ ไม่ให้ Excel ตัดเลข 0) */
 const COLUMNS: CsvColumn<InsuredReportRow>[] = [
   { header: "ตำแหน่งงาน", value: (r) => r.position ?? r.documentCheck.applicant.position },
   { header: "เลขบัตรประชาชน", value: (r) => r.documentCheck.applicant.nationalId, keepAsText: true },
@@ -30,7 +30,7 @@ const COLUMNS: CsvColumn<InsuredReportRow>[] = [
 ]
 
 /**
- * ส่งออกรายงานผู้ประกันตนเป็น CSV (เปิดใน Excel ได้) ตามช่วงวันที่เริ่มงานที่เลือก
+ * ส่งออกทะเบียนประวัติคนรับงานเป็น CSV (เปิดใน Excel ได้) ตามช่วงวันที่เริ่มงานที่เลือก
  * มีเลขบัตรและเลขบัญชีเต็ม จึงจำกัด admin/hr และบันทึก audit "export" ทุกครั้ง
  */
 export async function GET(request: NextRequest) {
@@ -62,13 +62,13 @@ export async function GET(request: NextRequest) {
     rowCount: rows.length,
   })
 
-  const filename = `insured-report-${resolved.startValue}_${resolved.stopValue}.csv`
+  const filename = `ทะเบียนประวัติคนรับงาน-${resolved.startValue}_${resolved.stopValue}.csv`
 
   return new NextResponse(toCsv(COLUMNS, rows), {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
       "Cache-Control": "no-store, private",
       "X-Content-Type-Options": "nosniff",
     },

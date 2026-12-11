@@ -215,7 +215,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               name="note"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid} className="md:col-span-12">
-                  <FieldLabel htmlFor="note">หมายเหตุ</FieldLabel>
+                  <FieldLabel htmlFor="note">หมายเหตุอื่น ๆ (เช่น ค่าครองชีพ)</FieldLabel>
                   <Textarea id="note" rows={2} aria-invalid={fieldState.invalid} {...field} />
                   <FieldError errors={[fieldState.error]} />
                 </Field>
