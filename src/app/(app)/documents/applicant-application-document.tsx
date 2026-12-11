@@ -3,6 +3,45 @@ import { A4Sheet } from "@/components/document/a4-sheet"
 import { formatThaiDateFull } from "@/lib/dates"
 import type { FullApplicantDocumentData } from "./document-templates"
 
+export const APPLICATION_HEADER_BRANDS = ["speedy", "pinnacle"] as const
+export type ApplicationHeaderBrand = (typeof APPLICATION_HEADER_BRANDS)[number]
+
+export function parseApplicationHeaderBrand(value: unknown): ApplicationHeaderBrand {
+  return value === "pinnacle" ? "pinnacle" : "speedy"
+}
+
+const HEADER_BRAND_CONFIG: Record<
+  ApplicationHeaderBrand,
+  {
+    label: string
+    logoSrc: string
+    logoAlt: string
+    logoWidth: number
+    logoHeight: number
+    companyNameTh: string
+    companyNameEn: string
+  }
+> = {
+  speedy: {
+    label: "Speedy",
+    logoSrc: "/logo-speedy.png",
+    logoAlt: "Speedy",
+    logoWidth: 700,
+    logoHeight: 240,
+    companyNameTh: "บริษัท สปีดี้แพคเก็จ เอ็กซ์เพรส จำกัด",
+    companyNameEn: "SPEEDY PACKAGE EXPRESS CO., LTD.",
+  },
+  pinnacle: {
+    label: "Pinnacle",
+    logoSrc: "/logo-pinnacle.png",
+    logoAlt: "Pinnacle Source Co., Ltd.",
+    logoWidth: 700,
+    logoHeight: 240,
+    companyNameTh: "บริษัท พินนาเคิล ซอร์ส จำกัด",
+    companyNameEn: "PINNACLE SOURCE CO., LTD.",
+  },
+}
+
 export type ApplicantApplicationPreviewData = Pick<
   FullApplicantDocumentData,
   | "appliedAt"
@@ -82,10 +121,13 @@ export type ApplicantApplicationPreviewData = Pick<
 export function ApplicantApplicationDocument({
   applicant,
   size,
+  headerBrand = "speedy",
 }: {
   applicant: ApplicantApplicationPreviewData
   size: "fit" | "actual"
+  headerBrand?: ApplicationHeaderBrand
 }) {
+  const brand = HEADER_BRAND_CONFIG[headerBrand]
   const address = applicant.currentAddress || [
     applicant.addressNo && `บ้านเลขที่ ${applicant.addressNo}`,
     applicant.moo && `หมู่ ${applicant.moo}`,
@@ -99,12 +141,28 @@ export function ApplicantApplicationDocument({
 
   return (
     <A4Sheet size={size} className="[overflow-wrap:anywhere] font-sans text-[0.78em] leading-[1.35]">
-      <header className="mb-2 text-center leading-[1.35]">
-        <h1 className="text-[1.65em] font-bold">ใบสมัครงาน</h1>
-        <p className="text-[0.9em]">JOB APPLICATION FORM</p>
-        <p className="text-[0.8em] text-muted-foreground">
-          กรุณากรอกข้อมูลให้ครบถ้วน | เพื่อใช้ในการพิจารณาโดยฝ่ายทรัพยากรบุคคลของบริษัท
-        </p>
+      <header className="mb-2 border-b border-border pb-2 leading-[1.35]">
+        <div className="grid grid-cols-[auto_1fr] items-center gap-3">
+          <Image
+            src={brand.logoSrc}
+            alt={brand.logoAlt}
+            width={brand.logoWidth}
+            height={brand.logoHeight}
+            unoptimized
+            className="h-11 w-auto object-contain"
+          />
+          <div className="text-right">
+            <p className="text-[1.05em] font-bold">{brand.companyNameTh}</p>
+            <p className="text-[0.8em] text-muted-foreground">{brand.companyNameEn}</p>
+          </div>
+        </div>
+        <div className="mt-1.5 text-center">
+          <h1 className="text-[1.6em] font-bold">ใบสมัครงาน</h1>
+          <p className="text-[0.9em]">JOB APPLICATION FORM</p>
+          <p className="text-[0.8em] text-muted-foreground">
+            กรุณากรอกข้อมูลให้ครบถ้วน | เพื่อใช้ในการพิจารณาโดยฝ่ายทรัพยากรบุคคลของบริษัท
+          </p>
+        </div>
       </header>
 
       <div className="grid grid-cols-[1fr_7.5em] gap-3">
