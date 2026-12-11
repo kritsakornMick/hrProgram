@@ -166,7 +166,7 @@ export async function submitPublicApplicant(
   const sizeError = checkSubmissionFileSize(formData)
   if (sizeError) return { ok: false, error: sizeError }
 
-  const parsed = schemaFor("submit").safeParse(input)
+  const parsed = schemaFor("submit", true).safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "กรุณาตรวจสอบข้อมูล", fieldErrors: z.flattenError(parsed.error).fieldErrors }
   }

@@ -149,6 +149,13 @@ export const REQUIRED_FIELDS = {
   emergencyContactRelation: "กรุณาเลือกความสัมพันธ์",
 } satisfies Partial<Record<StringField, string>>
 
+const PUBLIC_REQUIRED_CONSENT_FIELDS = {
+  consentCriminalCheck: "กรุณาให้ความยินยอมเพื่อตรวจสอบประวัติอาชญากรรมก่อนส่งใบสมัคร",
+  consentHealthCheck: "กรุณาให้ความยินยอมเพื่อตรวจสอบประวัติสุขภาพก่อนส่งใบสมัคร",
+  consentIdentity: "กรุณาให้ความยินยอมเพื่อพิสูจน์ตัวตนก่อนส่งใบสมัคร",
+  consentReference: "กรุณาให้ความยินยอมเพื่อตรวจสอบข้อมูลอ้างอิงก่อนส่งใบสมัคร",
+} satisfies Partial<Record<StringField, string>>
+
 export function isRequiredField(name: string) {
   return name in REQUIRED_FIELDS
 }
@@ -184,11 +191,18 @@ export const applicantSchema = applicantObject.superRefine((d, ctx) => {
   }
 })
 
+const publicApplicantSchema = applicantSchema.superRefine((d, ctx) => {
+  for (const [field, message] of Object.entries(PUBLIC_REQUIRED_CONSENT_FIELDS) as [StringField, string][]) {
+    if (d[field] !== "ยินยอม") ctx.addIssue({ code: "custom", path: [field], message })
+  }
+})
+
 export const SAVE_MODES = ["draft", "submit"] as const
 export type SaveMode = (typeof SAVE_MODES)[number]
 
-export function schemaFor(mode: SaveMode) {
-  return mode === "draft" ? applicantDraftSchema : applicantSchema
+export function schemaFor(mode: SaveMode, publicMode = false) {
+  if (mode === "draft") return applicantDraftSchema
+  return publicMode ? publicApplicantSchema : applicantSchema
 }
 
 /** ค่าเริ่มต้นของฟอร์มเพิ่มผู้สมัคร (appliedAt ใส่วันนี้ในหน้า new/page.tsx) */

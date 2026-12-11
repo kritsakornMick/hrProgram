@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Eye,
+  ExternalLink,
   FileText,
   GraduationCap,
   PencilLine,
@@ -134,7 +135,11 @@ export function ApplicantForm({
   const modeRef = useRef<SaveMode>("submit")
   const form = useForm<ApplicantFormInput, unknown, ApplicantInput>({
     resolver: (values, context, options) =>
-      zodResolver<ApplicantFormInput, unknown, ApplicantInput>(schemaFor(modeRef.current))(values, context, options),
+      zodResolver<ApplicantFormInput, unknown, ApplicantInput>(schemaFor(modeRef.current, publicMode))(
+        values,
+        context,
+        options,
+      ),
     defaultValues,
   })
   const { control } = form
@@ -778,6 +783,22 @@ export function ApplicantForm({
                     />
                   ))}
                 </ol>
+                {publicMode && (
+                  <div className="space-y-2 pt-3">
+                    <p className="text-sm leading-relaxed">
+                      หากต้องการดำเนินการตรวจประวัติอาชญากรรมด้วยตนเอง โปรดใช้ระบบภายนอกผ่านปุ่มด้านล่าง
+                    </p>
+                    <a
+                      href="https://crd.go.th/crd-service-1/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center gap-2.5 rounded-t-lg bg-tint-blue px-4 py-2.5 text-left text-primary transition-colors hover:bg-tint-blue/80 focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      <ExternalLink className="size-5 shrink-0" aria-hidden="true" />
+                      กดที่นี่เพื่อดำเนินการตรวจประวัติอาชญากรรม
+                    </a>
+                  </div>
+                )}
               </FormSection>
 
               <FormSection id="declaration" icon={FileText} title="คำรับรองและลายมือชื่อผู้สมัคร">
@@ -906,12 +927,16 @@ function ConsentRow({
             checked={field.value === "ยินยอม"}
             onCheckedChange={(checked) => field.onChange(checked ? "ยินยอม" : "")}
             aria-label={`ยินยอมข้อ ${index}`}
+            aria-invalid={fieldState.invalid}
+            aria-required={publicMode}
             className="mt-0.5 @2xl:mt-0"
           />
           <label htmlFor={name} className="text-sm leading-relaxed">
             <span className="font-semibold">{index}. </span>
             {text}
+            {publicMode && <span className="text-destructive" aria-hidden="true"> *</span>}
           </label>
+          {publicMode && <FieldError errors={[fieldState.error]} className="col-start-2 text-xs" />}
           {!publicMode && (
             <div className="col-start-2 @2xl:col-start-3">
               <NativeSelect

@@ -1,4 +1,7 @@
-import { HR_ROLES } from "@/lib/permissions"
+import { ADMIN_ROLES, HR_ROLES } from "@/lib/permissions"
 
-/** ผู้ที่เพิ่ม/แก้/ลบ/พิมพ์หนังสือมอบอำนาจได้ (viewer ดูรายการได้อย่างเดียว) */
-export const BACKGROUND_CHECK_EDITORS = HR_ROLES
+/** เฉพาะผู้ดูแลระบบจัดการหนังสือมอบอำนาจและตรวจประวัติได้ */
+export const BACKGROUND_CHECK_EDITORS = ADMIN_ROLES
+
+/** ผู้ดูแลระบบและ HR พิมพ์หนังสือมอบอำนาจและตรวจประวัติได้ */
+export const BACKGROUND_CHECK_PRINTERS = HR_ROLES
