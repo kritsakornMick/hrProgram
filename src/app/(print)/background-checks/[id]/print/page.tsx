@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
 import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
-import { BACKGROUND_CHECK_EDITORS } from "@/app/(app)/background-checks/permissions"
+import { BACKGROUND_CHECK_PRINTERS } from "@/app/(app)/background-checks/permissions"
 import { A4Frame } from "@/components/document/a4-sheet"
 import { PrintToolbar } from "@/components/document/print-toolbar"
 import { audit } from "@/lib/audit"
@@ -21,7 +21,7 @@ export default async function PrintBackgroundCheckPage({
   params,
   searchParams,
 }: PageProps<"/background-checks/[id]/print">) {
-  const user = await requirePageRole(BACKGROUND_CHECK_EDITORS, "/background-checks")
+  const user = await requirePageRole(BACKGROUND_CHECK_PRINTERS, "/background-checks")
   const { id } = await params
   const { auto } = await searchParams
   const recordId = Number(id)

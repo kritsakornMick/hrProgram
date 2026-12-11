@@ -1,6 +1,7 @@
 import { IdCard, Pencil, Plus, Printer, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { notFound } from "next/navigation"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
@@ -25,6 +26,7 @@ export const metadata: Metadata = { title: "มอบอำนาจและต
  */
 export default async function BackgroundChecksPage({ searchParams }: PageProps<"/background-checks">) {
   const user = await requireMenuPage("/background-checks")
+  if (user.role === "hr") notFound()
   const canEdit = canEditMenu(user, BACKGROUND_CHECK_EDITORS, "/background-checks")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""

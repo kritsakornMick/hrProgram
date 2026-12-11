@@ -82,11 +82,18 @@ async function main() {
   console.log("สร้างฝ่าย (ตัวอย่างสิทธิ์รายเมนู ยังไม่ผูกกับผู้ใช้ ผู้ใช้ทุกคนจึงเห็นทุกเมนูตาม role)...")
   const hrMenus = [
     "/companies", "/customers", "/staff", "/applicants", "/document-checks", "/interviews", "/employment-contracts",
-    "/background-checks", "/interview-referrals", "/assignment-letters", "/guarantee-contracts", "/documents",
+    "/interview-referrals", "/assignment-letters", "/guarantee-contracts", "/documents",
     "/reports/applicants", "/reports/insured",
   ]
   const departments: { name: string; description: string; permissions: { menu: string; level: "view" | "edit" }[] }[] = [
-    { name: "ฝ่ายบุคคล", description: "งานสรรหาและเอกสารพนักงานทั้งหมด", permissions: hrMenus.map((menu) => ({ menu, level: "edit" })) },
+    {
+      name: "ฝ่ายบุคคล",
+      description: "งานสรรหาและเอกสารพนักงานทั้งหมด",
+      permissions: [
+        ...hrMenus.map((menu) => ({ menu, level: "edit" as const })),
+        { menu: "/background-checks", level: "view" },
+      ],
+    },
     {
       name: "ฝ่ายการตลาด",
       description: "ดูแลหน่วยงานลูกค้า",
