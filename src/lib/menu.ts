@@ -11,7 +11,6 @@ import {
   FolderOpen,
   Handshake,
   History,
-  IdCard,
   Landmark,
   Send,
   Settings,
@@ -22,11 +21,11 @@ import {
 } from "lucide-react"
 
 /**
- * แผนผังเมนูของระบบ (sitemap) — แหล่งเดียวที่ใช้สร้าง
- * เมนูซ้าย, กล่องเมนูบนหน้าหลัก และหน้า "กำลังพัฒนา"
+- แผนผังเมนูของระบบ (sitemap) — แหล่งเดียวที่ใช้สร้าง
+- เมนูซ้าย, กล่องเมนูบนหน้าหลัก และหน้า "กำลังพัฒนา"
  *
- * screen = เลขหน้าจอในเอกสารแผนงาน, owner = ผู้รับผิดชอบ
- * ถ้าจะเพิ่มเมนู ให้ขอ Tech Lead ก่อน
+- screen = เลขหน้าจอในเอกสารแผนงาน, owner = ผู้รับผิดชอบ
+- ถ้าจะเพิ่มเมนู ให้ขอ Tech Lead ก่อน
  */
 export type MenuItem = {
   title: string
@@ -72,7 +71,6 @@ export const MENU: MenuGroup[] = [
       { title: "ตรวจเอกสารสมัครงาน", href: "/document-checks", icon: FileCheck2, screen: "#6", owner: "น้อง A", ready: true },
       { title: "สัมภาษณ์งาน", href: "/interviews", icon: Handshake, screen: "#7", owner: "น้อง A", ready: true },
       { title: "สัญญาจ้างงาน", href: "/employment-contracts", icon: FileBadge, screen: "#8", owner: "Tech Lead", ready: true },
-      { title: "มอบอำนาจและตรวจประวัติ", href: "/background-checks", icon: IdCard, screen: "#11", owner: "น้อง B", ready: true },
       { title: "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์", href: "/interview-referrals", icon: Send, screen: "#9", owner: "น้อง B", ready: true },
       { title: "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน", href: "/assignment-letters", icon: FileSignature, screen: "#10", owner: "น้อง B", ready: true },
       { title: "สัญญาค้ำประกันบุคคลเข้าทำงาน", href: "/guarantee-contracts", icon: ShieldCheck, screen: "#12", owner: "น้อง B", ready: true },
@@ -113,8 +111,8 @@ export const MENU: MenuGroup[] = [
 ]
 
 /**
- * เอกสารแนบท้ายใบสมัครงาน 7 แบบ: ชื่อและลำดับตามปุ่มในเมนู "เอกสารแนบท้ายใบสมัครงาน" ของ Access
- * (ชื่อใช้เป็นค่า ?doc= ใน URL ด้วย ถ้าเปลี่ยนชื่อ ลิงก์เก่าจะกลับไปเปิดเอกสารแบบแรก)
+- เอกสารแนบท้ายใบสมัครงาน 7 แบบ: ชื่อและลำดับตามปุ่มในเมนู "เอกสารแนบท้ายใบสมัครงาน" ของ Access
+- (ชื่อใช้เป็นค่า ?doc= ใน URL ด้วย ถ้าเปลี่ยนชื่อ ลิงก์เก่าจะกลับไปเปิดเอกสารแบบแรก)
  */
 export const APPLICATION_ATTACHMENT_TYPES = [
   "ใบสมัครงาน",
@@ -128,7 +126,6 @@ export const APPLICATION_ATTACHMENT_TYPES = [
 
 /** เอกสารอื่นที่พิมพ์จากหน้าเดียวกันได้ (ใน Access อยู่คนละหน้า และมีตารางข้อมูลของตัวเอง ยกเว้นรายชื่อผู้ประกันตน) */
 export const OTHER_DOCUMENT_TYPES = [
-  "หนังสือมอบอำนาจและตรวจประวัติ",
   "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์",
   "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน",
   "สัญญาค้ำประกันบุคคลเข้าทำงาน",

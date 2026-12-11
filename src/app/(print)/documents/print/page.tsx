@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { parseApplicationHeaderBrand } from "@/app/(app)/documents/applicant-application-document"
 import {
   getApplicantDocumentData,
   isValidDocType,
@@ -27,6 +28,7 @@ export default async function PrintApplicantDocumentPage({
 
   const rawApplicantId = typeof resolvedSearch.applicantId === "string" ? resolvedSearch.applicantId : undefined
   const rawDoc = typeof resolvedSearch.doc === "string" ? resolvedSearch.doc : undefined
+  const rawBrand = typeof resolvedSearch.brand === "string" ? resolvedSearch.brand : undefined
   const auto = typeof resolvedSearch.auto === "string" ? resolvedSearch.auto : undefined
 
   const applicantId = parseId(rawApplicantId)
@@ -35,14 +37,16 @@ export default async function PrintApplicantDocumentPage({
   const applicant = await getApplicantDocumentData(applicantId)
   if (!applicant) notFound()
 
-  await audit(user, "export", "applicant", applicant.id, { document: rawDoc })
+  const headerBrand = parseApplicationHeaderBrand(rawBrand)
+
+  await audit(user, "export", "applicant", applicant.id, { document: rawDoc, brand: headerBrand })
 
   const appCode = `APP-${String(applicant.id).padStart(4, "0")}`
 
   return (
     <>
       <PrintToolbar title={`${rawDoc} — ${appCode} ${applicant.fullNameTh}`} autoPrint={auto === "1"} />
-      <DocumentPreviewSheet applicant={applicant} docType={rawDoc} mode="print" />
+      <DocumentPreviewSheet applicant={applicant} docType={rawDoc} mode="print" headerBrand={headerBrand} />
     </>
   )
 }

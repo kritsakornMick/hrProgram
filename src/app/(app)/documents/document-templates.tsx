@@ -15,7 +15,7 @@ import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { SITE } from "@/lib/site"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
-import { ApplicantApplicationDocument } from "./applicant-application-document"
+import { ApplicantApplicationDocument, type ApplicationHeaderBrand } from "./applicant-application-document"
 
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number]
 
@@ -258,10 +258,12 @@ export function DocumentPreviewSheet({
   applicant,
   docType,
   mode = "preview",
+  headerBrand = "speedy",
 }: {
   applicant: FullApplicantDocumentData
   docType: DocumentTypeName
   mode?: "preview" | "print"
+  headerBrand?: ApplicationHeaderBrand
 }) {
   const isPrint = mode === "print"
   const sheetSize = isPrint ? "actual" : "fit"
@@ -269,8 +271,8 @@ export function DocumentPreviewSheet({
 
   const interview = applicant.latestInterview
 
-  // 1. ใช้ Component หนังสือมอบอำนาจและตรวจประวัติจากหน้า /background-checks โดยตรง
-  if (docType === "หนังสือมอบอำนาจและตรวจประวัติ") {
+  // เก็บ Component หนังสือมอบอำนาจและตรวจประวัติไว้ (ซ่อนจากเมนูนำทาง)
+  if ((docType as string) === "หนังสือมอบอำนาจและตรวจประวัติ") {
     const bgDoc = interview?.backgroundCheckDoc
     const authorizationDocument = (
       <AuthorizationDocument
@@ -293,7 +295,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 2. ใช้ Component หนังสือส่งตัวเพื่อเข้าสัมภาษณ์จากหน้า /interview-referrals โดยตรง
+  // 1. ใช้ Component หนังสือส่งตัวเพื่อเข้าสัมภาษณ์จากหน้า /interview-referrals โดยตรง
   if (docType === "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์") {
     const refDoc = interview?.interviewReferralDoc
     const referralDocument = (
@@ -319,7 +321,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 3. ใช้ Component หนังสือส่งตัวเพื่อเข้าปฏิบัติงานจากหน้า /assignment-letters โดยตรง
+  // 2. ใช้ Component หนังสือส่งตัวเพื่อเข้าปฏิบัติงานจากหน้า /assignment-letters โดยตรง
   if (docType === "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน") {
     const asgDoc = interview?.assignmentLetterDoc
     const assignmentDocument = (
@@ -345,7 +347,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 4. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง
+  // 3. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง
   if (docType === "สัญญาค้ำประกันบุคคลเข้าทำงาน") {
     const gcDoc = interview?.guaranteeContractDoc
     const guaranteeDocument = (
@@ -369,7 +371,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 5. สัญญาจ้างงาน ตามแบบฟอร์มของ Access (component เดียวกับที่ใช้พิมพ์)
+  // 4. สัญญาจ้างงาน ตามแบบฟอร์มของ Access (component เดียวกับที่ใช้พิมพ์)
   if (docType === "สัญญาจ้างงาน") {
     const contractDocument = (
       <EmploymentContractDocument
@@ -417,7 +419,9 @@ export function DocumentPreviewSheet({
   const appliedAt = formatThaiDateFull(applicant.appliedAt)
 
   if (docType === "ใบสมัครงาน") {
-    const applicationDocument = <ApplicantApplicationDocument applicant={applicant} size={sheetSize} />
+    const applicationDocument = (
+      <ApplicantApplicationDocument applicant={applicant} size={sheetSize} headerBrand={headerBrand} />
+    )
     return isPrint ? applicationDocument : <A4Frame className={frameClassName}>{applicationDocument}</A4Frame>
   }
 
