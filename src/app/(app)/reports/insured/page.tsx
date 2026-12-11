@@ -19,7 +19,7 @@ import {
   resolveInsuredReportFilters,
 } from "./data"
 
-export const metadata: Metadata = { title: "รายงานผู้ประกันตน" }
+export const metadata: Metadata = { title: "ทะเบียนประวัติคนรับงาน" }
 
 function maskPhone(value: string | null | undefined): string {
   if (!value) return "-"
@@ -71,8 +71,8 @@ export default async function InsuredReportPage({ searchParams }: PageProps<"/re
     <div className="space-y-4">
       <PageHeader
         icon={UserRoundSearch}
-        title="รายงานผู้ประกันตน"
-        description="ตรวจสอบ ค้นหา และส่งออกข้อมูลผู้ประกันตนที่ผ่านการสัมภาษณ์ตามช่วงวันที่เริ่มงาน"
+        title="ทะเบียนประวัติคนรับงาน"
+        description="ตรวจสอบ ค้นหา และส่งออกข้อมูลในทะเบียนประวัติคนรับงานตามช่วงวันที่เริ่มงาน"
         actions={
           canExport ? (
             isExportReady ? (
@@ -117,7 +117,7 @@ export default async function InsuredReportPage({ searchParams }: PageProps<"/re
                 defaultValue={resolved.query}
                 placeholder="ค้นหาชื่อ ตำแหน่ง เลขบัตร โทรศัพท์ หรือผู้ค้ำประกัน"
                 className="pl-8"
-                aria-label="ค้นหารายงานผู้ประกันตน"
+                aria-label="ค้นหาทะเบียนประวัติคนรับงาน"
               />
             </div>
 
@@ -168,8 +168,8 @@ export default async function InsuredReportPage({ searchParams }: PageProps<"/re
                         : !resolved.hasDateRange
                           ? "กรุณาเลือกวันที่เริ่มต้นและวันที่สิ้นสุดเพื่อแสดงข้อมูล"
                           : resolved.query
-                            ? "ไม่พบข้อมูลผู้ประกันตนที่ตรงกับเงื่อนไขที่เลือก"
-                            : "ไม่พบข้อมูลผู้ประกันตนในช่วงวันที่ที่เลือก"}
+                            ? "ไม่พบข้อมูลในทะเบียนประวัติคนรับงานที่ตรงกับเงื่อนไขที่เลือก"
+                            : "ไม่พบข้อมูลในทะเบียนประวัติคนรับงานในช่วงวันที่ที่เลือก"}
                     </TableCell>
                   </TableRow>
                 )}

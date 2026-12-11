@@ -33,7 +33,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   user: "ผู้ใช้งานระบบ",
   department: "ฝ่ายและสิทธิ์การใช้งาน",
   applicant_report: "รายงานผู้สมัคร",
-  insured_report: "รายงานผู้ประกันตน",
+  insured_report: "ทะเบียนประวัติคนรับงาน",
   public_application: "หน้าสมัครงานออนไลน์ (/apply)",
 }
 
