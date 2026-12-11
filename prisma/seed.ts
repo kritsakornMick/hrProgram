@@ -79,7 +79,7 @@ async function main() {
   const hrId = await createUser("hr@example.com", "เจ้าหน้าที่ HR", "hr", password)
   await createUser("viewer@example.com", "ผู้ใช้ดูอย่างเดียว", "viewer", password)
 
-  console.log("สร้างฝ่าย (ตัวอย่างสิทธิ์รายเมนู ยังไม่ผูกกับผู้ใช้ ผู้ใช้ทุกคนจึงเห็นทุกเมนูตาม role)...")
+  console.log("สร้างฝ่ายและกำหนดสิทธิ์รายเมนู...")
   const hrMenus = [
     "/companies", "/customers", "/staff", "/applicants", "/document-checks", "/interviews", "/employment-contracts",
     "/interview-referrals", "/assignment-letters", "/guarantee-contracts", "/documents",
@@ -113,11 +113,16 @@ async function main() {
       ],
     },
   ]
+  let hrDepartmentId: number | null = null
   for (const d of departments) {
-    await db.department.create({
+    const department = await db.department.create({
       data: { name: d.name, description: d.description, permissions: { createMany: { data: d.permissions } } },
+      select: { id: true },
     })
+    if (d.name === "ฝ่ายบุคคล") hrDepartmentId = department.id
   }
+  if (hrDepartmentId === null) throw new Error("ไม่พบฝ่ายบุคคลสำหรับกำหนดสิทธิ์ผู้ใช้ HR")
+  await db.user.update({ where: { id: hrId }, data: { departmentId: hrDepartmentId } })
 
   console.log("สร้างพนักงาน HR...")
   const staff = await Promise.all(

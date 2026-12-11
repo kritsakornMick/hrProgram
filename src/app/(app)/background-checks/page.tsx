@@ -1,7 +1,6 @@
 import { IdCard, Pencil, Plus, Printer, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
 import { DeleteButton } from "@/components/delete-button"
 import { PageHeader } from "@/components/page-header"
 import { PAGE_SIZE, Pagination, parsePage } from "@/components/pagination"
@@ -12,22 +11,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { canEditMenu } from "@/lib/permissions"
-import { requireMenuPage } from "@/lib/session"
+import { canEditMenu, canUseMenu, hasRole, HR_ROLES } from "@/lib/permissions"
+import { requirePageRole } from "@/lib/session"
 import { deleteBackgroundCheck } from "./actions"
-import { BACKGROUND_CHECK_EDITORS } from "./permissions"
+import { BACKGROUND_CHECK_EDITORS, BACKGROUND_CHECK_PRINTERS } from "./permissions"
 
 export const metadata: Metadata = { title: "มอบอำนาจและตรวจประวัติ" }
 
 /**
  * หน้ารายการหนังสือมอบอำนาจและตรวจประวัติ (#11)
  * - ค้นหาด้วยชื่อผู้มอบอำนาจ (ผู้สมัคร) ผู้รับมอบอำนาจ หรือหน่วยงาน (?q=) แบ่งหน้าละ 20 (?page=)
- * - admin/hr เพิ่ม/แก้/ลบ/พิมพ์ได้ viewer ดูรายการอย่างเดียว
+ * - admin จัดการได้, HR ดูรายการและพิมพ์ได้, viewer ไม่มีสิทธิ์เข้าถึง
  */
 export default async function BackgroundChecksPage({ searchParams }: PageProps<"/background-checks">) {
-  const user = await requireMenuPage("/background-checks")
-  if (user.role === "hr") notFound()
+  const user = await requirePageRole(HR_ROLES, "/background-checks")
   const canEdit = canEditMenu(user, BACKGROUND_CHECK_EDITORS, "/background-checks")
+  const canPrint = hasRole(user.role, BACKGROUND_CHECK_PRINTERS) && canUseMenu(user, "/background-checks")
   const { q, page: pageParam } = await searchParams
   const query = typeof q === "string" ? q.trim() : ""
 
@@ -103,13 +102,13 @@ export default async function BackgroundChecksPage({ searchParams }: PageProps<"
                 <TableHead className="min-w-32">ผู้มอบอำนาจ</TableHead>
                 <TableHead className="hidden lg:table-cell">ผู้รับมอบอำนาจ</TableHead>
                 <TableHead className="hidden xl:table-cell">หน่วยงาน</TableHead>
-                {canEdit && <TableHead className="w-8 sm:w-28" />}
+                {(canEdit || canPrint) && <TableHead className="w-8 sm:w-28" />}
               </TableRow>
             </TableHeader>
             <TableBody>
               {records.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center whitespace-normal text-muted-foreground">
+                  <TableCell colSpan={canEdit || canPrint ? 6 : 5} className="py-10 text-center whitespace-normal text-muted-foreground">
                     {query ? `ไม่พบหนังสือที่ตรงกับ “${query}”` : "ยังไม่มีหนังสือมอบอำนาจ"}
                   </TableCell>
                 </TableRow>
@@ -138,27 +137,33 @@ export default async function BackgroundChecksPage({ searchParams }: PageProps<"
                     </TableCell>
                     <TableCell className="hidden whitespace-normal lg:table-cell">{r.granteeName ?? "-"}</TableCell>
                     <TableCell className="hidden whitespace-normal xl:table-cell">{customer ?? "-"}</TableCell>
-                    {canEdit && (
+                    {(canEdit || canPrint) && (
                       <TableCell>
                         <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
-                          <Link
-                            href={`/background-checks/${r.id}/print`}
-                            // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด
-                            prefetch={false}
-                            target="_blank"
-                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                            aria-label={`พิมพ์หนังสือเลขที่ ${r.id}`}
-                          >
-                            <Printer />
-                          </Link>
-                          <Link
-                            href={`/background-checks/${r.id}/edit`}
-                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                            aria-label={`แก้ไขหนังสือเลขที่ ${r.id}`}
-                          >
-                            <Pencil />
-                          </Link>
-                          <DeleteButton action={deleteBackgroundCheck.bind(null, r.id)} title="ลบหนังสือมอบอำนาจ" subject={`หนังสือเลขที่ ${r.id} ของ “${grantor}”`} ariaLabel={`ลบหนังสือเลขที่ ${r.id}`} />
+                          {canPrint && (
+                            <Link
+                              href={`/background-checks/${r.id}/print`}
+                              // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด
+                              prefetch={false}
+                              target="_blank"
+                              className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                              aria-label={`พิมพ์หนังสือเลขที่ ${r.id}`}
+                            >
+                              <Printer />
+                            </Link>
+                          )}
+                          {canEdit && (
+                            <>
+                              <Link
+                                href={`/background-checks/${r.id}/edit`}
+                                className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                                aria-label={`แก้ไขหนังสือเลขที่ ${r.id}`}
+                              >
+                                <Pencil />
+                              </Link>
+                              <DeleteButton action={deleteBackgroundCheck.bind(null, r.id)} title="ลบหนังสือมอบอำนาจ" subject={`หนังสือเลขที่ ${r.id} ของ “${grantor}”`} ariaLabel={`ลบหนังสือเลขที่ ${r.id}`} />
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     )}
