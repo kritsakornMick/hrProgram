@@ -24,10 +24,11 @@ export function getUploadRoot(): string {
     if (isProduction && !path.isAbsolute(configuredDir)) {
       throw new Error("UPLOAD_DIR must be an absolute path in production")
     }
-    return path.resolve(configuredDir)
+    return path.resolve(/*turbopackIgnore: true*/ configuredDir)
   }
   if (isProduction) throw new Error("UPLOAD_DIR is required in production")
-  return path.resolve(process.cwd(), "storage", "uploads")
+  // turbopackIgnore: path นี้รู้ตอนรันเท่านั้น ไม่ให้ build ตามไฟล์ทั้งโปรเจกต์เข้าไปใน .next/standalone
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), "storage", "uploads")
 }
 
 /** ชนิดรูปที่รับ (ให้ตรงกับ IMAGE_MIME_TYPES ใน upload-rules.ts) ตรวจจาก byte แรกของไฟล์จริง ไม่เชื่อนามสกุลหรือ type ที่ browser ส่งมา */
@@ -84,7 +85,7 @@ function resolveUploadPath(relativePath: string, expectedFolder?: string): strin
   if (expectedFolder !== undefined && !areValidUploadPathSegments([expectedFolder])) return null
 
   const uploadRoot = getUploadRoot()
-  const absolute = path.resolve(uploadRoot, relativePath)
+  const absolute = path.resolve(/*turbopackIgnore: true*/ uploadRoot, relativePath)
   const allowedRoot = expectedFolder === undefined ? uploadRoot : path.join(uploadRoot, expectedFolder)
   const allowedPrefix = allowedRoot.endsWith(path.sep) ? allowedRoot : allowedRoot + path.sep
   return absolute !== allowedRoot && absolute.startsWith(allowedPrefix) ? absolute : null

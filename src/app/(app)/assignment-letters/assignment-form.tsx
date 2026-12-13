@@ -142,7 +142,7 @@ export function AssignmentForm({ recordId, defaultValues, interviewOptions, staf
               label="การสัมภาษณ์ที่ผ่าน (พนักงานที่ส่งตัว)"
               required
               initialOptions={interviewOptions}
-              search={(q) => searchInterviewOptions(q, { passedOnly: true })}
+              search={(q) => searchInterviewOptions("/assignment-letters", q, { passedOnly: true })}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <PartiesNote loading={loadingParties} />

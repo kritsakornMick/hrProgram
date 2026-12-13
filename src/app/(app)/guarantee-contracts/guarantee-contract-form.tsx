@@ -131,7 +131,7 @@ export function GuaranteeContractForm({ recordId, defaultValues, interviewOption
               label="การสัมภาษณ์ (ผู้ถูกค้ำประกัน)"
               required
               initialOptions={interviewOptions}
-              search={(q) => searchInterviewOptions(q)}
+              search={(q) => searchInterviewOptions("/guarantee-contracts", q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <PartiesNote loading={loadingParties} />
