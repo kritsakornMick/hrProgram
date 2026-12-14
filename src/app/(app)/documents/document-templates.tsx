@@ -1,7 +1,5 @@
 import { AssignmentDocument } from "@/app/(app)/assignment-letters/assignment-document"
 import { type AssignmentInput, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
-import { AuthorizationDocument } from "@/app/(app)/background-checks/authorization-document"
-import { type BackgroundCheckInput, emptyBackgroundCheck } from "@/app/(app)/background-checks/schema"
 import { EmploymentContractDocument } from "@/app/(app)/employment-contracts/employment-contract-document"
 import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guarantee-contract-document"
 import { createEmptyGuaranteeContract, type GuaranteeContractInput } from "@/app/(app)/guarantee-contracts/schema"
@@ -141,10 +139,6 @@ export type FullApplicantDocumentData = {
     companyTaxId: string | null
     interviewerName: string | null
     employmentContract: { id: number; contractDate: Date | null } | null
-    backgroundCheckDoc: {
-      no: number | null
-      values: BackgroundCheckInput
-    } | null
     interviewReferralDoc: {
       no: number | null
       values: ReferralInput
@@ -275,30 +269,6 @@ export function DocumentPreviewSheet({
   const frameClassName = "mx-auto w-full max-w-[210mm]"
 
   const interview = applicant.latestInterview
-
-  // เก็บ Component หนังสือมอบอำนาจและตรวจประวัติไว้ (ซ่อนจากเมนูนำทาง)
-  if ((docType as string) === "หนังสือมอบอำนาจและตรวจประวัติ") {
-    const bgDoc = interview?.backgroundCheckDoc
-    const authorizationDocument = (
-      <AuthorizationDocument
-        no={bgDoc?.no ?? null}
-        values={bgDoc?.values ?? emptyBackgroundCheck}
-        size={sheetSize}
-        isPrint={isPrint}
-      />
-    )
-
-    return (
-      <>
-        {!bgDoc?.no && !isPrint && (
-          <div className="mx-auto max-w-[210mm]">
-            <MissingRecordBanner message="ยังไม่มีบันทึกข้อมูลหนังสือมอบอำนาจและตรวจประวัติ" isPrint={false} />
-          </div>
-        )}
-        {isPrint ? authorizationDocument : <A4Frame className={frameClassName}>{authorizationDocument}</A4Frame>}
-      </>
-    )
-  }
 
   // 1. ใช้ Component หนังสือส่งตัวเพื่อเข้าสัมภาษณ์จากหน้า /interview-referrals โดยตรง
   if (docType === "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์") {

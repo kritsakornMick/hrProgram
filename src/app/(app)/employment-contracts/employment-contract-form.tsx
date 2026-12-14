@@ -67,7 +67,7 @@ export function EmploymentContractForm({ recordId, defaultValues, interviewOptio
           label="การสัมภาษณ์ที่ผ่าน (ลูกจ้าง)"
           required
           initialOptions={interviewOptions}
-          search={(q) => searchInterviewOptions(q, { passedOnly: true })}
+          search={(q) => searchInterviewOptions("/employment-contracts", q, { passedOnly: true })}
           placeholder="-- เลือกการสัมภาษณ์ --"
         />
         <DateField control={control} name="contractDate" label="วันที่ทำสัญญา" required />

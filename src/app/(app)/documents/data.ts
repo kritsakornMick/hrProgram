@@ -1,8 +1,6 @@
 import "server-only"
 import { toAssignmentInput } from "@/app/(app)/assignment-letters/data"
 import { assignmentPartyFields, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
-import { getDocumentParties, toBackgroundCheckInput } from "@/app/(app)/background-checks/data"
-import { emptyBackgroundCheck, partyFieldsFrom } from "@/app/(app)/background-checks/schema"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
 import { createEmptyGuaranteeContract, guaranteePartyFields } from "@/app/(app)/guarantee-contracts/schema"
 import { getReferralParties, toReferralInput } from "@/app/(app)/interview-referrals/data"
@@ -165,7 +163,6 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                 staff: { select: { name: true } },
                 allowances: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
                 employmentContracts: { orderBy: { id: "desc" }, take: 1 },
-                backgroundChecks: { orderBy: { id: "desc" }, take: 1 },
                 interviewReferrals: {
                   orderBy: { id: "desc" },
                   take: 1,
@@ -194,16 +191,11 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
   const docCheck = applicant.documentChecks[0] ?? null
   const interview = docCheck?.interviews[0] ?? null
 
-  // ดึง parties จาก helper ของหน้า background-checks, interview-referrals และ guarantee-contracts โดยตรง
-  const [bgParties, refParties, gcParties] = interview
-    ? await Promise.all([
-        getDocumentParties(interview.id),
-        getReferralParties(interview.id),
-        getGuaranteeContractParties(interview.id),
-      ])
-    : [null, null, null]
+  // ดึง parties จาก helper ของหน้า interview-referrals และ guarantee-contracts โดยตรง
+  const [refParties, gcParties] = interview
+    ? await Promise.all([getReferralParties(interview.id), getGuaranteeContractParties(interview.id)])
+    : [null, null]
 
-  const bgRow = interview?.backgroundChecks[0] ?? null
   const refRow = interview?.interviewReferrals[0] ?? null
   const asgRow = interview?.assignmentLetters[0] ?? null
   const gcRow = interview?.guaranteeContracts[0] ?? null
@@ -339,21 +331,6 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                 contractDate: interview.employmentContracts[0].contractDate,
               }
             : null,
-          backgroundCheckDoc: bgRow
-            ? {
-                no: bgRow.id,
-                values: toBackgroundCheckInput(bgRow, bgParties),
-              }
-            : bgParties
-              ? {
-                  no: null,
-                  values: {
-                    ...emptyBackgroundCheck,
-                    interviewId: String(interview.id),
-                    ...partyFieldsFrom(bgParties),
-                  },
-                }
-              : null,
           interviewReferralDoc: refRow
             ? {
                 no: refRow.id,
