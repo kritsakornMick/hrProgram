@@ -4,9 +4,8 @@ import { parseDateInput, toDateInput } from "@/lib/dates"
 import { toInt } from "@/lib/validators"
 import { db } from "@/lib/db"
 import { SITE } from "@/lib/site"
-import { referralPartyFields, type ReferralInput } from "./schema"
+import { normalizeReferralPurpose, referralPartyFields, type ReferralInput } from "./schema"
 import type { ReferralParties, StaffOption } from "./types"
-
 
 /** ส่วนของ query ที่ต้องใช้เติมข้อมูลพนักงาน หน่วยงาน และบริษัทลงในหนังสือ */
 const partiesSelect = {
@@ -107,6 +106,7 @@ export async function getStaffOptions(): Promise<StaffOption[]> {
 export function toReferralData(d: ReferralInput) {
   return {
     interviewId: Number(d.interviewId),
+    purpose: d.purpose,
     letterNo: d.letterNo || null,
     documentDate: parseDateInput(d.documentDate),
     addressedTo: d.addressedTo || null,
@@ -144,6 +144,7 @@ export function toReferralInput(row: ReferralRow, parties: ReferralParties | nul
   }
   return {
     interviewId: String(row.interviewId),
+    purpose: normalizeReferralPurpose(row.purpose),
     letterNo: row.letterNo ?? "",
     documentDate,
     addressedTo: row.addressedTo ?? "",

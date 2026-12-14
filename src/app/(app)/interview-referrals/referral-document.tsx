@@ -1,12 +1,32 @@
 import { PlacementLetter } from "./placement-letter"
-import type { ReferralInput } from "./schema"
+import { normalizeReferralPurpose, type ReferralInput, type ReferralPurpose } from "./schema"
 import type { ReferralParties } from "./types"
 
 /*
- * หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (1 หน้า A4) ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
+ * หนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ (1 หน้า A4) ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
+ * หัวหนังสือ เรื่อง และวัตถุประสงค์ เปลี่ยนตามประเภทหนังสือ (purpose) ที่เลือก
  * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /interview-referrals/[id]/print และหน้า /documents
  * โครงหนังสือใช้ร่วมกับหนังสือเข้าปฏิบัติงาน (placement-letter.tsx)
  */
+
+/** ข้อความบนหนังสือแยกตามประเภท */
+const REFERRAL_COPY: Record<ReferralPurpose, { title: string; subject: string; purpose: string }> = {
+  INTERVIEW: {
+    title: "หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์",
+    subject: "ขอจัดส่งพนักงานเข้าสัมภาษณ์",
+    purpose: "เพื่อเข้าสัมภาษณ์",
+  },
+  TEST: {
+    title: "หนังสือส่งตัวพนักงานเพื่อทดสอบ",
+    subject: "ขอจัดส่งพนักงานเพื่อทดสอบ",
+    purpose: "เพื่อทดสอบ",
+  },
+  TEST_AND_INTERVIEW: {
+    title: "หนังสือส่งตัวพนักงานเพื่อทดสอบและเพื่อสัมภาษณ์",
+    subject: "ขอจัดส่งพนักงานเพื่อทดสอบและเพื่อสัมภาษณ์",
+    purpose: "เพื่อทดสอบและเพื่อสัมภาษณ์",
+  },
+}
 
 export function ReferralDocument({
   values,
@@ -27,12 +47,13 @@ export function ReferralDocument({
   isPrint?: boolean
 }) {
   const company = parties?.company
+  const copy = REFERRAL_COPY[normalizeReferralPurpose(values.purpose)]
 
   return (
     <PlacementLetter
-      title="หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์"
-      subject="ขอจัดส่งพนักงานเข้าสัมภาษณ์"
-      purpose="เพื่อเข้าสัมภาษณ์"
+      title={copy.title}
+      subject={copy.subject}
+      purpose={copy.purpose}
       values={values}
       issuer={issuer}
       footer={["ฝ่ายบุคคล", `โทรศัพท์ : ${company?.phone || "-"}`, `โทรสาร : ${company?.fax || "-"}`]}

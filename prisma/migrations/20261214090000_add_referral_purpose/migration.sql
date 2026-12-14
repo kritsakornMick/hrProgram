@@ -1,0 +1,1 @@
+ALTER TABLE "interview_referral_letter" ADD COLUMN IF NOT EXISTS "purpose" TEXT NOT NULL DEFAULT 'INTERVIEW';

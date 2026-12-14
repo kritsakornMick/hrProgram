@@ -9,7 +9,7 @@ import { REFERRAL_EDITORS } from "../permissions"
 import { ReferralForm } from "../referral-form"
 import { emptyReferral } from "../schema"
 
-export const metadata: Metadata = { title: "ทำหนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
+export const metadata: Metadata = { title: "ทำหนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ" }
 
 export default async function NewReferralPage() {
   const user = await requirePageRole(REFERRAL_EDITORS, "/interview-referrals", "edit")
@@ -24,8 +24,8 @@ export default async function NewReferralPage() {
     <>
       <ReferralFormHeader
         crumb="ทำหนังสือใหม่"
-        title="หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์"
-        description="เลือกการสัมภาษณ์ กรอกผู้รับหนังสือ แล้วบันทึกเพื่อพิมพ์"
+        title="หนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ"
+        description="เลือกประเภทหนังสือและการสัมภาษณ์ กรอกผู้รับหนังสือ แล้วบันทึกเพื่อพิมพ์"
       />
       <ReferralForm
         defaultValues={{

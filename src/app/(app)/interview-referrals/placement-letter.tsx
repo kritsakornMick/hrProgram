@@ -42,7 +42,7 @@ export function PlacementLetter({
   detailsLine3?: string
   /** ต่อท้ายย่อหน้า "ทั้งนี้พนักงานได้รับทราบ... เป็นที่เรียบร้อยแล้ว" */
   acknowledgementTail?: React.ReactNode
-  values: ReferralInput
+  values: Omit<ReferralInput, "purpose">
   issuer: { name: string; position: string } | null
   /** บรรทัดท้ายกระดาษ (ช่องทางติดต่อฝ่ายบุคคล) */
   footer: React.ReactNode[]

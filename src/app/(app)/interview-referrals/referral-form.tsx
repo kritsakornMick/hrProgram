@@ -25,6 +25,7 @@ import { createReferral, loadReferralParties, updateReferral } from "./actions"
 import { ReferralDocument } from "./referral-document"
 import {
   emptyReferral,
+  REFERRAL_PURPOSE_OPTIONS,
   referralPartyFields,
   referralSchema,
   type ReferralInput,
@@ -43,7 +44,7 @@ type Props = {
 }
 
 /**
- * ฟอร์มหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์
+ * ฟอร์มหนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ
  * ซ้าย = ช่องกรอก, ขวา = ตัวอย่างกระดาษ A4 ที่เปลี่ยนตามทันที (จอเล็กสลับดูด้วยแท็บ)
  * พิมพ์ได้หลังบันทึกแล้วเท่านั้น (เอกสารที่พิมพ์ต้องตรงกับที่เก็บในระบบ)
  */
@@ -102,7 +103,8 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   const canPrint = Boolean(recordId) && !isDirty
 
   return (
-    <form method="post"
+    <form
+      method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"
@@ -136,6 +138,13 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
         {/* ---------- ซ้าย: ฟอร์ม ---------- */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={Send} title="หนังสือส่งตัว" contentClassName="space-y-4">
+            <SelectField
+              control={control}
+              name="purpose"
+              label="ประเภทหนังสือ"
+              required
+              options={REFERRAL_PURPOSE_OPTIONS}
+            />
             <SearchSelectField
               control={control}
               name="interviewId"

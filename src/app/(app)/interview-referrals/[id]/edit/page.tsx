@@ -10,7 +10,7 @@ import { ReferralFormHeader } from "../../form-header"
 import { REFERRAL_EDITORS } from "../../permissions"
 import { ReferralForm } from "../../referral-form"
 
-export const metadata: Metadata = { title: "แก้ไขหนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
+export const metadata: Metadata = { title: "แก้ไขหนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ" }
 
 export default async function EditReferralPage({ params }: PageProps<"/interview-referrals/[id]/edit">) {
   const user = await requirePageRole(REFERRAL_EDITORS, "/interview-referrals", "edit")
