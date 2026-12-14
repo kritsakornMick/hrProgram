@@ -151,7 +151,7 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
               label="การสัมภาษณ์ (พนักงานที่ส่งตัว)"
               required
               initialOptions={interviewOptions}
-              search={(q) => searchInterviewOptions(q)}
+              search={(q) => searchInterviewOptions("/interview-referrals", q)}
               placeholder="-- เลือกการสัมภาษณ์ --"
             />
             <PartiesNote loading={loadingParties} />

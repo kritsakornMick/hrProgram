@@ -1,7 +1,7 @@
 "use client"
 
 import { FileText, LoaderCircle, Upload } from "lucide-react"
-import { useState, type RefObject } from "react"
+import { useRef, useState, type RefObject } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -87,6 +87,8 @@ export function ApplicantDocumentUploads({
     Partial<Record<AttachmentKind, AttachmentChange>>
   >({})
   const [draftCarLicenseType, setDraftCarLicenseType] = useState(documentCheckCarLicenseType)
+  /** ไฟล์ที่อ่าน OCR สำเร็จแล้ว (ไม่ส่งไปอ่านซ้ำ) */
+  const readFilesRef = useRef(new WeakSet<File>())
 
   const attachedCount = ATTACHMENT_SLOTS.filter((slot) => {
     if (changes.publicAttachments[slot.kind]) return true
@@ -136,6 +138,9 @@ export function ApplicantDocumentUploads({
         toast.error("ไม่พบผลการอ่านข้อความจากไฟล์")
         return
       }
+      for (const file of Object.values(filesByKind)) {
+        if (file) readFilesRef.current.add(file)
+      }
 
       const idCardText = extraction.documents.find((document) => document.label === "บัตรประชาชน")?.text
       const idCardThaiTextDetected = Boolean(idCardText && /[ก-๙]{2}/u.test(idCardText))
@@ -179,7 +184,13 @@ export function ApplicantDocumentUploads({
     onDocumentCheckCarLicenseTypeChange(draftCarLicenseType)
     setOpen(false)
 
-    void readAndApplyFiles(publicAttachments)
+    // อ่านเฉพาะไฟล์ที่ยังไม่เคยอ่านสำเร็จ: กดยืนยันซ้ำโดยไม่เปลี่ยนไฟล์จะไม่ส่งไฟล์เดิมไปอ่านใหม่
+    // (OCR ใช้ CPU ของ server มาก และหน้า /apply มีเพดานจำนวนครั้งต่อวัน) ครั้งที่อ่านไม่สำเร็จจะลองใหม่ได้
+    const unreadFiles: Partial<Record<AttachmentKind, File>> = {}
+    for (const [kind, file] of Object.entries(publicAttachments) as [AttachmentKind, File][]) {
+      if (!readFilesRef.current.has(file)) unreadFiles[kind] = file
+    }
+    void readAndApplyFiles(unreadFiles)
   }
 
   function onSlotChange(kind: AttachmentKind, change: AttachmentChange) {
