@@ -4,19 +4,79 @@ import { EmploymentContractDocument } from "@/app/(app)/employment-contracts/emp
 import { GuaranteeContractDocument } from "@/app/(app)/guarantee-contracts/guarantee-contract-document"
 import { createEmptyGuaranteeContract, type GuaranteeContractInput } from "@/app/(app)/guarantee-contracts/schema"
 import type { GuaranteeContractParties } from "@/app/(app)/guarantee-contracts/types"
+import type { LetterIssuer } from "@/app/(app)/interview-referrals/placement-letter"
 import { ReferralDocument } from "@/app/(app)/interview-referrals/referral-document"
 import { emptyReferral, type ReferralInput } from "@/app/(app)/interview-referrals/schema"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { type AllowanceText, allowancesText, wageUnitShort, wageUnitText } from "@/app/(app)/interviews/wage"
 import { A4Frame, A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
+import type { SignatureMode } from "@/components/document/print-toolbar"
 import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
-import { SITE } from "@/lib/site"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
+import { SITE } from "@/lib/site"
 import { ApplicantApplicationDocument, type ApplicationHeaderBrand } from "./applicant-application-document"
 
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number]
+
+/** ดึงข้อมูลพนักงานผู้ลงนามของเอกสารกลุ่มที่ 1 (หากเป็นกลุ่มที่ 2 คืนค่า supported: false) */
+export function getDocumentSignerStaff(
+  applicant: FullApplicantDocumentData,
+  docType: DocumentTypeName,
+): {
+  supported: boolean
+  staffId: number | null
+  staffName: string | null
+  signatureUrl: string | null
+} {
+  const docCheck = applicant.latestDocCheck
+  const interview = applicant.latestInterview
+
+  switch (docType) {
+    case "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ": {
+      const issuer = interview?.interviewReferralDoc?.issuer
+      return {
+        supported: true,
+        staffId: issuer?.id ?? null,
+        staffName: issuer?.name ?? null,
+        signatureUrl: issuer?.signatureUrl ?? null,
+      }
+    }
+    case "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน": {
+      const issuer = interview?.assignmentLetterDoc?.issuer
+      return {
+        supported: true,
+        staffId: issuer?.id ?? null,
+        staffName: issuer?.name ?? null,
+        signatureUrl: issuer?.signatureUrl ?? null,
+      }
+    }
+    case "เอกสารแนบใบสมัคร":
+    case "หนังสือยินยอมในการเก็บรวบรวมใช้ และ เปิดเผยข้อมูลส่วนบุคคลของผู้สมัครงาน":
+      return {
+        supported: true,
+        staffId: docCheck?.checkedById ?? null,
+        staffName: docCheck?.checkedByName ?? null,
+        signatureUrl: docCheck?.checkedBySignatureUrl ?? null,
+      }
+    case "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ":
+    case "หนังสือรับเข้าทดลองงาน":
+      return {
+        supported: true,
+        staffId: interview?.interviewerId ?? null,
+        staffName: interview?.interviewerName ?? null,
+        signatureUrl: interview?.interviewerSignatureUrl ?? null,
+      }
+    default:
+      return {
+        supported: false,
+        staffId: null,
+        staffName: null,
+        signatureUrl: null,
+      }
+  }
+}
 
 export type FullApplicantDocumentData = {
   id: number
@@ -111,7 +171,9 @@ export type FullApplicantDocumentData = {
     hasOther: boolean
     isComplete: boolean
     comment: string | null
+    checkedById: number | null
     checkedByName: string | null
+    checkedBySignatureUrl: string | null
   } | null
   latestInterview: {
     id: number
@@ -137,19 +199,21 @@ export type FullApplicantDocumentData = {
     companyAddress: string | null
     companyPhone: string | null
     companyTaxId: string | null
+    interviewerId: number | null
     interviewerName: string | null
+    interviewerSignatureUrl: string | null
     employmentContract: { id: number; contractDate: Date | null } | null
     interviewReferralDoc: {
       no: number | null
       values: ReferralInput
       parties: ReferralParties | null
-      issuer: { name: string; position: string } | null
+      issuer: LetterIssuer | null
     } | null
     assignmentLetterDoc: {
       no: number | null
       values: AssignmentInput
       parties: ReferralParties | null
-      issuer: { name: string; position: string } | null
+      issuer: LetterIssuer | null
     } | null
     guaranteeContractDoc: {
       no: number | null
@@ -201,19 +265,20 @@ function formatMoney(val: string | null) {
   return Number.isFinite(num) ? num.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : val
 }
 
+type SignatureSlot = {
+  role: string
+  name?: string | null
+  signatureUrl?: string | null
+  signatureNote?: string | null
+}
+
 /** ลงชื่อ 2 ช่องซ้าย-ขวา แบบเดียวกับเอกสารฉบับอื่น (ลงชื่อ ....... บทบาท / (ชื่อ) / วันที่) */
-function SignaturePair({
-  left,
-  right,
-}: {
-  left: { role: string; name?: string | null }
-  right: { role: string; name?: string | null }
-}) {
+function SignaturePair({ left, right }: { left: SignatureSlot; right: SignatureSlot }) {
   return (
     <div className="mt-[2.5em] grid grid-cols-2 gap-x-[2em]">
       {[left, right].map((s, i) => (
         <div key={i}>
-          <Signature role={s.role} name={s.name} />
+          <Signature role={s.role} name={s.name} signatureUrl={s.signatureUrl} signatureNote={s.signatureNote} />
           <p className="text-center">
             วันที่
             <Blank width={9} />
@@ -258,17 +323,23 @@ export function DocumentPreviewSheet({
   docType,
   mode = "preview",
   headerBrand = "speedy",
+  signatureMode = "wet",
 }: {
   applicant: FullApplicantDocumentData
   docType: DocumentTypeName
   mode?: "preview" | "print"
   headerBrand?: ApplicationHeaderBrand
+  signatureMode?: SignatureMode
 }) {
   const isPrint = mode === "print"
   const sheetSize = isPrint ? "actual" : "fit"
   const frameClassName = "mx-auto w-full max-w-[210mm]"
 
   const interview = applicant.latestInterview
+  const signer = getDocumentSignerStaff(applicant, docType)
+  const activeSignatureUrl =
+    signatureMode === "electronic" && signer.supported && signer.signatureUrl ? signer.signatureUrl : null
+  const activeSignatureNote = activeSignatureUrl ? `ลายมือชื่ออิเล็กทรอนิกส์ ใช้เพื่อ${docType}เท่านั้น` : null
 
   // 1. ใช้ Component หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบจากหน้า /interview-referrals โดยตรง
   if (docType === "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ") {
@@ -279,6 +350,7 @@ export function DocumentPreviewSheet({
         values={refDoc?.values ?? emptyReferral}
         parties={refDoc?.parties ?? null}
         issuer={refDoc?.issuer ?? null}
+        signatureUrl={activeSignatureUrl}
         size={sheetSize}
         isPrint={isPrint}
       />
@@ -305,6 +377,7 @@ export function DocumentPreviewSheet({
         values={asgDoc?.values ?? emptyAssignment}
         parties={asgDoc?.parties ?? null}
         issuer={asgDoc?.issuer ?? null}
+        signatureUrl={activeSignatureUrl}
         size={sheetSize}
         isPrint={isPrint}
       />
@@ -322,7 +395,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 3. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง
+  // 3. ใช้ Component สัญญาค้ำประกันจากหน้า /guarantee-contracts โดยตรง (กลุ่มที่ 2: ลงนามสดเท่านั้น)
   if (docType === "สัญญาค้ำประกันบุคคลเข้าทำงาน") {
     const gcDoc = interview?.guaranteeContractDoc
     const guaranteeDocument = (
@@ -346,7 +419,7 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 4. สัญญาจ้างงาน ตามแบบฟอร์มของ Access (component เดียวกับที่ใช้พิมพ์)
+  // 4. สัญญาจ้างงาน ตามแบบฟอร์มของ Access (กลุ่มที่ 2: ลงนามสดเท่านั้น)
   if (docType === "สัญญาจ้างงาน") {
     const contractDocument = (
       <EmploymentContractDocument
@@ -442,7 +515,12 @@ export function DocumentPreviewSheet({
             </p>
             <SignaturePair
               left={{ role: "เจ้าของเอกสาร", name: applicant.fullNameTh }}
-              right={{ role: "ผู้ตรวจรับเอกสาร", name: docCheck?.checkedByName }}
+              right={{
+                role: "ผู้ตรวจรับเอกสาร",
+                name: docCheck?.checkedByName,
+                signatureUrl: activeSignatureUrl,
+                signatureNote: activeSignatureNote,
+              }}
             />
           </>
         )}
@@ -496,16 +574,17 @@ export function DocumentPreviewSheet({
             </div>
             <SignaturePair
               left={{ role: "ผู้ให้ความยินยอม", name: applicant.fullNameTh }}
-              right={{ role: "พยาน / เจ้าหน้าที่ HR", name: docCheck?.checkedByName }}
+              right={{
+                role: "พยาน / เจ้าหน้าที่ HR",
+                name: docCheck?.checkedByName,
+                signatureUrl: activeSignatureUrl,
+                signatureNote: activeSignatureNote,
+              }}
             />
           </>
         )}
 
-        {/*
-          TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
-          แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
-          ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
-        */}
+        {/* กลุ่มที่ 2: ลงนามสดเท่านั้น */}
         {docType === "หนังสือให้ความยินยอม" && (
           <>
             <p className="indent-[3em]">
@@ -533,11 +612,6 @@ export function DocumentPreviewSheet({
           </>
         )}
 
-        {/*
-          TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
-          แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
-          ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
-        */}
         {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
           <>
             <p className="indent-[3em]">
@@ -571,7 +645,12 @@ export function DocumentPreviewSheet({
             <p className="indent-[3em]">ข้าพเจ้าได้รับทราบรายละเอียดตามหนังสือแจ้งการเก็บข้อมูลส่วนบุคคลฉบับนี้เรียบร้อยแล้ว</p>
             <SignaturePair
               left={{ role: "ผู้รับทราบ / เจ้าของข้อมูล", name: applicant.fullNameTh }}
-              right={{ role: "เจ้าหน้าที่คุ้มครองข้อมูล / HR", name: interview?.interviewerName }}
+              right={{
+                role: "เจ้าหน้าที่คุ้มครองข้อมูล / HR",
+                name: interview?.interviewerName,
+                signatureUrl: activeSignatureUrl,
+                signatureNote: activeSignatureNote,
+              }}
             />
           </>
         )}
@@ -613,11 +692,17 @@ export function DocumentPreviewSheet({
             </p>
             <SignaturePair
               left={{ role: "ผู้รับทราบเงื่อนไขทดลองงาน", name: applicant.fullNameTh }}
-              right={{ role: "ผู้จัดการฝ่ายทรัพยากรบุคคล", name: interview?.interviewerName }}
+              right={{
+                role: "ผู้จัดการฝ่ายทรัพยากรบุคคล",
+                name: interview?.interviewerName,
+                signatureUrl: activeSignatureUrl,
+                signatureNote: activeSignatureNote,
+              }}
             />
           </>
         )}
 
+        {/* กลุ่มที่ 2: ลงนามสดเท่านั้น */}
         {docType === "รายชื่อผู้ประกันตน" && (
           <>
             <p className="indent-[3em]">

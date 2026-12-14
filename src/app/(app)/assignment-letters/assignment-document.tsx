@@ -1,4 +1,4 @@
-import { PlacementLetter } from "@/app/(app)/interview-referrals/placement-letter"
+import { type LetterIssuer, PlacementLetter } from "@/app/(app)/interview-referrals/placement-letter"
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { Blank } from "@/components/document/a4-sheet"
 import { formatThaiDateFull } from "@/lib/dates"
@@ -19,6 +19,7 @@ export function AssignmentDocument({
   values,
   parties,
   issuer,
+  signatureUrl,
   size,
   isPrint = false,
 }: {
@@ -28,16 +29,19 @@ export function AssignmentDocument({
   /** ใช้เฉพาะท้ายกระดาษ (โทรศัพท์/โทรสาร/อีเมลของบริษัท) ยังไม่เลือก = null */
   parties: ReferralParties | null
   /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
-  issuer: { name: string; position: string } | null
+  issuer: LetterIssuer | null
+  signatureUrl?: string | null
   size?: "fit" | "actual"
   /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const company = parties?.company
+  const activeUrl = signatureUrl ?? null
+  const title = "หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน"
 
   return (
     <PlacementLetter
-      title="หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน"
+      title={title}
       subject="ขอจัดส่งพนักงานเข้าปฏิบัติงาน"
       purpose="เพื่อเข้าปฏิบัติงาน"
       detailsLine3="เกี่ยวกับผู้เข้าปฏิบัติงาน"
@@ -49,6 +53,8 @@ export function AssignmentDocument({
       }
       values={values}
       issuer={issuer}
+      signatureUrl={activeUrl}
+      signatureNote={activeUrl ? `ลายมือชื่ออิเล็กทรอนิกส์ ใช้เพื่อ${title}เท่านั้น` : null}
       footer={[
         "ฝ่ายบุคคล",
         `โทรศัพท์ ${company?.phone || "-"} ; โทรสาร ${company?.fax || "-"}`,

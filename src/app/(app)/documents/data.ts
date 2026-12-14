@@ -150,7 +150,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           orderBy: { id: "desc" },
           take: 1,
           include: {
-            checkedBy: { select: { name: true } },
+            checkedBy: { select: { id: true, name: true, signaturePath: true } },
             interviews: {
               orderBy: { id: "desc" },
               take: 1,
@@ -160,18 +160,18 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                     company: true,
                   },
                 },
-                staff: { select: { name: true } },
+                staff: { select: { id: true, name: true, signaturePath: true } },
                 allowances: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
                 employmentContracts: { orderBy: { id: "desc" }, take: 1 },
                 interviewReferrals: {
                   orderBy: { id: "desc" },
                   take: 1,
-                  include: { issuedBy: { select: { name: true, position: true } } },
+                  include: { issuedBy: { select: { id: true, name: true, position: true, signaturePath: true } } },
                 },
                 assignmentLetters: {
                   orderBy: { id: "desc" },
                   take: 1,
-                  include: { issuedBy: { select: { name: true, position: true } } },
+                  include: { issuedBy: { select: { id: true, name: true, position: true, signaturePath: true } } },
                 },
                 guaranteeContracts: { orderBy: { id: "desc" }, take: 1 },
               },
@@ -191,7 +191,6 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
   const docCheck = applicant.documentChecks[0] ?? null
   const interview = docCheck?.interviews[0] ?? null
 
-  // ดึง parties จาก helper ของหน้า interview-referrals และ guarantee-contracts โดยตรง
   const [refParties, gcParties] = interview
     ? await Promise.all([getReferralParties(interview.id), getGuaranteeContractParties(interview.id)])
     : [null, null]
@@ -294,7 +293,9 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           hasOther: docCheck.hasOther,
           isComplete: docCheck.isComplete,
           comment: docCheck.comment,
+          checkedById: docCheck.checkedBy?.id ?? null,
           checkedByName: docCheck.checkedBy?.name ?? null,
+          checkedBySignatureUrl: uploadUrl(docCheck.checkedBy?.signaturePath),
         }
       : null,
     latestInterview: interview
@@ -324,7 +325,9 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           companyAddress: interview.customer?.company?.address ?? null,
           companyPhone: interview.customer?.company?.phone ?? null,
           companyTaxId: interview.customer?.company?.taxId ?? null,
+          interviewerId: interview.staff?.id ?? null,
           interviewerName: interview.staff?.name ?? null,
+          interviewerSignatureUrl: uploadUrl(interview.staff?.signaturePath),
           employmentContract: interview.employmentContracts[0]
             ? {
                 id: interview.employmentContracts[0].id,
@@ -337,7 +340,12 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                 values: toReferralInput(refRow, refParties),
                 parties: refParties,
                 issuer: refRow.issuedBy
-                  ? { name: refRow.issuedBy.name, position: refRow.issuedBy.position ?? "" }
+                  ? {
+                      id: refRow.issuedBy.id,
+                      name: refRow.issuedBy.name,
+                      position: refRow.issuedBy.position ?? "",
+                      signatureUrl: uploadUrl(refRow.issuedBy.signaturePath),
+                    }
                   : null,
               }
             : refParties
@@ -352,13 +360,19 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                   issuer: null,
                 }
               : null,
-          // หนังสือส่งตัวเข้าปฏิบัติงานใช้ข้อมูลพนักงานชุดเดียวกับหนังสือเข้าสัมภาษณ์ (refParties มี startDate)
           assignmentLetterDoc: asgRow
             ? {
                 no: asgRow.id,
                 values: toAssignmentInput(asgRow, refParties),
                 parties: refParties,
-                issuer: asgRow.issuedBy ? { name: asgRow.issuedBy.name, position: asgRow.issuedBy.position ?? "" } : null,
+                issuer: asgRow.issuedBy
+                  ? {
+                      id: asgRow.issuedBy.id,
+                      name: asgRow.issuedBy.name,
+                      position: asgRow.issuedBy.position ?? "",
+                      signatureUrl: uploadUrl(asgRow.issuedBy.signaturePath),
+                    }
+                  : null,
               }
             : refParties
               ? {
@@ -375,12 +389,15 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           guaranteeContractDoc: gcRow
             ? { no: gcRow.id, values: toGuaranteeContractInput(gcRow, gcParties), parties: gcParties }
             : gcParties
-              ? { no: null, values: {
+              ? {
+                  no: null,
+                  values: {
                     ...createEmptyGuaranteeContract(""),
                     interviewId: String(interview.id),
                     ...guaranteePartyFields(gcParties, ""),
                   },
-                  parties: gcParties }
+                  parties: gcParties,
+                }
               : null,
         }
       : null,
