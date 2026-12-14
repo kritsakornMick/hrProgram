@@ -71,6 +71,7 @@ function toParties(interview: InterviewWithParties): ReferralParties {
     position: interview.position ?? a.position ?? "",
     startDate: toDateInput(interview.startDate),
     customerName: interview.customer?.name ?? "",
+    // เหมือน Access: บริษัทผู้ส่งตัว = บริษัทที่หน่วยงานลูกค้าสังกัด (ไม่มี = ชื่อบริษัทหลัก)
     company: {
       name: company?.nameTh ?? SITE.companyName,
       address: company?.address ?? "",

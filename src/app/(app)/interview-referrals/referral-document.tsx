@@ -2,6 +2,14 @@ import { PlacementLetter } from "./placement-letter"
 import { normalizeReferralPurpose, type ReferralInput, type ReferralPurpose } from "./schema"
 import type { ReferralParties } from "./types"
 
+/*
+ * หนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ (1 หน้า A4) ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
+ * หัวหนังสือ เรื่อง และวัตถุประสงค์ เปลี่ยนตามประเภทหนังสือ (purpose) ที่เลือก
+ * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /interview-referrals/[id]/print และหน้า /documents
+ * โครงหนังสือใช้ร่วมกับหนังสือเข้าปฏิบัติงาน (placement-letter.tsx)
+ */
+
+/** ข้อความบนหนังสือแยกตามประเภท */
 const REFERRAL_COPY: Record<ReferralPurpose, { title: string; subject: string; purpose: string }> = {
   INTERVIEW: {
     title: "หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์",
@@ -27,11 +35,15 @@ export function ReferralDocument({
   size,
   isPrint = false,
 }: {
+  /** ลำดับที่หนังสือ (แบบฟอร์ม Access ไม่พิมพ์ลำดับที่ เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม) */
   no: number | null
   values: ReferralInput
+  /** ใช้เฉพาะท้ายกระดาษ (โทรศัพท์/โทรสารของบริษัท) ยังไม่เลือก = null */
   parties: ReferralParties | null
+  /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
   issuer: { name: string; position: string } | null
   size?: "fit" | "actual"
+  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const company = parties?.company

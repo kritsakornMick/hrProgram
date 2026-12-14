@@ -10,12 +10,21 @@ import {
 } from "@/lib/validators"
 import type { ReferralParties } from "./types"
 
+/*
+ * กติกาตรวจข้อมูลหนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ (#9) — ใช้ทั้งในฟอร์มและใน Server Action
+ * ทุกช่องเป็น string (ช่องว่าง = "") แปลงเป็นตัวเลข/วันที่/null ตอนบันทึก (ดู data.ts)
+ * ทุกช่องว่างบนหนังสือกรอกได้ในฟอร์ม ยกเว้นลายเซ็น
+ * ข้อมูลพนักงาน ตำแหน่ง หน่วยงาน บริษัท: ค่าเริ่มต้นดึงจากใบสมัครและการสัมภาษณ์ที่เลือก
+ * แก้ในหนังสือได้ และเก็บแยกในหนังสือ (ไม่แก้ใบสมัคร)
+ */
+
 /** เลขบัตรจากใบสมัคร (ข้อมูลเก่าจาก Access อาจไม่ผ่านหลักตรวจสอบ) รับตัวเลข 13 หลัก */
 const employeeNationalId = z
   .string()
   .trim()
   .refine((v) => v === "" || /^\d{13}$/.test(v), "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก")
 
+/** ประเภทหนังสือ (ช่อง purpose) หนังสือที่ทำก่อนมีช่องนี้เป็น INTERVIEW (ค่าเริ่มต้นในฐานข้อมูล) */
 export const REFERRAL_PURPOSES = ["INTERVIEW", "TEST", "TEST_AND_INTERVIEW"] as const
 export type ReferralPurpose = (typeof REFERRAL_PURPOSES)[number]
 
@@ -30,6 +39,7 @@ export const REFERRAL_PURPOSE_OPTIONS = REFERRAL_PURPOSES.map((value) => ({
   label: `หนังสือส่งตัว${REFERRAL_PURPOSE_LABELS[value]}`,
 }))
 
+/** ค่าในฐานข้อมูลเป็น string ธรรมดา: ค่าที่ไม่รู้จักถือเป็น INTERVIEW เพื่อให้หนังสือยังแสดงได้ */
 export function normalizeReferralPurpose(value?: string | null): ReferralPurpose {
   if (value === "TEST" || value === "TEST_AND_INTERVIEW" || value === "INTERVIEW") return value
   return "INTERVIEW"

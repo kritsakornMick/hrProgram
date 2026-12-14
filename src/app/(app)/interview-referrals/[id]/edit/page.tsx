@@ -27,6 +27,7 @@ export default async function EditReferralPage({ params }: PageProps<"/interview
     getStaffOptions(),
   ])
 
+  // หนังสือมีเลขบัตรและที่อยู่ของผู้สมัคร ต้องบันทึกประวัติการเปิดดู (PDPA)
   await auditView(user, "interview_referral", record.id)
 
   return (
