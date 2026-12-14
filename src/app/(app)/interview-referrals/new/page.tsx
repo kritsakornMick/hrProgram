@@ -16,6 +16,7 @@ export default async function NewReferralPage() {
   const [interviewOptions, staffOptions, currentStaff] = await Promise.all([
     findInterviewOptions({}),
     getStaffOptions(),
+    // ผู้ทำหนังสือเริ่มต้น = พนักงานที่ผูกกับบัญชีที่ล็อกอินอยู่ (ถ้ามี)
     db.staff.findUnique({ where: { userId: user.id }, select: { id: true } }),
   ])
 

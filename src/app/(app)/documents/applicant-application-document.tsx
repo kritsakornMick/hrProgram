@@ -1,6 +1,7 @@
 import Image from "next/image"
 import { A4Sheet } from "@/components/document/a4-sheet"
 import { formatThaiDateFull } from "@/lib/dates"
+import { SITE } from "@/lib/site"
 import type { FullApplicantDocumentData } from "./document-templates"
 
 export const APPLICATION_HEADER_BRANDS = ["speedy", "pinnacle"] as const
@@ -28,15 +29,16 @@ const HEADER_BRAND_CONFIG: Record<
     logoAlt: "Speedy",
     logoWidth: 700,
     logoHeight: 240,
-    companyNameTh: "บริษัท สปีดี้แพคเก็จ เอ็กซ์เพรส จำกัด",
+    companyNameTh: SITE.companyName,
     companyNameEn: "SPEEDY PACKAGE EXPRESS CO., LTD.",
   },
   pinnacle: {
     label: "Pinnacle",
     logoSrc: "/logo-pinnacle.png",
     logoAlt: "Pinnacle Source Co., Ltd.",
-    logoWidth: 700,
-    logoHeight: 240,
+    // ขนาดจริงของไฟล์ public/logo-pinnacle.png (ใช้คำนวณสัดส่วนภาพก่อนโหลดเสร็จ)
+    logoWidth: 500,
+    logoHeight: 396,
     companyNameTh: "บริษัท พินนาเคิล ซอร์ส จำกัด",
     companyNameEn: "PINNACLE SOURCE CO., LTD.",
   },

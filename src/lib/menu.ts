@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Handshake,
   History,
+  IdCard,
   KeyRound,
   Landmark,
   Send,
@@ -65,6 +66,11 @@ export type MenuItem = {
   owner: "Tech Lead" | "น้อง A" | "น้อง B"
   /** หน้านี้ทำเสร็จแล้วหรือยัง (false = แสดงหน้า "กำลังพัฒนา") */
   ready: boolean
+  /**
+   * true = ไม่แสดงในเมนูซ้ายและหน้าหลัก (เปิดทาง URL ได้ตามสิทธิ์)
+   * แต่ยังอยู่ในหน้าตั้งค่าฝ่าย เพื่อให้ admin กำหนดสิทธิ์รายฝ่ายได้
+   */
+  hidden?: boolean
 }
 
 export type MenuGroup = {
@@ -101,6 +107,8 @@ export const MENU: MenuGroup[] = [
       { title: "ตรวจเอกสารสมัครงาน", href: "/document-checks", icon: FileCheck2, screen: "#6", owner: "น้อง A", ready: true },
       { title: "สัมภาษณ์งาน", href: "/interviews", icon: Handshake, screen: "#7", owner: "น้อง A", ready: true },
       { title: "สัญญาจ้างงาน", href: "/employment-contracts", icon: FileBadge, screen: "#8", owner: "Tech Lead", ready: true },
+      // ซ่อนจากเมนูตาม feedback (admin จัดการ, HR ดูและพิมพ์ฉบับเดิม) แต่ยังตั้งสิทธิ์รายฝ่ายได้
+      { title: "มอบอำนาจและตรวจประวัติ", href: "/background-checks", icon: IdCard, screen: "#11", owner: "น้อง B", ready: true, hidden: true },
       { title: "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ", href: "/interview-referrals", icon: Send, screen: "#9", owner: "น้อง B", ready: true },
       { title: "หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน", href: "/assignment-letters", icon: FileSignature, screen: "#10", owner: "น้อง B", ready: true },
       { title: "สัญญาค้ำประกันบุคคลเข้าทำงาน", href: "/guarantee-contracts", icon: ShieldCheck, screen: "#12", owner: "น้อง B", ready: true },
@@ -166,19 +174,20 @@ export const OTHER_DOCUMENT_TYPES = [
 /** เอกสาร 12 แบบทั้งหมดในหน้า /documents (#13) */
 export const DOCUMENT_TYPES = [...APPLICATION_ATTACHMENT_TYPES, ...OTHER_DOCUMENT_TYPES] as const
 
-/** เมนูที่กำหนดสิทธิ์รายฝ่ายได้ (ไม่รวมกลุ่ม "ตั้งค่าระบบ" ซึ่งเป็นของผู้ดูแลระบบเท่านั้น) */
+/** เมนูที่กำหนดสิทธิ์รายฝ่ายได้ (ไม่รวมกลุ่ม "ตั้งค่าระบบ" ซึ่งเป็นของผู้ดูแลระบบเท่านั้น รวมเมนูที่ซ่อน) */
 export const DEPARTMENT_MENU_GROUPS = MENU.filter((group) => group.key !== "settings")
 
 /**
  * href ของเมนูที่ผู้ใช้คนนี้เห็น (ใช้กรองเมนูซ้ายและกล่องเมนูบนหน้าหลัก)
  * - กลุ่ม "ตั้งค่าระบบ" เห็นเฉพาะผู้ดูแลระบบ
  * - เมนูอื่นซ่อนถ้าฝ่ายของผู้ใช้ไม่ได้ให้สิทธิ์ (ซ่อนอย่างเดียว ทุกหน้าและ Server Action เช็คสิทธิ์เองอีกชั้น)
+ * - เมนูที่ตั้ง hidden ไม่แสดงกับทุกคน
  */
 export function visibleMenuHrefs(subject: AccessSubject): MenuHref[] {
   return MENU.flatMap((group) =>
     group.key === "settings" && subject.role !== "admin"
       ? []
-      : group.items.filter((item) => canUseMenu(subject, item.href)).map((item) => item.href),
+      : group.items.filter((item) => !item.hidden && canUseMenu(subject, item.href)).map((item) => item.href),
   )
 }
 

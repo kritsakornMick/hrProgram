@@ -104,6 +104,11 @@ export function DepartmentForm({ departmentId, defaultValues }: Props) {
                     <div className="grid gap-2 p-3 sm:grid-cols-[1fr_minmax(0,22rem)] sm:items-center">
                       <span id={`perm-${item.href}`} className="text-sm font-medium">
                         {item.title}
+                        {item.hidden && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            ไม่แสดงในเมนู เปิดได้ทางลิงก์ตามสิทธิ์
+                          </span>
+                        )}
                       </span>
                       <div role="radiogroup" aria-labelledby={`perm-${item.href}`} className="grid grid-cols-3 gap-1.5">
                         {MENU_ACCESS_LEVELS.map((level) => (

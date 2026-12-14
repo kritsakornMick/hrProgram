@@ -4,6 +4,14 @@ import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { ReferralInput } from "./schema"
 
+/** พนักงานผู้ทำหนังสือ (id ใช้ลิงก์ไปอัปโหลดลายเซ็นในหน้าพิมพ์) */
+export type LetterIssuer = {
+  id?: number
+  name: string
+  position: string
+  signatureUrl?: string | null
+}
+
 /*
  * โครงหนังสือส่งตัวพนักงาน ใช้ร่วมกัน 2 แบบ (เข้าสัมภาษณ์ / เข้าปฏิบัติงาน) วางตำแหน่งตามแบบฟอร์ม rpt ใน Access:
  * - หัวเรื่องชิดบน แล้วเว้นที่ว่างก่อนเลขที่หนังสือ
@@ -11,8 +19,10 @@ import type { ReferralInput } from "./schema"
  * - รายละเอียดพนักงานเป็นหัวข้อ + ช่องเส้นประความยาวคงที่ (ไม่ยืดเต็มบรรทัด)
  * - ลงชื่อ: เส้นประ แล้ว (ชื่อ) แล้วตำแหน่ง อยู่ครึ่งขวา
  * - ท้ายกระดาษตัวหนาชิดซ้ายล่าง
+ * - ลายเซ็นอิเล็กทรอนิกส์ (signatureUrl): วางรูปบนเส้นลงชื่อ พร้อมข้อความกำกับว่าใช้กับหนังสือนี้เท่านั้น
  * ไม่มี hook / ไม่ดึงข้อมูลเอง
  *
+ * หมายเหตุ: เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
  * TODO(Tech Lead, ขั้น 2): ส่วนบนเว้นที่ไว้สำหรับรูปหัวกระดาษ (company.headerImage) หลังทำ module เก็บไฟล์
  */
 
@@ -24,6 +34,8 @@ export function PlacementLetter({
   acknowledgementTail,
   values,
   issuer,
+  signatureUrl,
+  signatureNote,
   footer,
   size,
 }: {
@@ -38,15 +50,23 @@ export function PlacementLetter({
   /** ต่อท้ายย่อหน้า "ทั้งนี้พนักงานได้รับทราบ... เป็นที่เรียบร้อยแล้ว" */
   acknowledgementTail?: React.ReactNode
   values: Omit<ReferralInput, "purpose">
-  issuer: { name: string; position: string } | null
+  issuer: LetterIssuer | null
+  /** URL รูปภาพลายเซ็นอิเล็กทรอนิกส์ (ส่งมาเมื่อเลือกใช้ลายเซ็นอิเล็กทรอนิกส์และมีไฟล์) */
+  signatureUrl?: string | null
+  /** ข้อความกำกับใต้ลายเซ็นอิเล็กทรอนิกส์ */
+  signatureNote?: string | null
   /** บรรทัดท้ายกระดาษ (ช่องทางติดต่อฝ่ายบุคคล) */
   footer: React.ReactNode[]
   size?: "fit" | "actual"
+  /** ไม่ใช้แล้ว (เดิมใช้ซ่อนแถบเตือน "ร่าง" ซึ่ง HR ยืนยันข้อความแล้ว) เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม */
   isPrint?: boolean
 }) {
+  const activeSignatureUrl = signatureUrl ?? null
+
   return (
-    /* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */
-    <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
+    <>
+      {/* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */}
+      <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
       <h2 className="mt-[0.4em] text-center text-[1.2em] leading-snug font-bold">{title}</h2>
 
       {/* เว้นที่ระหว่างหัวเรื่องกับเลขที่หนังสือเหมือน Access */}
@@ -102,11 +122,26 @@ export function PlacementLetter({
       {/* [ขอ]แสดงความนับ[ถือ] / เส้นลงชื่อ / (ชื่อ) / ตำแหน่ง */}
       <div className="mt-[2.5em] ml-auto w-[48%] text-center">
         <p>ขอแสดงความนับถือ</p>
-        <div className="mx-auto mt-[6em] w-[12em] border-b border-dotted border-current" />
+        <div className="relative mx-auto mt-[5.5em] w-[12em] border-b border-dotted border-current">
+          {activeSignatureUrl && (
+            // ใช้ <img> ธรรมดา: ไฟล์ลายเซ็นอยู่หลัง /files (ต้องล็อกอิน เฉพาะ admin/hr) ถ้าใช้ next/image จะถูกเก็บสำเนาใน cache ของตัวย่อรูป
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={activeSignatureUrl}
+              alt={`ลายเซ็น ${issuer?.name || "ผู้มีอำนาจลงนาม"}`}
+              className="pointer-events-none mx-auto -mt-[3.4em] mb-[0.15em] max-h-[3.2em] w-auto object-contain select-none"
+            />
+          )}
+        </div>
         <p>
           (<span className="inline-block min-w-[10em] px-[0.3em]">{issuer?.name || " "}</span>)
         </p>
         <p>{issuer?.position || " "}</p>
+        {activeSignatureUrl && signatureNote && (
+          <p className="mt-[0.2em] text-[0.72em] leading-tight text-muted-foreground print:text-current">
+            {signatureNote}
+          </p>
+        )}
       </div>
 
       <footer className="mt-auto pt-[2em] text-[0.9em] leading-snug font-bold">
@@ -114,7 +149,8 @@ export function PlacementLetter({
           <p key={i}>{line}</p>
         ))}
       </footer>
-    </A4Sheet>
+      </A4Sheet>
+    </>
   )
 }
 

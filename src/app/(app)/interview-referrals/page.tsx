@@ -19,6 +19,11 @@ import { normalizeReferralPurpose, REFERRAL_PURPOSE_LABELS } from "./schema"
 
 export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ" }
 
+/**
+ * หน้ารายการหนังสือส่งตัวพนักงานเพื่อสัมภาษณ์และทดสอบ (#9)
+ * - ค้นหาด้วยชื่อพนักงาน หน่วยงาน เรียน หรือเลขที่หนังสือ (?q=) แบ่งหน้าละ 20 (?page=)
+ * - admin/hr เพิ่ม/แก้/ลบ/พิมพ์ได้ viewer ดูรายการอย่างเดียว
+ */
 export default async function InterviewReferralsPage({ searchParams }: PageProps<"/interview-referrals">) {
   const user = await requireMenuPage("/interview-referrals")
   const canEdit = canEditMenu(user, REFERRAL_EDITORS, "/interview-referrals")
@@ -134,6 +139,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                       ) : (
                         <span className="font-medium">{name}</span>
                       )}
+                      {/* จอเล็กซ่อนคอลัมน์ จึงแสดงข้อมูลใต้ชื่อแทน */}
                       <div className="text-xs text-muted-foreground">
                         <span className="sm:hidden">{purposeLabel} · </span>
                         <span className="md:hidden">{formatThaiDate(r.documentDate)}</span>
@@ -151,6 +157,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                         <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                           <Link
                             href={`/interview-referrals/${r.id}/print`}
+                            // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด
                             prefetch={false}
                             target="_blank"
                             className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
