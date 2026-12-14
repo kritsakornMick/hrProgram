@@ -80,6 +80,8 @@ export function Signature({
         ลงชื่อ
         <span className="relative mx-[0.2em] inline-block min-w-[9em] border-b border-dotted border-current px-[0.3em] align-baseline leading-[1.45]">
           {hasElectronicSignature && signatureUrl && (
+            // ใช้ <img> ธรรมดา: ไฟล์ลายเซ็นอยู่หลัง /files (ต้องล็อกอิน เฉพาะ admin/hr) ถ้าใช้ next/image จะถูกเก็บสำเนาใน cache ของตัวย่อรูป
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={signatureUrl}
               alt={`ลายเซ็น ${name || role}`}

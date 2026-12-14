@@ -160,7 +160,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                     company: true,
                   },
                 },
-                staff: { select: { id: true, name: true, signaturePath: true } },
+                staff: { select: { name: true } },
                 allowances: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
                 employmentContracts: { orderBy: { id: "desc" }, take: 1 },
                 interviewReferrals: {
@@ -191,6 +191,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
   const docCheck = applicant.documentChecks[0] ?? null
   const interview = docCheck?.interviews[0] ?? null
 
+  // ดึง parties จาก helper ของหน้า interview-referrals และ guarantee-contracts โดยตรง
   const [refParties, gcParties] = interview
     ? await Promise.all([getReferralParties(interview.id), getGuaranteeContractParties(interview.id)])
     : [null, null]
@@ -325,9 +326,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
           companyAddress: interview.customer?.company?.address ?? null,
           companyPhone: interview.customer?.company?.phone ?? null,
           companyTaxId: interview.customer?.company?.taxId ?? null,
-          interviewerId: interview.staff?.id ?? null,
           interviewerName: interview.staff?.name ?? null,
-          interviewerSignatureUrl: uploadUrl(interview.staff?.signaturePath),
           employmentContract: interview.employmentContracts[0]
             ? {
                 id: interview.employmentContracts[0].id,
@@ -360,6 +359,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
                   issuer: null,
                 }
               : null,
+          // หนังสือส่งตัวเข้าปฏิบัติงานใช้ข้อมูลพนักงานชุดเดียวกับหนังสือเข้าสัมภาษณ์ (refParties มี startDate)
           assignmentLetterDoc: asgRow
             ? {
                 no: asgRow.id,

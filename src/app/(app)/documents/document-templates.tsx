@@ -11,7 +11,7 @@ import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { type AllowanceText, allowancesText, wageUnitShort, wageUnitText } from "@/app/(app)/interviews/wage"
 import { A4Frame, A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
 import { DraftNotice } from "@/components/document/draft-notice"
-import type { SignatureMode } from "@/components/document/print-toolbar"
+import type { SignatureMode } from "@/components/document/signature-mode"
 import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import type { DOCUMENT_TYPES } from "@/lib/menu"
@@ -20,7 +20,15 @@ import { ApplicantApplicationDocument, type ApplicationHeaderBrand } from "./app
 
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number]
 
-/** ดึงข้อมูลพนักงานผู้ลงนามของเอกสารกลุ่มที่ 1 (หากเป็นกลุ่มที่ 2 คืนค่า supported: false) */
+/**
+ * พนักงานผู้ลงนามฝั่งบริษัทของเอกสาร ใช้ตัดสินว่าเอกสารนี้ใส่ลายเซ็นอิเล็กทรอนิกส์ได้ไหม
+ * - กลุ่มที่ 1 (supported: true) = คนที่ลงนามเป็นพนักงานคนเดียวกับที่บันทึกไว้ในระบบจริง
+ *   หนังสือส่งตัว 2 แบบ = ผู้ทำหนังสือ · เอกสารแนบใบสมัคร / หนังสือยินยอม PDPA = ผู้ตรวจรับเอกสาร
+ * - กลุ่มที่ 2 (supported: false) = ลงนามสดเท่านั้น ได้แก่ สัญญา และเอกสารที่ผู้ลงนามในระบบไม่ตรงกับบทบาทบนกระดาษ
+ *   เช่น หนังสือรับเข้าทดลองงาน (ช่อง "ผู้จัดการฝ่ายทรัพยากรบุคคล" แต่ระบบมีแค่ผู้สัมภาษณ์)
+ *   และบันทึกข้อตกลงรักษาความลับ (ข้อความยังไม่ใช่ฉบับจริง ดู TODO(HR) ด้านล่าง)
+ *   ห้ามย้ายเข้ากลุ่ม 1 จนกว่าจะมีข้อมูลผู้ลงนามที่ถูกต้อง: ใส่ลายเซ็นของคนอื่นในช่องที่ไม่ใช่ของเขาไม่ได้
+ */
 export function getDocumentSignerStaff(
   applicant: FullApplicantDocumentData,
   docType: DocumentTypeName,
@@ -59,14 +67,6 @@ export function getDocumentSignerStaff(
         staffId: docCheck?.checkedById ?? null,
         staffName: docCheck?.checkedByName ?? null,
         signatureUrl: docCheck?.checkedBySignatureUrl ?? null,
-      }
-    case "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ":
-    case "หนังสือรับเข้าทดลองงาน":
-      return {
-        supported: true,
-        staffId: interview?.interviewerId ?? null,
-        staffName: interview?.interviewerName ?? null,
-        signatureUrl: interview?.interviewerSignatureUrl ?? null,
       }
     default:
       return {
@@ -199,9 +199,7 @@ export type FullApplicantDocumentData = {
     companyAddress: string | null
     companyPhone: string | null
     companyTaxId: string | null
-    interviewerId: number | null
     interviewerName: string | null
-    interviewerSignatureUrl: string | null
     employmentContract: { id: number; contractDate: Date | null } | null
     interviewReferralDoc: {
       no: number | null
@@ -584,7 +582,12 @@ export function DocumentPreviewSheet({
           </>
         )}
 
-        {/* กลุ่มที่ 2: ลงนามสดเท่านั้น */}
+        {/*
+          กลุ่มที่ 2: ลงนามสดเท่านั้น
+          TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
+          แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+          ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
+        */}
         {docType === "หนังสือให้ความยินยอม" && (
           <>
             <p className="indent-[3em]">
@@ -612,6 +615,12 @@ export function DocumentPreviewSheet({
           </>
         )}
 
+        {/*
+          กลุ่มที่ 2: ลงนามสดเท่านั้น (ข้อความยังไม่ใช่ฉบับจริง ห้ามใส่ลายเซ็นอิเล็กทรอนิกส์)
+          TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
+          แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
+          ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
+        */}
         {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
           <>
             <p className="indent-[3em]">
@@ -645,16 +654,15 @@ export function DocumentPreviewSheet({
             <p className="indent-[3em]">ข้าพเจ้าได้รับทราบรายละเอียดตามหนังสือแจ้งการเก็บข้อมูลส่วนบุคคลฉบับนี้เรียบร้อยแล้ว</p>
             <SignaturePair
               left={{ role: "ผู้รับทราบ / เจ้าของข้อมูล", name: applicant.fullNameTh }}
-              right={{
-                role: "เจ้าหน้าที่คุ้มครองข้อมูล / HR",
-                name: interview?.interviewerName,
-                signatureUrl: activeSignatureUrl,
-                signatureNote: activeSignatureNote,
-              }}
+              right={{ role: "เจ้าหน้าที่คุ้มครองข้อมูล / HR", name: interview?.interviewerName }}
             />
           </>
         )}
 
+        {/*
+          กลุ่มที่ 2: ลงนามสดเท่านั้น ช่องลงนามคือ "ผู้จัดการฝ่ายทรัพยากรบุคคล" แต่ระบบมีแค่ชื่อผู้สัมภาษณ์
+          ใส่ลายเซ็นผู้สัมภาษณ์ในช่องผู้จัดการไม่ได้ (ถ้าต้องการ ต้องเพิ่มข้อมูลผู้จัดการฝ่ายบุคคลก่อน)
+        */}
         {docType === "หนังสือรับเข้าทดลองงาน" && (
           <>
             {!interview && (
@@ -692,12 +700,7 @@ export function DocumentPreviewSheet({
             </p>
             <SignaturePair
               left={{ role: "ผู้รับทราบเงื่อนไขทดลองงาน", name: applicant.fullNameTh }}
-              right={{
-                role: "ผู้จัดการฝ่ายทรัพยากรบุคคล",
-                name: interview?.interviewerName,
-                signatureUrl: activeSignatureUrl,
-                signatureNote: activeSignatureNote,
-              }}
+              right={{ role: "ผู้จัดการฝ่ายทรัพยากรบุคคล", name: interview?.interviewerName }}
             />
           </>
         )}

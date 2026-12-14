@@ -1,9 +1,11 @@
 import { A4Sheet, Blank } from "@/components/document/a4-sheet"
+import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { ReferralInput } from "./schema"
 
+/** พนักงานผู้ทำหนังสือ (id ใช้ลิงก์ไปอัปโหลดลายเซ็นในหน้าพิมพ์) */
 export type LetterIssuer = {
   id?: number
   name: string
@@ -18,8 +20,12 @@ export type LetterIssuer = {
  * - รายละเอียดพนักงานเป็นหัวข้อ + ช่องเส้นประความยาวคงที่ (ไม่ยืดเต็มบรรทัด)
  * - ลงชื่อ: เส้นประ แล้ว (ชื่อ) แล้วตำแหน่ง อยู่ครึ่งขวา
  * - ท้ายกระดาษตัวหนาชิดซ้ายล่าง
+ * - ลายเซ็นอิเล็กทรอนิกส์ (signatureUrl): วางรูปบนเส้นลงชื่อ พร้อมข้อความกำกับว่าใช้กับหนังสือนี้เท่านั้น
  * ไม่มี hook / ไม่ดึงข้อมูลเอง
  *
+ * TODO(HR): ภาพแบบฟอร์มถูกตัดด้านขวา คำที่ขาดเรียบเรียงต่อให้ครบ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
+ *   ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
+ *   - เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
  * TODO(Tech Lead, ขั้น 2): ส่วนบนเว้นที่ไว้สำหรับรูปหัวกระดาษ (company.headerImage) หลังทำ module เก็บไฟล์
  */
 
@@ -35,6 +41,7 @@ export function PlacementLetter({
   signatureNote,
   footer,
   size,
+  isPrint = false,
 }: {
   /** หัวเรื่องกลางหน้า */
   title: string
@@ -55,13 +62,20 @@ export function PlacementLetter({
   /** บรรทัดท้ายกระดาษ (ช่องทางติดต่อฝ่ายบุคคล) */
   footer: React.ReactNode[]
   size?: "fit" | "actual"
+  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const activeSignatureUrl = signatureUrl ?? null
 
   return (
-    /* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */
-    <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
+    <>
+      {!isPrint && (
+        <DraftNotice>
+          ภาพแบบฟอร์มจาก Access ถูกตัดด้านขวาบางบรรทัด ข้อความส่วนที่ขาดเรียบเรียงต่อให้ครบประโยค ต้องเทียบกับหนังสือจริงจาก HR
+        </DraftNotice>
+      )}
+      {/* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */}
+      <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
       <h2 className="mt-[0.4em] text-center text-[1.2em] leading-snug font-bold">{title}</h2>
 
       {/* เว้นที่ระหว่างหัวเรื่องกับเลขที่หนังสือเหมือน Access */}
@@ -119,6 +133,8 @@ export function PlacementLetter({
         <p>ขอแสดงความนับถือ</p>
         <div className="relative mx-auto mt-[5.5em] w-[12em] border-b border-dotted border-current">
           {activeSignatureUrl && (
+            // ใช้ <img> ธรรมดา: ไฟล์ลายเซ็นอยู่หลัง /files (ต้องล็อกอิน เฉพาะ admin/hr) ถ้าใช้ next/image จะถูกเก็บสำเนาใน cache ของตัวย่อรูป
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={activeSignatureUrl}
               alt={`ลายเซ็น ${issuer?.name || "ผู้มีอำนาจลงนาม"}`}
@@ -142,7 +158,8 @@ export function PlacementLetter({
           <p key={i}>{line}</p>
         ))}
       </footer>
-    </A4Sheet>
+      </A4Sheet>
+    </>
   )
 }
 

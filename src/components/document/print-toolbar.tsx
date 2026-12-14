@@ -1,28 +1,27 @@
 "use client"
 
-import { AlertTriangle, FileSignature, PenTool, Printer, X } from "lucide-react"
+import { AlertTriangle, FileSignature, LoaderCircle, PenTool, Printer, X } from "lucide-react"
 import Link from "next/link"
 import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
+import type { SignatureMode } from "@/components/document/signature-mode"
 import { cn } from "@/lib/utils"
 
-export type SignatureMode = "wet" | "electronic"
-
 export type PrintSignatureConfig = {
+  /** โหมดที่เลือกใน URL (?sig=) */
   mode: SignatureMode
   onChangeMode: (mode: SignatureMode) => void
+  /** กำลังโหลดเอกสารตามโหมดใหม่: ห้ามกดพิมพ์ระหว่างนี้ (จะได้ฉบับเดิม) */
+  pending?: boolean
   staffName?: string | null
   staffId?: number | null
   hasSignature: boolean
 }
 
-export function parseSignatureMode(raw: string | undefined): SignatureMode {
-  return raw === "electronic" ? "electronic" : "wet"
-}
-
 /**
  * แถบปุ่มด้านบนหน้าพิมพ์ (ไม่ถูกพิมพ์)
  * autoPrint = เปิดหน้าต่างพิมพ์ให้เองหลังโหลดฟอนต์เสร็จ (ใช้ตอนกดปุ่ม "พิมพ์" จากฟอร์ม)
+ * signature = ปุ่มเลือกลงนามสด / ลายเซ็นอิเล็กทรอนิกส์ (เฉพาะเอกสารที่รองรับ ดู PrintableSignatureShell)
  */
 export function PrintToolbar({
   title,
@@ -52,9 +51,11 @@ export function PrintToolbar({
         <p className="min-w-0 flex-1 truncate font-medium">{title}</p>
 
         {signature && (
-          <div className="flex items-center rounded-lg border bg-muted/50 p-0.5 text-xs">
+          <div role="group" aria-label="รูปแบบลายมือชื่อ" className="flex items-center rounded-lg border bg-muted/50 p-0.5 text-xs">
             <button
               type="button"
+              aria-pressed={signature.mode === "wet"}
+              disabled={signature.pending}
               onClick={() => signature.onChangeMode("wet")}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors",
@@ -68,6 +69,8 @@ export function PrintToolbar({
             </button>
             <button
               type="button"
+              aria-pressed={signature.mode === "electronic"}
+              disabled={signature.pending}
               onClick={() => signature.onChangeMode("electronic")}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors",
@@ -86,8 +89,8 @@ export function PrintToolbar({
           <X />
           ปิด
         </Button>
-        <Button onClick={() => window.print()}>
-          <Printer />
+        <Button onClick={() => window.print()} disabled={signature?.pending}>
+          {signature?.pending ? <LoaderCircle className="animate-spin" /> : <Printer />}
           พิมพ์
         </Button>
       </div>
