@@ -55,23 +55,51 @@ export function Blank({ value, width = 8 }: { value?: string | null; width?: num
       className="mx-[0.2em] inline-block border-b border-dotted border-current px-[0.3em] text-center leading-[1.45] indent-0"
       style={{ minWidth: `${width}em` }}
     >
-      {value || " "}
+      {value || "\u00A0"}
     </span>
   )
 }
 
-/** ช่องลงลายมือชื่อ: ลงชื่อ ......... (บทบาท) และวงเล็บชื่อใต้เส้น */
-export function Signature({ role, name }: { role: string; name?: string | null }) {
+/** ช่องลงลายมือชื่อ: รองรับทั้งลงนามสดและลายเซ็นอิเล็กทรอนิกส์พร้อมข้อความกำกับ */
+export function Signature({
+  role,
+  name,
+  signatureUrl,
+  signatureNote,
+}: {
+  role: string
+  name?: string | null
+  signatureUrl?: string | null
+  signatureNote?: string | null
+}) {
+  const hasElectronicSignature = Boolean(signatureUrl)
+
   return (
     <div className="text-center">
-      <p className="whitespace-nowrap">
+      <p className="relative whitespace-nowrap">
         ลงชื่อ
-        <Blank width={9} />
+        <span className="relative mx-[0.2em] inline-block min-w-[9em] border-b border-dotted border-current px-[0.3em] align-baseline leading-[1.45]">
+          {hasElectronicSignature && signatureUrl && (
+            // ใช้ <img> ธรรมดา: ไฟล์ลายเซ็นอยู่หลัง /files (ต้องล็อกอิน เฉพาะ admin/hr) ถ้าใช้ next/image จะถูกเก็บสำเนาใน cache ของตัวย่อรูป
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={signatureUrl}
+              alt={`ลายเซ็น ${name || role}`}
+              className="pointer-events-none mx-auto -mt-[1.4em] mb-[-0.2em] max-h-[2.6em] w-auto object-contain select-none"
+            />
+          )}
+          {"\u00A0"}
+        </span>
         {role}
       </p>
       <p>
         (<Blank value={name} width={11} />)
       </p>
+      {hasElectronicSignature && signatureNote && (
+        <p className="mt-[0.15em] text-[0.72em] leading-tight text-muted-foreground print:text-current">
+          {signatureNote}
+        </p>
+      )}
     </div>
   )
 }

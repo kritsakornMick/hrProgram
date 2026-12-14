@@ -1,4 +1,4 @@
-import { PlacementLetter } from "./placement-letter"
+import { type LetterIssuer, PlacementLetter } from "./placement-letter"
 import { normalizeReferralPurpose, type ReferralInput, type ReferralPurpose } from "./schema"
 import type { ReferralParties } from "./types"
 
@@ -32,6 +32,7 @@ export function ReferralDocument({
   values,
   parties,
   issuer,
+  signatureUrl,
   size,
   isPrint = false,
 }: {
@@ -41,13 +42,16 @@ export function ReferralDocument({
   /** ใช้เฉพาะท้ายกระดาษ (โทรศัพท์/โทรสารของบริษัท) ยังไม่เลือก = null */
   parties: ReferralParties | null
   /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
-  issuer: { name: string; position: string } | null
+  issuer: LetterIssuer | null
+  /** รูปลายเซ็นอิเล็กทรอนิกส์ของผู้ทำหนังสือ (null = เว้นช่องให้ลงนามสด) */
+  signatureUrl?: string | null
   size?: "fit" | "actual"
   /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const company = parties?.company
   const copy = REFERRAL_COPY[normalizeReferralPurpose(values.purpose)]
+  const activeUrl = signatureUrl ?? null
 
   return (
     <PlacementLetter
@@ -56,6 +60,8 @@ export function ReferralDocument({
       purpose={copy.purpose}
       values={values}
       issuer={issuer}
+      signatureUrl={activeUrl}
+      signatureNote={activeUrl ? `ลายมือชื่ออิเล็กทรอนิกส์ ใช้เพื่อ${copy.title}เท่านั้น` : null}
       footer={["ฝ่ายบุคคล", `โทรศัพท์ : ${company?.phone || "-"}`, `โทรสาร : ${company?.fax || "-"}`]}
       size={size}
       isPrint={isPrint}
