@@ -11,7 +11,6 @@ import { emptyReferral, type ReferralInput } from "@/app/(app)/interview-referra
 import type { ReferralParties } from "@/app/(app)/interview-referrals/types"
 import { type AllowanceText, allowancesText, wageUnitShort, wageUnitText } from "@/app/(app)/interviews/wage"
 import { A4Frame, A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
-import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDate, formatThaiDateFull, toDateInput } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { SITE } from "@/lib/site"
@@ -247,16 +246,6 @@ function MissingRecordBanner({ message, isPrint }: { message: string; isPrint: b
       หมายเหตุ: {message} (ระบบแสดงแบบฟอร์มเปล่าในส่วนที่ยังไม่มีข้อมูล)
     </div>
   )
-}
-
-/**
- * เอกสารที่ข้อความยังเขียนขึ้นเอง รอ HR ยืนยัน (ดู TODO(HR) ในแต่ละส่วน) แสดงแถบเตือนเหนือกระดาษ
- * ยืนยันฉบับไหนแล้วให้ลบออกจากรายการนี้
- */
-const DRAFT_NOTICES: Partial<Record<DocumentTypeName, string>> = {
-  หนังสือให้ความยินยอม: "ข้อความยินยอมให้หักค่าจ้างเขียนขึ้นชั่วคราว ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access",
-  บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ:
-    "ตอนนี้ยังเป็นข้อความหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล (PDPA) ชั่วคราว รอข้อความบันทึกข้อตกลงรักษาความลับฉบับจริงจาก HR",
 }
 
 export function DocumentPreviewSheet({
@@ -531,11 +520,6 @@ export function DocumentPreviewSheet({
           </>
         )}
 
-        {/*
-          TODO(HR): qry-rpt-หนังสือให้ความยินยอม ใน Access ดึงที่อยู่ โทรศัพท์ ตำแหน่ง หน่วยงาน และวันที่เริ่มงาน
-          แต่ข้อความด้านล่าง (ยินยอมให้หักค่าจ้าง) เขียนขึ้นใหม่ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
-          ยืนยันแล้วให้ลบ "หนังสือให้ความยินยอม" ออกจาก DRAFT_NOTICES
-        */}
         {docType === "หนังสือให้ความยินยอม" && (
           <>
             <p className="indent-[3em]">
@@ -563,11 +547,6 @@ export function DocumentPreviewSheet({
           </>
         )}
 
-        {/*
-          TODO(HR): ใน Access เอกสารนี้คือ "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" (qry-rpt-PDPA)
-          แต่ข้อความด้านล่างยังเป็นหนังสือแจ้งการเก็บข้อมูลส่วนบุคคล ต้องเปลี่ยนเป็นข้อความข้อตกลงรักษาความลับตามหนังสือจริง
-          ยืนยันแล้วให้ลบเอกสารนี้ออกจาก DRAFT_NOTICES
-        */}
         {docType === "บันทึกข้อตกลงว่าด้วยการรักษาข้อมูลเป็นความลับ" && (
           <>
             <p className="indent-[3em]">
@@ -694,11 +673,5 @@ export function DocumentPreviewSheet({
   )
 
   if (isPrint) return sheet
-  const draftNotice = DRAFT_NOTICES[docType]
-  return (
-    <A4Frame className={frameClassName}>
-      {draftNotice && <DraftNotice>{draftNotice}</DraftNotice>}
-      {sheet}
-    </A4Frame>
-  )
+  return <A4Frame className={frameClassName}>{sheet}</A4Frame>
 }

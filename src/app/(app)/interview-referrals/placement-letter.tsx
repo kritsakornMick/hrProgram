@@ -1,5 +1,4 @@
 import { A4Sheet, Blank } from "@/components/document/a4-sheet"
-import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -14,9 +13,6 @@ import type { ReferralInput } from "./schema"
  * - ท้ายกระดาษตัวหนาชิดซ้ายล่าง
  * ไม่มี hook / ไม่ดึงข้อมูลเอง
  *
- * TODO(HR): ภาพแบบฟอร์มถูกตัดด้านขวา คำที่ขาดเรียบเรียงต่อให้ครบ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
- *   ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
- *   - เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
  * TODO(Tech Lead, ขั้น 2): ส่วนบนเว้นที่ไว้สำหรับรูปหัวกระดาษ (company.headerImage) หลังทำ module เก็บไฟล์
  */
 
@@ -30,7 +26,6 @@ export function PlacementLetter({
   issuer,
   footer,
   size,
-  isPrint = false,
 }: {
   /** หัวเรื่องกลางหน้า */
   title: string
@@ -47,87 +42,79 @@ export function PlacementLetter({
   /** บรรทัดท้ายกระดาษ (ช่องทางติดต่อฝ่ายบุคคล) */
   footer: React.ReactNode[]
   size?: "fit" | "actual"
-  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   return (
-    <>
-      {!isPrint && (
-        <DraftNotice>
-          ภาพแบบฟอร์มจาก Access ถูกตัดด้านขวาบางบรรทัด ข้อความส่วนที่ขาดเรียบเรียงต่อให้ครบประโยค ต้องเทียบกับหนังสือจริงจาก HR
-        </DraftNotice>
-      )}
-      {/* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */}
-      <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
-        <h2 className="mt-[0.4em] text-center text-[1.2em] leading-snug font-bold">{title}</h2>
+    /* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */
+    <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
+      <h2 className="mt-[0.4em] text-center text-[1.2em] leading-snug font-bold">{title}</h2>
 
-        {/* เว้นที่ระหว่างหัวเรื่องกับเลขที่หนังสือเหมือน Access */}
-        <div className="mt-[7.5em] flex flex-wrap items-baseline justify-between gap-x-[1em]">
-          <p>
-            เลขที่หนังสือ
-            <Blank value={values.letterNo} width={8} />
-          </p>
-          <p>
-            วันที่
-            <Blank value={formatThaiDateFull(values.documentDate)} width={10} />
-          </p>
-        </div>
-        <Row label="เรื่อง">{subject}</Row>
-        <Row label="เรียน">
-          <Field value={values.addressedTo} width={16} />
-        </Row>
-
-        {/* ย่อหน้าแรกเริ่มที่คอลัมน์ค่า (ตรงกับช่อง "เรียน") */}
-        <div className="pl-[3em]">
-          <p>
-            <Field value={values.companyName} width={13} /> มีความประสงค์ขอจัดส่งพนักงาน {purpose} ตำแหน่ง
-          </p>
-          <p>
-            <Field value={values.position} width={10} /> ประจำที่หน่วยงาน <Field value={values.customerName} width={10} />{" "}
-            {detailsLine3 ? "โดยมีรายละเอียด" : "โดยมีรายละเอียดดังนี้"}
-          </p>
-          {detailsLine3 && <p>{detailsLine3}</p>}
-        </div>
-
-        <dl className="mt-[1.2em] grid grid-cols-[9.5em_minmax(0,1fr)] pl-[2.5em]">
-          <Detail label="ชื่อ" value={values.employeeName} width={13} />
-          <Detail label="ที่อยู่" value={values.employeeAddress} width={22} />
-          <Detail
-            label="เลขที่บัตรประชาชน"
-            value={values.employeeNationalId ? formatNationalId(values.employeeNationalId) : ""}
-            width={9}
-          />
-          <Detail label="อายุ" value={values.employeeAge ? `${values.employeeAge} ปี` : ""} width={9} />
-          <Detail label="วุฒิการศึกษา" value={values.educationLevel} width={9} />
-          <Detail label="หมายเลขโทรศัพท์" value={values.employeePhone} width={9} />
-        </dl>
-
-        {/* [ระเบียบ] และส่วนท้ายที่ถูกตัด */}
-        <p className="mt-[1.5em] indent-[2em]">
-          ทั้งนี้พนักงานได้รับทราบและเข้าใจ ในหน้าที่ตามตำแหน่งงาน รวมถึงกฎระเบียบของทางบริษัทฯ เป็นที่เรียบร้อยแล้ว
-          {acknowledgementTail}
+      {/* เว้นที่ระหว่างหัวเรื่องกับเลขที่หนังสือเหมือน Access */}
+      <div className="mt-[7.5em] flex flex-wrap items-baseline justify-between gap-x-[1em]">
+        <p>
+          เลขที่หนังสือ
+          <Blank value={values.letterNo} width={8} />
         </p>
+        <p>
+          วันที่
+          <Blank value={formatThaiDateFull(values.documentDate)} width={10} />
+        </p>
+      </div>
+      <Row label="เรื่อง">{subject}</Row>
+      <Row label="เรียน">
+        <Field value={values.addressedTo} width={16} />
+      </Row>
 
-        {/* [รดพิจารณา] */}
-        <p className="mt-[1.5em] indent-[2em]">จึงเรียนมาเพื่อโปรดพิจารณา</p>
+      {/* ย่อหน้าแรกเริ่มที่คอลัมน์ค่า (ตรงกับช่อง "เรียน") */}
+      <div className="pl-[3em]">
+        <p>
+          <Field value={values.companyName} width={13} /> มีความประสงค์ขอจัดส่งพนักงาน {purpose} ตำแหน่ง
+        </p>
+        <p>
+          <Field value={values.position} width={10} /> ประจำที่หน่วยงาน <Field value={values.customerName} width={10} />{" "}
+          {detailsLine3 ? "โดยมีรายละเอียด" : "โดยมีรายละเอียดดังนี้"}
+        </p>
+        {detailsLine3 && <p>{detailsLine3}</p>}
+      </div>
 
-        {/* [ขอ]แสดงความนับ[ถือ] / เส้นลงชื่อ / (ชื่อ) / ตำแหน่ง */}
-        <div className="mt-[2.5em] ml-auto w-[48%] text-center">
-          <p>ขอแสดงความนับถือ</p>
-          <div className="mx-auto mt-[6em] w-[12em] border-b border-dotted border-current" />
-          <p>
-            (<span className="inline-block min-w-[10em] px-[0.3em]">{issuer?.name || " "}</span>)
-          </p>
-          <p>{issuer?.position || " "}</p>
-        </div>
+      <dl className="mt-[1.2em] grid grid-cols-[9.5em_minmax(0,1fr)] pl-[2.5em]">
+        <Detail label="ชื่อ" value={values.employeeName} width={13} />
+        <Detail label="ที่อยู่" value={values.employeeAddress} width={22} />
+        <Detail
+          label="เลขที่บัตรประชาชน"
+          value={values.employeeNationalId ? formatNationalId(values.employeeNationalId) : ""}
+          width={9}
+        />
+        <Detail label="อายุ" value={values.employeeAge ? `${values.employeeAge} ปี` : ""} width={9} />
+        <Detail label="วุฒิการศึกษา" value={values.educationLevel} width={9} />
+        <Detail label="หมายเลขโทรศัพท์" value={values.employeePhone} width={9} />
+      </dl>
 
-        <footer className="mt-auto pt-[2em] text-[0.9em] leading-snug font-bold">
-          {footer.map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
-        </footer>
-      </A4Sheet>
-    </>
+      {/* [ระเบียบ] และส่วนท้ายที่ถูกตัด */}
+      <p className="mt-[1.5em] indent-[2em]">
+        ทั้งนี้พนักงานได้รับทราบและเข้าใจ ในหน้าที่ตามตำแหน่งงาน รวมถึงกฎระเบียบของทางบริษัทฯ เป็นที่เรียบร้อยแล้ว
+        {acknowledgementTail}
+      </p>
+
+      {/* [รดพิจารณา] */}
+      <p className="mt-[1.5em] indent-[2em]">จึงเรียนมาเพื่อโปรดพิจารณา</p>
+
+      {/* [ขอ]แสดงความนับ[ถือ] / เส้นลงชื่อ / (ชื่อ) / ตำแหน่ง */}
+      <div className="mt-[2.5em] ml-auto w-[48%] text-center">
+        <p>ขอแสดงความนับถือ</p>
+        <div className="mx-auto mt-[6em] w-[12em] border-b border-dotted border-current" />
+        <p>
+          (<span className="inline-block min-w-[10em] px-[0.3em]">{issuer?.name || " "}</span>)
+        </p>
+        <p>{issuer?.position || " "}</p>
+      </div>
+
+      <footer className="mt-auto pt-[2em] text-[0.9em] leading-snug font-bold">
+        {footer.map((line, i) => (
+          <p key={i}>{line}</p>
+        ))}
+      </footer>
+    </A4Sheet>
   )
 }
 
