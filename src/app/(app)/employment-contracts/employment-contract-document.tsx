@@ -1,5 +1,4 @@
 import { A4Sheet, Blank, DocTitle, Signature } from "@/components/document/a4-sheet"
-import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { ageText, bahtText, formatNationalId } from "@/lib/format"
 import { type AllowanceText, allowancesText, wageUnitText } from "@/app/(app)/interviews/wage"
@@ -8,8 +7,6 @@ import { type AllowanceText, allowancesText, wageUnitText } from "@/app/(app)/in
  * สัญญาจ้างงาน (1 หน้า A4) ตามแบบฟอร์ม rpt-สัญญาจ้างงาน ใน Access ที่ HR ส่งมา
  * ใช้ในหน้า /documents (แบบ "สัญญาจ้างงาน") ทั้งตัวอย่างบนจอและหน้าพิมพ์ ไม่มี hook รับข้อมูลทาง props
  *
- * TODO(HR): ภาพแบบฟอร์มที่ได้มาถูกตัดด้านขวาหลายบรรทัด ข้อความในวงเล็บ [ ] ของ comment แต่ละข้อเรียบเรียงต่อให้ครบประโยค
- *   ต้องเทียบกับสัญญาฉบับจริงที่พิมพ์จาก Access ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
  * TODO(Tech Lead): ชื่อผู้มีอำนาจลงนามของบริษัท (กรรมการผู้จัดการ) ยังไม่มีช่องในตาราง company
  *   ตอนนี้เว้นเส้นให้เขียนมือ ห้ามใส่ชื่อจริงในโค้ด ถ้าต้องการพิมพ์ชื่อให้เพิ่มช่องในตาราง company
  * - ค่าจ้างเป็นตัวอักษรใช้ bahtText แทน BahtText ของ Access (ในฟอร์ม Access เดิมขึ้น #Error)
@@ -40,11 +37,9 @@ export type EmploymentContractDocData = {
 export function EmploymentContractDocument({
   data,
   size,
-  isPrint = false,
 }: {
   data: EmploymentContractDocData
   size?: "fit" | "actual"
-  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const contractDateInput = data.contractDate ? data.contractDate.toISOString().slice(0, 10) : ""
@@ -53,15 +48,9 @@ export function EmploymentContractDocument({
   const q = (text: string) => <strong>“{text}”</strong>
 
   return (
-    <>
-      {!isPrint && (
-        <DraftNotice>
-          แบบฟอร์มที่ได้มาถูกตัดด้านขวาบางบรรทัด ข้อความส่วนที่ขาดเรียบเรียงต่อให้ครบประโยค ต้องเทียบกับสัญญาจ้างฉบับจริงจาก Access ก่อนให้ลงนาม
-        </DraftNotice>
-      )}
-      <A4Sheet size={size}>
-        {/* ตัวอักษรและระยะบรรทัดเล็กกว่าเอกสารอื่น ให้จบใน 1 หน้า A4 เหมือนแบบฟอร์ม Access */}
-        <div className="text-[0.82em] leading-[1.5]">
+    <A4Sheet size={size}>
+      {/* ตัวอักษรและระยะบรรทัดเล็กกว่าเอกสารอื่น ให้จบใน 1 หน้า A4 เหมือนแบบฟอร์ม Access */}
+      <div className="text-[0.82em] leading-[1.5]">
         <p className="text-right text-[0.9em] font-bold">ลับเฉพาะ</p>
         <DocTitle>สัญญาจ้างงาน</DocTitle>
 
@@ -171,8 +160,7 @@ export function EmploymentContractDocument({
         <p className="mt-[1.5em] border-t border-current pt-[0.4em] text-center text-[0.8em]">
           หมายเหตุ เป็นเอกสารลับเฉพาะ ห้ามมิให้ผู้ใดนำไปเปิดเผยแก่บุคคลอื่นเป็นอันขาด ถือเป็นความผิดทางวินัย
         </p>
-        </div>
-      </A4Sheet>
-    </>
+      </div>
+    </A4Sheet>
   )
 }

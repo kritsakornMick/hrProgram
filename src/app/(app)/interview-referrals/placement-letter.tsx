@@ -1,5 +1,4 @@
 import { A4Sheet, Blank } from "@/components/document/a4-sheet"
-import { DraftNotice } from "@/components/document/draft-notice"
 import { formatThaiDateFull } from "@/lib/dates"
 import { formatNationalId } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -23,9 +22,7 @@ export type LetterIssuer = {
  * - ลายเซ็นอิเล็กทรอนิกส์ (signatureUrl): วางรูปบนเส้นลงชื่อ พร้อมข้อความกำกับว่าใช้กับหนังสือนี้เท่านั้น
  * ไม่มี hook / ไม่ดึงข้อมูลเอง
  *
- * TODO(HR): ภาพแบบฟอร์มถูกตัดด้านขวา คำที่ขาดเรียบเรียงต่อให้ครบ ต้องเทียบกับหนังสือจริงที่พิมพ์จาก Access
- *   ยืนยันแล้วให้ลบ <DraftNotice> ด้านล่าง
- *   - เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
+ * หมายเหตุ: เลขที่หนังสือใน Access จัดรูปแบบเป็น "xx-xx-####" ตอนนี้พิมพ์ตามที่กรอกในช่อง "เลขที่หนังสือ"
  * TODO(Tech Lead, ขั้น 2): ส่วนบนเว้นที่ไว้สำหรับรูปหัวกระดาษ (company.headerImage) หลังทำ module เก็บไฟล์
  */
 
@@ -41,7 +38,6 @@ export function PlacementLetter({
   signatureNote,
   footer,
   size,
-  isPrint = false,
 }: {
   /** หัวเรื่องกลางหน้า */
   title: string
@@ -62,18 +58,13 @@ export function PlacementLetter({
   /** บรรทัดท้ายกระดาษ (ช่องทางติดต่อฝ่ายบุคคล) */
   footer: React.ReactNode[]
   size?: "fit" | "actual"
-  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
+  /** ไม่ใช้แล้ว (เดิมใช้ซ่อนแถบเตือน "ร่าง" ซึ่ง HR ยืนยันข้อความแล้ว) เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม */
   isPrint?: boolean
 }) {
   const activeSignatureUrl = signatureUrl ?? null
 
   return (
     <>
-      {!isPrint && (
-        <DraftNotice>
-          ภาพแบบฟอร์มจาก Access ถูกตัดด้านขวาบางบรรทัด ข้อความส่วนที่ขาดเรียบเรียงต่อให้ครบประโยค ต้องเทียบกับหนังสือจริงจาก HR
-        </DraftNotice>
-      )}
       {/* ขอบขวาแคบกว่าเอกสารอื่น (~12 มม.) เหมือน Access บรรทัดยาวจึงไม่ตัดขึ้นบรรทัดใหม่ */}
       <A4Sheet size={size} className="flex flex-col pr-[calc(var(--mm)*12)] pl-[calc(var(--mm)*22)]">
       <h2 className="mt-[0.4em] text-center text-[1.2em] leading-snug font-bold">{title}</h2>
