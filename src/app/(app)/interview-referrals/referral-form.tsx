@@ -25,6 +25,7 @@ import { createReferral, loadReferralParties, updateReferral } from "./actions"
 import { ReferralDocument } from "./referral-document"
 import {
   emptyReferral,
+  REFERRAL_PURPOSE_OPTIONS,
   referralPartyFields,
   referralSchema,
   type ReferralInput,
@@ -42,11 +43,6 @@ type Props = {
   initialParties: ReferralParties | null
 }
 
-/**
- * ฟอร์มหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์
- * ซ้าย = ช่องกรอก, ขวา = ตัวอย่างกระดาษ A4 ที่เปลี่ยนตามทันที (จอเล็กสลับดูด้วยแท็บ)
- * พิมพ์ได้หลังบันทึกแล้วเท่านั้น (เอกสารที่พิมพ์ต้องตรงกับที่เก็บในระบบ)
- */
 export function ReferralForm({ recordId, defaultValues, interviewOptions, staffOptions, initialParties }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -56,8 +52,6 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   const values = { ...emptyReferral, ...useWatch({ control }) }
   const { isDirty } = form.formState
 
-  // ข้อมูลพนักงานจากใบสมัคร: โหลดเมื่อเปลี่ยนการสัมภาษณ์ แล้วเติมลงช่องในฟอร์ม (แก้ต่อได้)
-  // หน้าแก้ไขเปิดมาด้วยการสัมภาษณ์เดิม ไม่โหลดซ้ำ จึงไม่ทับค่าที่บันทึกไว้
   const [loadedParties, setLoadedParties] = useState(initialParties)
   const parties = loadedParties && String(loadedParties.interviewId) === values.interviewId ? loadedParties : null
   const loadingParties = values.interviewId !== "" && !parties
@@ -94,7 +88,6 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
       }
       toast.success(result.message)
       form.reset(data)
-      // ใบใหม่: ไปหน้าแก้ไขของลำดับที่ที่ได้ จะได้กดพิมพ์ต่อได้เลย
       if (!recordId && result.data && "id" in result.data) router.replace(`/interview-referrals/${result.data.id}/edit`)
     })
   }
@@ -102,12 +95,12 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   const canPrint = Boolean(recordId) && !isDirty
 
   return (
-    <form method="post"
+    <form
+      method="post"
       onSubmit={form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))}
       noValidate
       className="space-y-4"
     >
-      {/* จอเล็ก: สลับระหว่างฟอร์มกับตัวอย่าง */}
       <div role="tablist" aria-label="มุมมอง" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 xl:hidden">
         {(
           [
@@ -136,6 +129,13 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
         {/* ---------- ซ้าย: ฟอร์ม ---------- */}
         <div className={cn("min-w-0 space-y-4", view === "preview" && "hidden xl:block")}>
           <FormSection icon={Send} title="หนังสือส่งตัว" contentClassName="space-y-4">
+            <SelectField
+              control={control}
+              name="purpose"
+              label="ประเภทหนังสือ"
+              required
+              options={REFERRAL_PURPOSE_OPTIONS}
+            />
             <SearchSelectField
               control={control}
               name="interviewId"
@@ -233,7 +233,6 @@ export function ReferralForm({ recordId, defaultValues, interviewOptions, staffO
   )
 }
 
-/** ปุ่มพิมพ์: เปิดหน้าพิมพ์ (ข้อมูลที่บันทึกแล้ว) ในแท็บใหม่ และเปิดหน้าต่างพิมพ์ให้เอง */
 function PrintButton({ recordId, enabled }: { recordId?: number; enabled: boolean }) {
   if (!recordId || !enabled) {
     return (
@@ -246,7 +245,6 @@ function PrintButton({ recordId, enabled }: { recordId?: number; enabled: boolea
   return (
     <Link
       href={`/interview-referrals/${recordId}/print?auto=1`}
-      // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด ถ้า prefetch จะนับว่าพิมพ์ทั้งที่ยังไม่ได้กด
       prefetch={false}
       target="_blank"
       rel="noopener"
@@ -258,7 +256,6 @@ function PrintButton({ recordId, enabled }: { recordId?: number; enabled: boolea
   )
 }
 
-/** บอกที่มาของข้อมูลพนักงาน และแสดงสถานะตอนกำลังดึงจากใบสมัคร */
 function PartiesNote({ loading }: { loading: boolean }) {
   if (loading) {
     return (

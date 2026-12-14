@@ -15,14 +15,10 @@ import { canEditMenu } from "@/lib/permissions"
 import { requireMenuPage } from "@/lib/session"
 import { deleteReferral } from "./actions"
 import { REFERRAL_EDITORS } from "./permissions"
+import { normalizeReferralPurpose, REFERRAL_PURPOSE_LABELS } from "./schema"
 
-export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์" }
+export const metadata: Metadata = { title: "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ" }
 
-/**
- * หน้ารายการหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (#9)
- * - ค้นหาด้วยชื่อพนักงาน หน่วยงาน เรียน หรือเลขที่หนังสือ (?q=) แบ่งหน้าละ 20 (?page=)
- * - admin/hr เพิ่ม/แก้/ลบ/พิมพ์ได้ viewer ดูรายการอย่างเดียว
- */
 export default async function InterviewReferralsPage({ searchParams }: PageProps<"/interview-referrals">) {
   const user = await requireMenuPage("/interview-referrals")
   const canEdit = canEditMenu(user, REFERRAL_EDITORS, "/interview-referrals")
@@ -51,6 +47,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
     take: PAGE_SIZE,
     select: {
       id: true,
+      purpose: true,
       letterNo: true,
       documentDate: true,
       addressedTo: true,
@@ -71,8 +68,8 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
     <>
       <PageHeader
         icon={Send}
-        title="หนังสือส่งตัวเพื่อเข้าสัมภาษณ์"
-        description="หนังสือขอจัดส่งพนักงานไปสัมภาษณ์ที่หน่วยงานลูกค้า"
+        title="หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ"
+        description="หนังสือขอจัดส่งพนักงานไปสัมภาษณ์และทดสอบที่หน่วยงานลูกค้า"
         actions={
           canEdit && (
             <Link href="/interview-referrals/new" className={buttonVariants()}>
@@ -101,6 +98,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
               <TableRow>
                 <TableHead className="w-12">ลำดับ</TableHead>
                 <TableHead className="hidden md:table-cell">วันที่ทำหนังสือ</TableHead>
+                <TableHead className="hidden sm:table-cell">ประเภท</TableHead>
                 <TableHead className="min-w-32">พนักงาน</TableHead>
                 <TableHead className="hidden lg:table-cell">หน่วยงาน / ตำแหน่ง</TableHead>
                 <TableHead className="hidden xl:table-cell">เรียน</TableHead>
@@ -110,7 +108,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
             <TableBody>
               {records.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center whitespace-normal text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center whitespace-normal text-muted-foreground">
                     {query ? `ไม่พบหนังสือที่ตรงกับ “${query}”` : "ยังไม่มีหนังสือส่งตัว"}
                   </TableCell>
                 </TableRow>
@@ -119,6 +117,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                 const name = r.interview.documentCheck.applicant.fullNameTh
                 const customer = r.interview.customer?.name
                 const position = r.interview.position
+                const purposeLabel = REFERRAL_PURPOSE_LABELS[normalizeReferralPurpose(r.purpose)]
                 return (
                   <TableRow key={r.id}>
                     <TableCell className="font-medium">{r.id}</TableCell>
@@ -126,6 +125,7 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                       {formatThaiDate(r.documentDate)}
                       {r.letterNo && <div className="text-xs text-muted-foreground">ที่ {r.letterNo}</div>}
                     </TableCell>
+                    <TableCell className="hidden whitespace-normal sm:table-cell">{purposeLabel}</TableCell>
                     <TableCell className="whitespace-normal">
                       {canEdit ? (
                         <Link href={`/interview-referrals/${r.id}/edit`} className="font-medium hover:text-primary hover:underline">
@@ -134,8 +134,8 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                       ) : (
                         <span className="font-medium">{name}</span>
                       )}
-                      {/* จอเล็กซ่อนคอลัมน์ จึงแสดงข้อมูลใต้ชื่อแทน */}
                       <div className="text-xs text-muted-foreground">
+                        <span className="sm:hidden">{purposeLabel} · </span>
                         <span className="md:hidden">{formatThaiDate(r.documentDate)}</span>
                         {customer && <span className="lg:hidden"> · {customer}</span>}
                         {r.addressedTo && <span className="xl:hidden"> · เรียน {r.addressedTo}</span>}
@@ -151,7 +151,6 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                         <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                           <Link
                             href={`/interview-referrals/${r.id}/print`}
-                            // ห้าม prefetch: หน้าพิมพ์บันทึก audit "export" ตอนเปิด
                             prefetch={false}
                             target="_blank"
                             className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
@@ -166,7 +165,12 @@ export default async function InterviewReferralsPage({ searchParams }: PageProps
                           >
                             <Pencil />
                           </Link>
-                          <DeleteButton action={deleteReferral.bind(null, r.id)} title="ลบหนังสือส่งตัว" subject={`หนังสือลำดับที่ ${r.id} ของ “${name}”`} ariaLabel={`ลบหนังสือลำดับที่ ${r.id}`} />
+                          <DeleteButton
+                            action={deleteReferral.bind(null, r.id)}
+                            title="ลบหนังสือส่งตัว"
+                            subject={`หนังสือลำดับที่ ${r.id} ของ “${name}”`}
+                            ariaLabel={`ลบหนังสือลำดับที่ ${r.id}`}
+                          />
                         </div>
                       </TableCell>
                     )}

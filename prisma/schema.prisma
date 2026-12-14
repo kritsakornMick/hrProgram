@@ -54,37 +54,37 @@ model Company {
 
 /// หน่วยงานลูกค้า / สัญญางาน (tbl-customer 1)
 model Customer {
-  id                Int       @id @default(autoincrement())
+  id               Int       @id @default(autoincrement())
   /// สถานะ
-  status            String?
+  status           String?
   /// ชื่อหน่วยงาน
-  name              String
+  name             String
   /// ชื่องาน
-  jobName           String?
+  jobName          String?
   /// ที่อยู่หน่วยงาน
-  address           String?
+  address          String?
   /// โทรศัพท์หน่วยงาน
-  phone             String?
+  phone            String?
   /// อีเมล์หน่วยงาน
-  email             String?
+  email            String?
   /// ภายใต้บริษัท
-  companyId         Int?
+  companyId        Int?
   /// วันเริ่มงาน
-  startDate         DateTime? @db.Date
+  startDate        DateTime? @db.Date
   /// วันสิ้นสุดงาน
-  endDate           DateTime? @db.Date
+  endDate          DateTime? @db.Date
   /// มูลค่าของงาน (บาท)
-  contractValue     Decimal?  @db.Decimal(14, 2)
+  contractValue    Decimal?  @db.Decimal(14, 2)
   /// ค่าปรับต่อวัน (บาท)
-  dailyPenalty      Decimal?  @db.Decimal(12, 2)
+  dailyPenalty     Decimal?  @db.Decimal(12, 2)
   /// จำนวนพนักงาน (คน)
-  headcount         Int?
+  headcount        Int?
   /// พนักงานสำรอง (คน)
-  reserveHeadcount  Int?
+  reserveHeadcount Int?
   /// หมายเหตุ
-  note              String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  note             String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   company    Company?          @relation(fields: [companyId], references: [id])
   contacts   CustomerContact[]
@@ -182,148 +182,148 @@ model Staff {
 
 /// ใบสมัครงาน (tbl-ใบสมัครงาน)
 model Applicant {
-  id                       Int       @id @default(autoincrement())
+  id             Int      @id @default(autoincrement())
   /// บันทึกร่าง (ยังกรอกช่องบังคับไม่ครบ) กด "บันทึกใบสมัคร" แล้วเป็น false
-  isDraft                  Boolean   @default(false)
+  isDraft        Boolean  @default(false)
   /// วันที่สมัคร
-  appliedAt                DateTime  @default(now()) @db.Date
+  appliedAt      DateTime @default(now()) @db.Date
   /// ตำแหน่งงาน
-  position                 String?
+  position       String?
   /// เงินเดือนที่ต้องการ
-  expectedSalary           Decimal?  @db.Decimal(12, 2)
+  expectedSalary Decimal? @db.Decimal(12, 2)
 
   // --- ข้อมูลส่วนตัว ---
   /// คำนำหน้า-ชื่อ-สกุล (ไทย)
-  fullNameTh               String
+  fullNameTh             String
   /// คำนำหน้า-ชื่อ-สกุล (eng)
-  fullNameEn               String?
+  fullNameEn             String?
   /// เลขบัตรประชาชน 13 หลัก (ห้ามซ้ำ, ว่างได้หลายใบ)
-  nationalId               String?   @unique
+  nationalId             String?   @unique
   /// สำเนาบัตรประชาชน (path ในพื้นที่เก็บไฟล์ส่วนตัว)
-  idCardFilePath           String?
+  idCardFilePath         String?
   /// เรซูเม่ (path ในพื้นที่เก็บไฟล์ส่วนตัว)
-  resumeFilePath           String?
+  resumeFilePath         String?
   /// รูปถ่ายผู้สมัคร (path ในพื้นที่เก็บไฟล์ส่วนตัว)
-  applicantPhotoFilePath   String?
+  applicantPhotoFilePath String?
   /// วันที่ออกบัตร
-  idCardIssuedAt           DateTime? @db.Date
+  idCardIssuedAt         DateTime? @db.Date
   /// วันที่บัตรหมดอายุ
-  idCardExpiresAt          DateTime? @db.Date
+  idCardExpiresAt        DateTime? @db.Date
   /// วันเกิด
-  birthDate                DateTime? @db.Date
+  birthDate              DateTime? @db.Date
   /// น้ำหนัก (กก)
-  weightKg                 Decimal?  @db.Decimal(5, 1)
+  weightKg               Decimal?  @db.Decimal(5, 1)
   /// ส่วนสูง (ซม)
-  heightCm                 Decimal?  @db.Decimal(5, 1)
+  heightCm               Decimal?  @db.Decimal(5, 1)
   /// เชื้อชาติ
-  ethnicity                String?
+  ethnicity              String?
   /// สัญชาติ
-  nationality              String?
+  nationality            String?
   /// ศาสนา
-  religion                 String?
+  religion               String?
 
   // --- ที่อยู่และการติดต่อ ---
   /// เลขที่
-  addressNo                String?
+  addressNo      String?
   /// หมู่ที่
-  moo                      String?
+  moo            String?
   /// ถนน
-  road                     String?
+  road           String?
   /// ตำบล-แขวง
-  subdistrict              String?
+  subdistrict    String?
   /// อำเภอ-เขต
-  district                 String?
+  district       String?
   /// จังหวัด
-  province                 String?
+  province       String?
   /// ที่อยู่ที่ติดต่อได้ตามใบสมัคร
-  currentAddress           String?
+  currentAddress String?
   /// โทรศัพท์บ้าน
-  homePhone                String?
+  homePhone      String?
   /// โทรศัพท์มือถือ
-  mobilePhone              String?
+  mobilePhone    String?
   /// ปัจจุบันพักอยู่กับ
-  livingWith               String?
+  livingWith     String?
   /// โทรศัพท์ที่พัก
-  residencePhone           String?
+  residencePhone String?
 
   // --- ครอบครัว ---
   /// ชื่อบิดา
-  fatherName               String?
+  fatherName       String?
   /// บิดาอาชีพ
-  fatherOccupation         String?
+  fatherOccupation String?
   /// ชื่อมารดา
-  motherName               String?
+  motherName       String?
   /// มารดาอาชีพ
-  motherOccupation         String?
+  motherOccupation String?
   /// จำนวนพี่น้อง (คน)
-  siblingsCount            Int?
+  siblingsCount    Int?
   /// เป็นคนที่
-  birthOrder               Int?
+  birthOrder       Int?
   /// สถานภาพ
-  maritalStatus            String?
+  maritalStatus    String?
   /// ชื่อคู่สมรส
-  spouseName               String?
+  spouseName       String?
   /// โทรศัพท์คู่สมรส
-  spousePhone              String?
+  spousePhone      String?
   /// จำนวนบุตร (คน)
-  childrenCount            Int?
+  childrenCount    Int?
   /// ตั้งครรภ์
-  isPregnant               Boolean   @default(false)
+  isPregnant       Boolean @default(false)
   /// ตั้งครรภ์กี่เดือน
-  pregnancyMonths          Int?
+  pregnancyMonths  Int?
   /// ราชการทหาร
-  militaryStatus           String?
+  militaryStatus   String?
 
   // --- การศึกษาและความสามารถ ---
   /// ระดับการศึกษา
-  educationLevel           String?
+  educationLevel       String?
   /// ชื่อสถานศึกษา (สุดท้าย)
-  lastInstitution          String?
+  lastInstitution      String?
   /// ตั้งอยู่ในจังหวัด
-  institutionProvince      String?
+  institutionProvince  String?
   /// เกรดเฉลี่ย
-  gpa                      Decimal?  @db.Decimal(3, 2)
+  gpa                  Decimal?  @db.Decimal(3, 2)
   /// สาขาวิชา
-  major                    String?
+  major                String?
   /// ปีที่สำเร็จ (พ.ศ.)
-  graduationYear           String?
+  graduationYear       String?
   /// ความสามารถด้านภาษา
-  languageSkills           String?
+  languageSkills       String?
   /// พูดอ่านเขียน (ระบุ)
-  languageDetail           String?
+  languageDetail       String?
   /// พิมพ์ดีดไทย (คำ/นาที)
-  thaiTypingWpm            Int?
+  thaiTypingWpm        Int?
   /// พิมพ์ดีด eng (คำ/นาที)
-  englishTypingWpm         Int?
-  canUseWord               Boolean   @default(false)
-  canUseExcel              Boolean   @default(false)
-  canUsePowerpoint         Boolean   @default(false)
+  englishTypingWpm     Int?
+  canUseWord           Boolean   @default(false)
+  canUseExcel          Boolean   @default(false)
+  canUsePowerpoint     Boolean   @default(false)
   /// คอมพิวเตอร์ อื่นๆ
-  otherComputerSkills      String?
+  otherComputerSkills  String?
   /// ความสามารถพิเศษอื่นๆ นอกเหนือจากคอมพิวเตอร์
-  otherSkills              String?
+  otherSkills          String?
   /// ใบขับขี่มอเตอร์ไซต์
-  hasMotorcycleLicense     Boolean   @default(false)
+  hasMotorcycleLicense Boolean   @default(false)
   /// ใบขับขี่รถยนต์
-  hasCarLicense            Boolean   @default(false)
+  hasCarLicense        Boolean   @default(false)
   /// ชนิดใบขับขี่รถยนต์
-  carLicenseType           String?
+  carLicenseType       String?
   /// วันที่ออกใบขับขี่
-  licenseIssuedAt          DateTime? @db.Date
+  licenseIssuedAt      DateTime? @db.Date
   /// วันที่ใบขับขี่หมดอายุ
-  licenseExpiresAt         DateTime? @db.Date
+  licenseExpiresAt     DateTime? @db.Date
 
   // --- ประวัติการทำงาน ---
   /// ชื่อหน่วยงานที่ทำงานล่าสุด
-  lastEmployer             String?
+  lastEmployer     String?
   /// ตำแหน่งงานล่าสุด
-  lastPosition             String?
+  lastPosition     String?
   /// เงินเดือนสุดท้าย (บาท)
-  lastSalary               Decimal?  @db.Decimal(12, 2)
+  lastSalary       Decimal? @db.Decimal(12, 2)
   /// ระยะเวลาทำงาน (ปี)
-  lastWorkDuration         String?
+  lastWorkDuration String?
   /// สาเหตุที่ออก
-  leavingReason            String?
+  leavingReason    String?
 
   // --- อื่นๆ ---
   /// กรณีฉุกเฉินติดต่อ
@@ -351,8 +351,8 @@ model Applicant {
   /// วันที่ลงลายมือชื่อ
   signatureDate            DateTime? @db.Date
 
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   documentChecks DocumentCheck[]
 
@@ -400,14 +400,14 @@ model DocumentCheck {
 
 /// ประเภทไฟล์แนบ (ช่องแนบไฟล์ 8 ช่องใน Access)
 enum AttachmentKind {
-  PHOTO              // แนบรูปถ่าย
-  ID_CARD            // แนบสำเนาบัตร
+  PHOTO // แนบรูปถ่าย
+  ID_CARD // แนบสำเนาบัตร
   HOUSE_REGISTRATION // แนบทะเบียนบ้าน
-  EDUCATION_CERT     // แนบสำเนาวุฒิ
-  CAR_LICENSE        // แนบใบขับขี่รถยนต์
+  EDUCATION_CERT // แนบสำเนาวุฒิ
+  CAR_LICENSE // แนบใบขับขี่รถยนต์
   MOTORCYCLE_LICENSE // แนบใบขับขี่มอเตอร์ไซต์
-  DISABILITY_CARD    // แนบบัตรคนพิการ
-  MILITARY_DOC       // แนบเอกสารทหาร
+  DISABILITY_CARD // แนบบัตรคนพิการ
+  MILITARY_DOC // แนบเอกสารทหาร
   OTHER
 }
 
@@ -471,15 +471,15 @@ model Interview {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  documentCheck          DocumentCheck                  @relation(fields: [documentCheckId], references: [id], onDelete: Cascade)
-  customer               Customer?                      @relation(fields: [customerId], references: [id])
-  staff                  Staff?                         @relation(fields: [staffId], references: [id])
-  employmentContracts    EmploymentContract[]
-  backgroundChecks       BackgroundCheckAuthorization[]
-  interviewReferrals     InterviewReferralLetter[]
-  assignmentLetters      AssignmentLetter[]
-  guaranteeContracts     GuaranteeContract[]
-  allowances             InterviewAllowance[]
+  documentCheck       DocumentCheck                  @relation(fields: [documentCheckId], references: [id], onDelete: Cascade)
+  customer            Customer?                      @relation(fields: [customerId], references: [id])
+  staff               Staff?                         @relation(fields: [staffId], references: [id])
+  employmentContracts EmploymentContract[]
+  backgroundChecks    BackgroundCheckAuthorization[]
+  interviewReferrals  InterviewReferralLetter[]
+  assignmentLetters   AssignmentLetter[]
+  guaranteeContracts  GuaranteeContract[]
+  allowances          InterviewAllowance[]
 
   @@index([documentCheckId])
   @@index([customerId])
@@ -590,16 +590,17 @@ model BackgroundCheckAuthorization {
 
 /// หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (tbl-หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์)
 model InterviewReferralLetter {
-  id           Int       @id @default(autoincrement())
-  interviewId  Int
+  id                 Int       @id @default(autoincrement())
+  interviewId        Int
+  /// ประเภท/วัตถุประสงค์ของหนังสือ: INTERVIEW | TEST | TEST_AND_INTERVIEW
+  purpose            String    @default("INTERVIEW")
   /// เลขที่หนังสือ
-  letterNo     String?
-  /// วันที่ทำหนังสือ
-  documentDate DateTime? @db.Date
+  letterNo           String?
+  documentDate       DateTime? @db.Date
   /// เรียน
-  addressedTo  String?
+  addressedTo        String?
   /// พนักงานทำหนังสือ
-  issuedById   Int?
+  issuedById         Int?
   /// ข้อมูลที่พิมพ์ลงหนังสือ ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในหนังสือได้โดยไม่กระทบใบสมัคร)
   /// employeeName เป็น null = หนังสือที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
   /// บริษัทผู้ส่งตัว
@@ -620,8 +621,8 @@ model InterviewReferralLetter {
   educationLevel     String?
   /// หมายเลขโทรศัพท์
   employeePhone      String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
   issuedBy  Staff?    @relation(fields: [issuedById], references: [id])
@@ -632,16 +633,16 @@ model InterviewReferralLetter {
 
 /// หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน (tbl-หนังสือส่งตัวพนักงานเพื่อเข้าปฏิบัติงาน)
 model AssignmentLetter {
-  id           Int       @id @default(autoincrement())
-  interviewId  Int
+  id                 Int       @id @default(autoincrement())
+  interviewId        Int
   /// เลขที่หนังสือ
-  letterNo     String?
+  letterNo           String?
   /// วันที่ทำหนังสือ
-  documentDate DateTime? @db.Date
+  documentDate       DateTime? @db.Date
   /// เรียน
-  addressedTo  String?
+  addressedTo        String?
   /// พนักงานทำหนังสือ
-  issuedById   Int?
+  issuedById         Int?
   /// ข้อมูลที่พิมพ์ลงหนังสือ ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในหนังสือได้โดยไม่กระทบใบสมัคร)
   /// employeeName เป็น null = หนังสือที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
   /// บริษัทผู้ส่งตัว
@@ -664,8 +665,8 @@ model AssignmentLetter {
   employeePhone      String?
   /// วันที่เริ่มงาน
   startDate          DateTime? @db.Date
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
   issuedBy  Staff?    @relation(fields: [issuedById], references: [id])
@@ -676,30 +677,30 @@ model AssignmentLetter {
 
 /// สัญญาค้ำประกันบุคคลเข้าทำงาน (tbl-สัญญาค้ำประกันบุคคลเข้าทำงาน)
 model GuaranteeContract {
-  id                 Int       @id @default(autoincrement())
-  interviewId        Int
+  id                  Int       @id @default(autoincrement())
+  interviewId         Int
   /// วันที่ทำสัญญาค้ำประกัน
-  contractDate       DateTime? @db.Date
+  contractDate        DateTime? @db.Date
   /// ชื่อผู้ค้ำ
-  guarantorName      String?
+  guarantorName       String?
   /// อายุผู้ค้ำ
-  guarantorAge       Int?
+  guarantorAge        Int?
   /// เลขบัตรผู้ค้ำ
   guarantorNationalId String?
   /// ที่อยู่เลขที่
-  addressNo          String?
+  addressNo           String?
   /// หมู่ที่
-  moo                String?
+  moo                 String?
   /// ถนน
-  road               String?
+  road                String?
   /// ตำบล-แขวง
-  subdistrict        String?
+  subdistrict         String?
   /// อำเภอ-เขต
-  district           String?
+  district            String?
   /// จังหวัด
-  province           String?
+  province            String?
   /// โทรศัพท์ผู้ค้ำ
-  guarantorPhone     String?
+  guarantorPhone      String?
   /// ข้อมูลที่พิมพ์ลงสัญญา ณ วันที่ทำ (ค่าเริ่มต้นดึงจากใบสมัคร/การสัมภาษณ์ แก้ในสัญญาได้โดยไม่กระทบใบสมัคร)
   /// employeeName เป็น null = สัญญาที่บันทึกก่อนมีช่องเหล่านี้ ใช้ข้อมูลจากใบสมัครแทน
   /// เลขที่สัญญา
@@ -732,8 +733,8 @@ model GuaranteeContract {
   employeePosition    String?
   /// เข้าทำงานตั้งแต่วันที่
   employeeStartDate   DateTime? @db.Date
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
 

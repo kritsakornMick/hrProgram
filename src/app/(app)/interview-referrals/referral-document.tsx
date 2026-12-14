@@ -1,12 +1,24 @@
 import { PlacementLetter } from "./placement-letter"
-import type { ReferralInput } from "./schema"
+import { normalizeReferralPurpose, type ReferralInput, type ReferralPurpose } from "./schema"
 import type { ReferralParties } from "./types"
 
-/*
- * หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (1 หน้า A4) ตามแบบฟอร์ม rpt ของ Access ที่ HR ส่งมา
- * ใช้ทั้งตัวอย่างข้างฟอร์ม (อัปเดตทันทีที่พิมพ์), หน้าพิมพ์ /interview-referrals/[id]/print และหน้า /documents
- * โครงหนังสือใช้ร่วมกับหนังสือเข้าปฏิบัติงาน (placement-letter.tsx)
- */
+const REFERRAL_COPY: Record<ReferralPurpose, { title: string; subject: string; purpose: string }> = {
+  INTERVIEW: {
+    title: "หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์",
+    subject: "ขอจัดส่งพนักงานเข้าสัมภาษณ์",
+    purpose: "เพื่อเข้าสัมภาษณ์",
+  },
+  TEST: {
+    title: "หนังสือส่งตัวพนักงานเพื่อทดสอบ",
+    subject: "ขอจัดส่งพนักงานเพื่อทดสอบ",
+    purpose: "เพื่อทดสอบ",
+  },
+  TEST_AND_INTERVIEW: {
+    title: "หนังสือส่งตัวพนักงานเพื่อทดสอบและเพื่อสัมภาษณ์",
+    subject: "ขอจัดส่งพนักงานเพื่อทดสอบและเพื่อสัมภาษณ์",
+    purpose: "เพื่อทดสอบและเพื่อสัมภาษณ์",
+  },
+}
 
 export function ReferralDocument({
   values,
@@ -15,24 +27,21 @@ export function ReferralDocument({
   size,
   isPrint = false,
 }: {
-  /** ลำดับที่หนังสือ (แบบฟอร์ม Access ไม่พิมพ์ลำดับที่ เก็บไว้ให้ผู้เรียกใช้เหมือนเดิม) */
   no: number | null
   values: ReferralInput
-  /** ใช้เฉพาะท้ายกระดาษ (โทรศัพท์/โทรสารของบริษัท) ยังไม่เลือก = null */
   parties: ReferralParties | null
-  /** พนักงานผู้ทำหนังสือ (ยังไม่เลือก = null) */
   issuer: { name: string; position: string } | null
   size?: "fit" | "actual"
-  /** หน้าพิมพ์: ไม่แสดงแถบเตือน "ร่าง" */
   isPrint?: boolean
 }) {
   const company = parties?.company
+  const copy = REFERRAL_COPY[normalizeReferralPurpose(values.purpose)]
 
   return (
     <PlacementLetter
-      title="หนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์"
-      subject="ขอจัดส่งพนักงานเข้าสัมภาษณ์"
-      purpose="เพื่อเข้าสัมภาษณ์"
+      title={copy.title}
+      subject={copy.subject}
+      purpose={copy.purpose}
       values={values}
       issuer={issuer}
       footer={["ฝ่ายบุคคล", `โทรศัพท์ : ${company?.phone || "-"}`, `โทรสาร : ${company?.fax || "-"}`]}

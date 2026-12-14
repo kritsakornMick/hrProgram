@@ -300,8 +300,8 @@ export function DocumentPreviewSheet({
     )
   }
 
-  // 1. ใช้ Component หนังสือส่งตัวเพื่อเข้าสัมภาษณ์จากหน้า /interview-referrals โดยตรง
-  if (docType === "หนังสือส่งตัวเพื่อเข้าสัมภาษณ์") {
+  // 1. ใช้ Component หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบจากหน้า /interview-referrals โดยตรง
+  if (docType === "หนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ") {
     const refDoc = interview?.interviewReferralDoc
     const referralDocument = (
       <ReferralDocument
@@ -318,7 +318,7 @@ export function DocumentPreviewSheet({
       <>
         {!refDoc?.no && !isPrint && (
           <div className="mx-auto max-w-[210mm]">
-            <MissingRecordBanner message="ยังไม่มีบันทึกหนังสือส่งตัวเพื่อเข้าสัมภาษณ์" isPrint={false} />
+            <MissingRecordBanner message="ยังไม่มีบันทึกหนังสือส่งตัวเพื่อสัมภาษณ์และทดสอบ" isPrint={false} />
           </div>
         )}
         {isPrint ? referralDocument : <A4Frame className={frameClassName}>{referralDocument}</A4Frame>}

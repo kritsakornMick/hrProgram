@@ -10,19 +10,30 @@ import {
 } from "@/lib/validators"
 import type { ReferralParties } from "./types"
 
-/*
- * กติกาตรวจข้อมูลหนังสือส่งตัวพนักงานเพื่อเข้าสัมภาษณ์ (#9) — ใช้ทั้งในฟอร์มและใน Server Action
- * ทุกช่องเป็น string (ช่องว่าง = "") แปลงเป็นตัวเลข/วันที่/null ตอนบันทึก (ดู data.ts)
- * ทุกช่องว่างบนหนังสือกรอกได้ในฟอร์ม ยกเว้นลายเซ็น
- * ข้อมูลพนักงาน ตำแหน่ง หน่วยงาน บริษัท: ค่าเริ่มต้นดึงจากใบสมัครและการสัมภาษณ์ที่เลือก
- * แก้ในหนังสือได้ และเก็บแยกในหนังสือ (ไม่แก้ใบสมัคร)
- */
-
 /** เลขบัตรจากใบสมัคร (ข้อมูลเก่าจาก Access อาจไม่ผ่านหลักตรวจสอบ) รับตัวเลข 13 หลัก */
 const employeeNationalId = z
   .string()
   .trim()
   .refine((v) => v === "" || /^\d{13}$/.test(v), "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก")
+
+export const REFERRAL_PURPOSES = ["INTERVIEW", "TEST", "TEST_AND_INTERVIEW"] as const
+export type ReferralPurpose = (typeof REFERRAL_PURPOSES)[number]
+
+export const REFERRAL_PURPOSE_LABELS: Record<ReferralPurpose, string> = {
+  INTERVIEW: "เพื่อสัมภาษณ์",
+  TEST: "เพื่อทดสอบ",
+  TEST_AND_INTERVIEW: "เพื่อทดสอบและเพื่อสัมภาษณ์",
+}
+
+export const REFERRAL_PURPOSE_OPTIONS = REFERRAL_PURPOSES.map((value) => ({
+  value,
+  label: `หนังสือส่งตัว${REFERRAL_PURPOSE_LABELS[value]}`,
+}))
+
+export function normalizeReferralPurpose(value?: string | null): ReferralPurpose {
+  if (value === "TEST" || value === "TEST_AND_INTERVIEW" || value === "INTERVIEW") return value
+  return "INTERVIEW"
+}
 
 /** ช่องที่หนังสือส่งตัวทั้ง 2 แบบ (เข้าสัมภาษณ์ / เข้าปฏิบัติงาน) ใช้ร่วมกัน */
 export const letterFieldsShape = {
@@ -42,12 +53,16 @@ export const letterFieldsShape = {
   employeePhone: optionalText(50),
 }
 
-export const referralSchema = z.object(letterFieldsShape)
+export const referralSchema = z.object({
+  ...letterFieldsShape,
+  purpose: z.enum(REFERRAL_PURPOSES, { message: "กรุณาเลือกประเภทหนังสือ" }),
+})
 
 export type ReferralInput = z.infer<typeof referralSchema>
 
 export const emptyReferral: ReferralInput = {
   interviewId: "",
+  purpose: "INTERVIEW",
   letterNo: "",
   documentDate: "",
   addressedTo: "",
