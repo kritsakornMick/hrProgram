@@ -140,6 +140,7 @@ RESTIC_PASSWORD_FILE=/etc/hr-backup.pass
 AWS_ACCESS_KEY_ID=<key>
 AWS_SECRET_ACCESS_KEY=<secret>
 # ตัวเลือกแจ้งเตือน ใส่ URL ในเครื่องหมายอัญประกาศ หรือเว้นว่าง
+# ALERT_WEBHOOK ใช้ทั้งแจ้ง backup ล้มเหลว (backup.sh) และแจ้ง disk ใกล้เต็ม (check-disk.sh)
 ALERT_WEBHOOK=""
 HEARTBEAT_URL=""
 EOF
@@ -158,17 +159,28 @@ EOF
 
 ดูผล backup: `journalctl -t hr-backup --since today` · ดูรายการ backup: `sudo bash -c 'set -a; source /etc/hr-backup.env; restic snapshots'`
 
-ตั้ง `ALERT_WEBHOOK` เป็น Discord webhook เพื่อรับเลขบรรทัดและ exit code เมื่องานล้ม หากตั้ง `ALERT_WEBHOOK_URL`
-สำหรับสคริปต์ตรวจพื้นที่ดิสก์อยู่แล้ว backup จะใช้ URL เดิมได้เมื่อเว้น `ALERT_WEBHOOK` ว่าง ข้อความไม่มีข้อมูลส่วนบุคคล
+หลัง backup ครบ 2 คืน ตรวจว่านโยบายลบของเก่ามองทุก snapshot เป็นกลุ่มเดียว (ไม่อย่างนั้นของเก่าจะไม่ถูกลบ
+และที่เก็บโตไปเรื่อยๆ) คำสั่งนี้แค่แสดงผล ไม่ลบจริง ต้องมีหัวข้อ `snapshots for (host [hr-server], tags [hr])` เพียงหัวข้อเดียว:
+`sudo bash -c 'set -a; source /etc/hr-backup.env; restic forget --host hr-server --tag hr --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --dry-run'`
+
+`backup.sh` พักไฟล์ dump และไฟล์อัปโหลดที่ `/var/tmp` ก่อนส่งออก (ไม่ใช้ `/tmp` เพราะ Ubuntu รุ่นใหม่เก็บ `/tmp` ไว้ใน RAM)
+ก่อนเริ่มจะเช็คว่าพื้นที่ว่างพอสำหรับฐานข้อมูล + ไฟล์อัปโหลด และยังเหลือให้ระบบอีก 1 GB ถ้าไม่พอจะไม่ทำและแจ้งเตือน
+(ปรับด้วย `BACKUP_TMPDIR` และ `BACKUP_RESERVE_MB` ใน `/etc/hr-backup.env`) ถ้ามี backup อีกรอบทำงานอยู่ รอบใหม่จะไม่ทำซ้อน
+
+ตั้ง `ALERT_WEBHOOK` เป็น Discord webhook ค่าเดียวใช้ได้ทั้งสองสคริปต์: `backup.sh` แจ้งเมื่องานล้มพร้อมสาเหตุ
+(ไม่มีไฟล์ตั้งค่า พื้นที่ไม่พอ หรือเลขบรรทัดที่ล้ม) และ `check-disk.sh` แจ้งเมื่อ disk ใช้เกิน 80%
+ชื่อเดิม `ALERT_WEBHOOK_URL` ยังใช้ได้ ข้อความไม่มีข้อมูลส่วนบุคคล
 ตั้ง `HEARTBEAT_URL` เป็น URL ที่รับ GET เมื่อสำรอง ตรวจสอบ และลบไฟล์ชั่วคราวสำเร็จ
 ตั้งรอบแจ้งเตือนเมื่อขาด heartbeat ให้เผื่อเวลาที่งาน backup ใช้ และเก็บ URL ทั้งสองเป็นความลับในไฟล์สิทธิ์ 600
 
 **ทดสอบกู้คืนอย่างน้อยเดือนละครั้ง**
 
 กู้ snapshot ล่าสุดของระบบ HR ลงในโฟลเดอร์ที่ root เข้าถึงได้ แล้วใช้ `pg_restore` กับฐานชื่อ `hr_restore_test_*`
-ที่สร้างใหม่ สคริปต์จะแสดงเฉพาะยอดแถวของตารางหลักเพื่อนำมาเทียบกับฐานจริง
+ที่สร้างใหม่ (ไม่แตะฐานจริงและไฟล์จริง) สคริปต์จะแสดงเฉพาะยอดแถวของตารางหลักเพื่อนำมาเทียบกับฐานจริง
 ยอดอาจต่างกันเมื่อมีการเพิ่มหรือลบข้อมูลหลังเวลาที่สำรอง ให้ตรวจความต่างกับเวลาของ snapshot
-ก่อนสรุปผล บล็อกนี้ลบฐานทดสอบและไฟล์ที่กู้มาซึ่งมีข้อมูลส่วนบุคคลเมื่อจบ รวมถึงเมื่อคำสั่งล้มเหลว
+จากนั้นตรวจว่าไฟล์ทุกไฟล์ที่ฐานใน backup อ้างถึง (รูปพนักงาน ลายเซ็น เอกสารผู้สมัคร) มีอยู่ใน backup ครบ
+ถ้าขาดจะแสดง path ที่ขาด (ไม่มีข้อมูลส่วนบุคคล) และจบด้วย error
+บล็อกนี้ลบฐานทดสอบและไฟล์ที่กู้มาซึ่งมีข้อมูลส่วนบุคคลเมื่อจบ รวมถึงเมื่อคำสั่งล้มเหลว
 
 ```bash
 sudo bash <<'BASH'
@@ -179,7 +191,7 @@ source /etc/hr-backup.env
 set +a
 
 compose=(docker compose -f /opt/hr/docker-compose.prod.yml --env-file /opt/hr/.env.production)
-restore_dir="$(mktemp -d /tmp/hr-restore.XXXXXX)"
+restore_dir="$(mktemp -d /var/tmp/hr-restore.XXXXXX)"
 restore_db="hr_restore_test_${restore_dir##*.}"
 restore_db_created=0
 
@@ -196,19 +208,21 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 restic restore latest --host hr-server --tag hr --target "$restore_dir"
-dumps=("$restore_dir"/tmp/hr-backup.*/hr.dump)
+# snapshot เก็บไฟล์ไว้ใต้ path เต็มของที่พัก (/var/tmp/hr-backup.*/ หรือ /tmp/hr-backup.*/ ของ backup รุ่นก่อน)
+mapfile -t dumps < <(find "$restore_dir" -type f -path '*/hr-backup.*/hr.dump')
 if [[ ${#dumps[@]} -ne 1 || ! -s "${dumps[0]}" ]]; then
   echo "ไม่พบ hr.dump ที่ใช้กู้คืนได้" >&2
   exit 1
 fi
-tar -tf "${dumps[0]%/*}/uploads.tar" >/dev/null
+backup_dir="${dumps[0]%/*}"
+tar -tf "$backup_dir/uploads.tar" >/dev/null
 
 "${compose[@]}" exec -T db sh -c \
   'test "$1" != "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" -- "$1"' sh "$restore_db"
 restore_db_created=1
 "${compose[@]}" exec -T db sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$1" --single-transaction --no-owner --no-privileges' \
-  sh "$restore_db" < "${dumps[0]}"
+  sh "$restore_db" < "$backup_dir/hr.dump"
 
 count_sql="
 SELECT 'applicant' AS table_name, count(*) AS row_count FROM public.applicant
@@ -226,17 +240,70 @@ echo "จำนวนแถวในฐานที่กู้จาก snapsho
 echo "จำนวนแถวในฐานจริง ณ เวลาตรวจ"
 "${compose[@]}" exec -T db sh -c \
   'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$count_sql"
+
+# ไฟล์ทุกไฟล์ที่ฐานใน backup อ้างถึง ต้องอยู่ใน uploads.tar ของ snapshot เดียวกัน
+paths_sql="
+SELECT p FROM (
+  SELECT \"photoPath\" AS p FROM public.staff
+  UNION ALL SELECT \"signaturePath\" FROM public.staff
+  UNION ALL SELECT \"applicantPhotoFilePath\" FROM public.applicant
+  UNION ALL SELECT \"idCardFilePath\" FROM public.applicant
+  UNION ALL SELECT \"resumeFilePath\" FROM public.applicant
+  UNION ALL SELECT \"filePath\" FROM public.document_attachment
+) AS referenced WHERE p IS NOT NULL AND p <> '';"
+"${compose[@]}" exec -T db sh -c \
+  'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "$2"' sh "$restore_db" "$paths_sql" \
+  | LC_ALL=C sort -u >"$restore_dir/db-paths.txt"
+tar -tf "$backup_dir/uploads.tar" | sed -n 's#^uploads/##p' | LC_ALL=C sort -u >"$restore_dir/tar-paths.txt"
+LC_ALL=C comm -23 "$restore_dir/db-paths.txt" "$restore_dir/tar-paths.txt" >"$restore_dir/missing.txt"
+echo "ไฟล์ที่ฐานอ้างถึง $(wc -l <"$restore_dir/db-paths.txt") ไฟล์ ไม่พบใน backup $(wc -l <"$restore_dir/missing.txt") ไฟล์"
+if [[ -s "$restore_dir/missing.txt" ]]; then
+  head -n 20 "$restore_dir/missing.txt"
+  exit 1
+fi
+echo "ซ้อมกู้คืนผ่าน"
 BASH
 ```
 
-กู้ฐานข้อมูลจริง (เมื่อจำเป็นเท่านั้น ข้อมูลปัจจุบันจะถูกแทนที่):
+**กู้ระบบจริง** (เมื่อจำเป็นเท่านั้น ข้อมูลและไฟล์ปัจจุบันจะถูกแทนที่ด้วย snapshot ล่าสุด)
+
+ใช้ได้ทั้งกู้บน server เดิม และกู้ลง server ใหม่ (ทำข้อ 1–3 ของคู่มือนี้ รัน `hr build` และสร้าง `/etc/hr-backup.env`
+กับ `/etc/hr-backup.pass` ด้วยค่าเดิมก่อน) ระบบหยุดให้บริการระหว่างกู้ ไฟล์อัปโหลดที่เพิ่มหลังเวลา snapshot ยังค้างอยู่
+แต่ฐานข้อมูลไม่อ้างถึงแล้ว ไม่กระทบการใช้งาน
 
 ```bash
-hr stop app
-hr exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < hr.dump
-hr exec -T app tar -C /data -xf - < uploads.tar   # ไฟล์อัปโหลด (ถ้ากู้ด้วย)
-hr start app
+sudo bash <<'BASH'
+set -euo pipefail
+umask 077
+set -a
+source /etc/hr-backup.env
+set +a
+
+compose=(docker compose -f /opt/hr/docker-compose.prod.yml --env-file /opt/hr/.env.production)
+restore_dir="$(mktemp -d /var/tmp/hr-restore.XXXXXX)"
+trap 'rm -rf -- "$restore_dir"' EXIT
+
+restic restore latest --host hr-server --tag hr --target "$restore_dir"
+mapfile -t dumps < <(find "$restore_dir" -type f -path '*/hr-backup.*/hr.dump')
+if [[ ${#dumps[@]} -ne 1 || ! -s "${dumps[0]}" ]]; then
+  echo "ไม่พบ hr.dump ที่ใช้กู้คืนได้ ยังไม่ได้แตะระบบ" >&2
+  exit 1
+fi
+backup_dir="${dumps[0]%/*}"
+tar -tf "$backup_dir/uploads.tar" >/dev/null
+
+"${compose[@]}" up -d db
+"${compose[@]}" stop app
+"${compose[@]}" exec -T db sh -c \
+  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' < "$backup_dir/hr.dump"
+# ใช้ run (container ชั่วคราว) ไม่ใช่ exec เพราะ app ถูกหยุดอยู่ exec เข้า container ที่หยุดไม่ได้
+"${compose[@]}" run --rm --no-deps -T app tar -C /data -xf - < "$backup_dir/uploads.tar"
+"${compose[@]}" up -d
+"${compose[@]}" ps
+BASH
 ```
+
+จากนั้นเปิดเว็บ ล็อกอิน และเปิดรูปพนักงานหรือเอกสารผู้สมัครสัก 2–3 รายการเพื่อยืนยันว่าไฟล์กลับมาครบ
 
 ## 6. อัปเดตระบบเมื่อมีโค้ดใหม่ (หลัง merge PR)
 
