@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { parseId } from "@/lib/validators"
+import { optionalDateInput, parseId } from "@/lib/validators"
 
 /** ผลการสัมภาษณ์ที่ใช้เทียบในโค้ด (ห้ามพิมพ์ "ผ่าน" ตรงๆ ที่อื่น ใช้ค่าคงที่นี้) */
 export const INTERVIEW_PASSED = "ผ่าน"
@@ -50,19 +50,6 @@ const WAGE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/
 /** จำนวนวันทดลองงานสูงสุดที่ยอมให้กรอก */
 export const MAX_PROBATION_DAYS = 365
 
-const optionalDateString = (label: string) =>
-  z
-    .string()
-    .trim()
-    .optional()
-    .refine((val) => {
-      if (!val) return true
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false
-      const [y, m, d] = val.split("-").map(Number)
-      const date = new Date(Date.UTC(y, m - 1, d))
-      return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
-    }, `${label}ไม่ถูกต้อง`)
-
 /** เงินได้อื่น ๆ 1 รายการ (ชื่อและจำนวนเงินต้องกรอกคู่กัน) */
 export const allowanceSchema = z.object({
   name: z.string().trim().min(1, "กรุณากรอกชื่อรายการ").max(100, "ชื่อรายการต้องไม่เกิน 100 ตัวอักษร"),
@@ -80,7 +67,7 @@ export const allowanceSchema = z.object({
 
 export type AllowanceInput = z.infer<typeof allowanceSchema>
 
-export const interviewSchema = z.object({
+const interviewObject = z.object({
   documentCheckId: z
     .string()
     .trim()
@@ -89,7 +76,7 @@ export const interviewSchema = z.object({
   companyFilterId: optionalPositiveInt("รหัสบริษัท"),
   customerId: optionalPositiveInt("รหัสหน่วยงานลูกค้า"),
   staffId: optionalPositiveInt("รหัสผู้สัมภาษณ์"),
-  interviewedAt: optionalDateString("วันที่สัมภาษณ์"),
+  interviewedAt: optionalDateInput,
   result: z
     .string()
     .trim()
@@ -119,7 +106,7 @@ export const interviewSchema = z.object({
     .max(MAX_ALLOWANCES, `เงินได้อื่น ๆ ใส่ได้ไม่เกิน ${MAX_ALLOWANCES} รายการ`)
     .optional(),
   position: z.string().trim().max(200, "ตำแหน่งต้องไม่เกิน 200 ตัวอักษร").optional(),
-  startDate: optionalDateString("วันที่เริ่มงาน"),
+  startDate: optionalDateInput,
   probationDays: z
     .string()
     .trim()
@@ -128,8 +115,8 @@ export const interviewSchema = z.object({
       (val) => !val || (/^\d{1,4}$/.test(val) && Number(val) >= 1 && Number(val) <= MAX_PROBATION_DAYS),
       `จำนวนวันทดลองงานต้องเป็นจำนวนเต็ม 1–${MAX_PROBATION_DAYS} วัน`,
     ),
-  probationStartDate: optionalDateString("วันที่เริ่มทดลองงาน"),
-  probationEndDate: optionalDateString("วันที่จบทดลองงาน"),
+  probationStartDate: optionalDateInput,
+  probationEndDate: optionalDateInput,
   // การประเมินผู้สมัครงาน (evaluatedAt, evaluationResult) ตัดออกจากหน้าจอตามที่ผู้ใช้ขอ
   // คอลัมน์ในฐานข้อมูลยังอยู่เพื่อเก็บข้อมูลเดิมจาก Access และการบันทึกจะไม่แตะค่าเดิม
   comment: z.string().trim().max(1000, "ความคิดเห็นต้องไม่เกิน 1,000 ตัวอักษร").optional(),
@@ -143,6 +130,16 @@ export const interviewSchema = z.object({
     .trim()
     .optional()
     .refine((val) => !val || /^[0-9-]{8,20}$/.test(val), "เลขบัญชีธนาคารต้องเป็นตัวเลข 8-20 หลัก"),
+})
+
+export const interviewSchema = interviewObject.superRefine((data, ctx) => {
+  if (data.probationStartDate && data.probationEndDate && data.probationEndDate < data.probationStartDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["probationEndDate"],
+      message: "วันที่จบทดลองงานต้องไม่อยู่ก่อนวันที่เริ่มทดลองงาน",
+    })
+  }
 })
 
 export type InterviewInput = z.infer<typeof interviewSchema>

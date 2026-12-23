@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
-import { SearchSelectField } from "@/components/form/fields"
+import { DateField, SearchSelectField } from "@/components/form/fields"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -143,6 +144,7 @@ export function InterviewForm({
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       {/* การ์ดที่ 1: ข้อมูลผู้สมัครงาน (ดึงจากใบตรวจเอกสารสมัครงาน) */}
       <Card className="overflow-hidden pt-0">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
@@ -216,7 +218,7 @@ export function InterviewForm({
 
         <CardContent className="pt-6">
           <FieldGroup className="grid gap-5 md:grid-cols-12">
-            <TextField form={form} name="interviewedAt" label="วันที่สัมภาษณ์" type="date" className="md:col-span-4" />
+            <DateField control={form.control} name="interviewedAt" label="วันที่สัมภาษณ์" className="md:col-span-4" />
 
             <Controller
               control={form.control}
@@ -482,7 +484,7 @@ export function InterviewForm({
               )}
             />
 
-            <TextField form={form} name="startDate" label="วันที่เริ่มงาน" type="date" className="md:col-span-3" />
+            <DateField control={form.control} name="startDate" label="วันที่เริ่มงาน" className="md:col-span-3" />
             <TextField form={form} name="position" label="ตำแหน่งที่บรรจุ" className="md:col-span-4" />
             <TextField
               form={form}
@@ -492,19 +494,17 @@ export function InterviewForm({
               placeholder="เช่น 90 หรือ 119"
               className="md:col-span-2"
             />
-            <TextField
-              form={form}
+            <DateField
+              control={form.control}
               name="probationStartDate"
               label="วันที่เริ่มทดลองงาน"
-              type="date"
               className="md:col-span-3"
             />
 
-            <TextField
-              form={form}
+            <DateField
+              control={form.control}
               name="probationEndDate"
               label="วันที่จบทดลองงาน"
-              type="date"
               className="md:col-span-3"
             />
 

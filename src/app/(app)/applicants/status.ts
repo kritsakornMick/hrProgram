@@ -1,16 +1,16 @@
 import type { Prisma } from "@/generated/prisma/client"
+import { pickCurrentCheck } from "./current-check"
 
 /**
  * ส่วนของ query ที่ต้อง include เพื่อคำนวณสถานะผู้สมัคร
- * ใช้การตรวจเอกสารครั้งล่าสุด และการสัมภาษณ์ครั้งล่าสุดของการตรวจนั้น
+ * ใช้แบบตรวจจาก pickCurrentCheck และการสัมภาษณ์ครั้งล่าสุดของแบบตรวจนั้น
  */
 export const applicantStatusInclude = {
   documentChecks: {
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 1,
+    orderBy: { id: "desc" },
     select: {
       isComplete: true,
-      interviews: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { result: true } },
+      interviews: { orderBy: { id: "desc" }, take: 1, select: { result: true } },
     },
   },
 } satisfies Prisma.ApplicantInclude
@@ -33,7 +33,7 @@ export type ApplicantStatusTone = "draft" | "pending" | "warning" | "info" | "su
 export function getApplicantStatus(applicant: ApplicantWithStatus): { label: string; tone: ApplicantStatusTone } {
   if (applicant.isDraft) return { label: "ร่าง", tone: "draft" }
 
-  const check = applicant.documentChecks[0]
+  const check = pickCurrentCheck(applicant.documentChecks)
   if (!check) return { label: "รอตรวจเอกสาร", tone: "pending" }
   if (!check.isComplete) return { label: "เอกสารไม่ครบ", tone: "warning" }
 

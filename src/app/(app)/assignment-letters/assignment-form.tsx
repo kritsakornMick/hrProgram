@@ -19,6 +19,7 @@ import {
   TextField,
 } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { runAction } from "@/lib/run-action"
@@ -107,6 +108,7 @@ export function AssignmentForm({ recordId, defaultValues, interviewOptions, staf
       noValidate
       className="space-y-4"
     >
+      <UnsavedChangesGuard when={isDirty} />
       {/* จอเล็ก: สลับระหว่างฟอร์มกับตัวอย่าง */}
       <div role="tablist" aria-label="มุมมอง" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 xl:hidden">
         {(

@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import { searchInterviewOptions } from "@/app/(app)/interviews/option-actions"
 import { DateField, type SearchOption, SearchSelectField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { runAction } from "@/lib/run-action"
 import { createEmploymentContract, updateEmploymentContract } from "./actions"
@@ -60,6 +61,7 @@ export function EmploymentContractForm({ recordId, defaultValues, interviewOptio
       noValidate
       className="space-y-4"
     >
+      <UnsavedChangesGuard when={isDirty} />
       <FormSection icon={FileSignature} title="สัญญาจ้างงาน" contentClassName="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <SearchSelectField
           control={control}

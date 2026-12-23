@@ -81,18 +81,32 @@ function isValidDateInput(value: string) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+const DATE_YEAR_ERROR = "ปีไม่ถูกต้อง กรุณากรอกเป็น พ.ศ. เช่น 15/01/2569"
+
+/**
+ * กันปีที่กรอกผิด เช่นใส่ พ.ศ. 2569 ในช่องที่เก็บเป็น ค.ศ. หรือพิมพ์ปีตกหล่น
+ * ค่าที่รูปแบบผิดอยู่แล้วให้ผ่านตรงนี้ เพราะ isValidDateInput ฟ้องไปแล้ว
+ */
+function isDateYearInRange(value: string) {
+  if (!isValidDateInput(value)) return true
+  const year = Number(value.slice(0, 4))
+  return year >= 1900 && year < 2200
+}
+
 export const optionalDate = z
   .string()
   .trim()
   .nullable()
   .transform((value) => value ?? "")
   .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
+  .refine(isDateYearInRange, DATE_YEAR_ERROR)
 
 /** วันที่ไม่บังคับ (YYYY-MM-DD หรือ "") แบบไม่รับ null ใช้กับฟอร์มที่ค่าเริ่มต้นเป็น "" */
 export const optionalDateInput = z
   .string()
   .trim()
   .refine((v) => v === "" || isValidDateInput(v), "วันที่ไม่ถูกต้อง")
+  .refine(isDateYearInRange, DATE_YEAR_ERROR)
 
 /** รหัส (id) ที่เลือกจาก dropdown เก็บเป็น string ในฟอร์ม: ว่างได้ หรือเป็นเลขในช่วง int4 ของ PostgreSQL */
 export const optionalIdString = (message = "ข้อมูลที่เลือกไม่ถูกต้อง") =>
@@ -123,6 +137,7 @@ export const requiredDate = (label: string) =>
     .trim()
     .min(1, `กรุณาเลือก${label}`)
     .refine(isValidDateInput, "วันที่ไม่ถูกต้อง")
+    .refine(isDateYearInRange, DATE_YEAR_ERROR)
 
 /** เบอร์โทร (ว่างได้) ใช้ได้เฉพาะตัวเลข ขีด เว้นวรรค วงเล็บ + และลูกน้ำ (หลายเบอร์) */
 export const optionalPhone = z

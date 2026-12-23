@@ -1,4 +1,5 @@
 import "server-only"
+import { pickCurrentCheck } from "@/app/(app)/applicants/current-check"
 import { toAssignmentInput } from "@/app/(app)/assignment-letters/data"
 import { assignmentPartyFields, emptyAssignment } from "@/app/(app)/assignment-letters/schema"
 import { getGuaranteeContractParties, toGuaranteeContractInput } from "@/app/(app)/guarantee-contracts/data"
@@ -87,7 +88,6 @@ export async function searchApplicantOptions(params: {
       appliedAt: true,
       documentChecks: {
         orderBy: { id: "desc" },
-        take: 1,
         select: {
           interviews: {
             orderBy: { id: "desc" },
@@ -112,7 +112,6 @@ export async function searchApplicantOptions(params: {
         appliedAt: true,
         documentChecks: {
           orderBy: { id: "desc" },
-          take: 1,
           select: {
             interviews: {
               orderBy: { id: "desc" },
@@ -129,7 +128,7 @@ export async function searchApplicantOptions(params: {
   }
 
   return rows.map((app) => {
-    const latestInterview = app.documentChecks[0]?.interviews[0]
+    const latestInterview = pickCurrentCheck(app.documentChecks)?.interviews[0]
     return {
       id: app.id,
       fullNameTh: app.fullNameTh,
@@ -148,7 +147,6 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
       include: {
         documentChecks: {
           orderBy: { id: "desc" },
-          take: 1,
           include: {
             checkedBy: { select: { id: true, name: true, signaturePath: true } },
             interviews: {
@@ -188,7 +186,7 @@ export async function getApplicantDocumentData(applicantId: number): Promise<Ful
 
   if (!applicant) return null
 
-  const docCheck = applicant.documentChecks[0] ?? null
+  const docCheck = pickCurrentCheck(applicant.documentChecks)
   const interview = docCheck?.interviews[0] ?? null
 
   // ดึง parties จาก helper ของหน้า interview-referrals และ guarantee-contracts โดยตรง

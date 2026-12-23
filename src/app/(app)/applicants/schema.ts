@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { todayInputValue } from "@/lib/dates"
 import {
   optionalDate,
   optionalDecimal,
@@ -163,6 +164,9 @@ export function isRequiredField(name: string) {
 /** กติกาที่ต้องดูหลายช่องพร้อมกัน (ใช้ทั้งร่างและใบสมัครจริง) */
 function checkRelatedFields(d: ApplicantInput, ctx: z.RefinementCtx) {
   // ค่าวันที่เป็น YYYY-MM-DD จึงเทียบแบบ string ได้เลย
+  if (d.birthDate && d.birthDate > todayInputValue()) {
+    ctx.addIssue({ code: "custom", path: ["birthDate"], message: "วันเกิดต้องไม่อยู่ในอนาคต" })
+  }
   if (d.idCardIssuedAt && d.idCardExpiresAt && d.idCardExpiresAt <= d.idCardIssuedAt) {
     ctx.addIssue({ code: "custom", path: ["idCardExpiresAt"], message: "วันบัตรหมดอายุต้องหลังวันออกบัตร" })
   }

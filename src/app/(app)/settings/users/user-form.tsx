@@ -9,6 +9,7 @@ import { type FieldValues, type Path, useForm, type UseFormReturn } from "react-
 import { toast } from "sonner"
 import { SelectField, type SelectOption, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import type { ActionResult } from "@/lib/action-result"
 import { ROLE_LABELS, ROLES } from "@/lib/permissions"
@@ -78,6 +79,7 @@ export function CreateUserForm({
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <FormSection icon={UserCog} title="ข้อมูลผู้ใช้" contentClassName="grid gap-4 sm:grid-cols-2">
         <TextField control={control} name="name" label="ชื่อ-สกุล" required autoComplete="off" />
         <TextField control={control} name="email" label="อีเมล (ใช้เข้าสู่ระบบ)" type="email" required autoComplete="off" />
@@ -144,6 +146,7 @@ export function EditUserForm({
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <FormSection icon={UserCog} title="สิทธิ์ ฝ่าย และพนักงานที่ผูก" contentClassName="grid gap-4 sm:grid-cols-2">
         <SelectField
           control={control}

@@ -35,7 +35,7 @@ export const BANK_ACCOUNT_TYPES = ["ออมทรัพย์", "กระแ�
 /**
  * กติกาตรวจข้อมูลพนักงานบริษัท — ใช้ทั้งในฟอร์ม (ฝั่ง browser) และ Server Action (ฝั่ง server)
  */
-export const staffSchema = z.object({
+const staffObject = z.object({
   code: optionalText(20),
   name: requiredText("ชื่อพนักงาน", 150),
   position: optionalText(100),
@@ -54,6 +54,12 @@ export const staffSchema = z.object({
   workplace: optionalText(200),
   contactPhone: optionalText(50),
   note: optionalText(500),
+})
+
+export const staffSchema = staffObject.superRefine((data, ctx) => {
+  if (data.startDate && data.endDate && data.endDate < data.startDate) {
+    ctx.addIssue({ code: "custom", path: ["endDate"], message: "วันที่ลาออกต้องไม่อยู่ก่อนวันที่เข้างาน" })
+  }
 })
 
 export type StaffInput = z.infer<typeof staffSchema>

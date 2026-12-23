@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
-import { SearchSelectField } from "@/components/form/fields"
+import { DateField, SearchSelectField } from "@/components/form/fields"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -122,6 +123,7 @@ export function DocumentCheckForm({
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <UnsavedChangesGuard when={form.formState.isDirty || Object.values(changes).some(hasChange)} />
       {/* การ์ดที่ 1: ข้อมูลแบบตรวจและผู้สมัครงาน */}
       <Card className="overflow-hidden pt-0">
         <div className="flex items-center gap-2.5 bg-primary px-6 py-3.5 text-primary-foreground">
@@ -140,19 +142,7 @@ export function DocumentCheckForm({
               />
             </Field>
 
-            <Controller
-              control={form.control}
-              name="checkedAt"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="checkedAt">
-                    วันที่ตรวจเอกสาร<span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <Input id="checkedAt" type="date" aria-invalid={fieldState.invalid} {...field} />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
+            <DateField control={form.control} name="checkedAt" label="วันที่ตรวจเอกสาร" required />
 
             <SearchSelectField
               control={form.control}

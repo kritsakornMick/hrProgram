@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { Controller, useForm, type UseFormReturn } from "react-hook-form"
 import { toast } from "sonner"
+import { DateField } from "@/components/form/fields"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -79,6 +81,7 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <UnsavedChangesGuard when={form.formState.isDirty || hasImageChange(photo) || hasImageChange(signature)} />
       {/* การ์ดที่ 1: ข้อมูลส่วนตัวพนักงาน */}
       <Card className="overflow-hidden pt-0">
         <div className="flex items-center gap-2.5 bg-primary px-6 py-3.5 text-primary-foreground">
@@ -157,8 +160,8 @@ export function StaffForm({ staffId, defaultValues, photoUrl = null, signatureUr
               />
               <TextField form={form} name="phone" label="หมายเลขโทรศัพท์" inputMode="tel" />
               <TextField form={form} name="email" label="อีเมล" type="email" />
-              <TextField form={form} name="startDate" label="วันที่เข้างาน" type="date" />
-              <TextField form={form} name="endDate" label="วันที่ลาออก" type="date" />
+              <DateField control={form.control} name="startDate" label="วันที่เข้างาน" />
+              <DateField control={form.control} name="endDate" label="วันที่ลาออก" />
             </FieldGroup>
           </CardContent>
         </Card>

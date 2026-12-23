@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { parseId } from "@/lib/validators"
+import { parseId, requiredDate } from "@/lib/validators"
 
 export const CAR_LICENSE_TYPES = [
   "ส่วนบุคคล (ท.1 / บ.1)",
@@ -28,7 +28,7 @@ export const documentCheckSchema = z
       .optional()
       .default("")
       .refine((val) => !val || parseId(val) !== null, "รหัสผู้ตรวจไม่ถูกต้อง"),
-    checkedAt: z.string().trim().min(1, "กรุณาระบุวันที่ตรวจเอกสาร"),
+    checkedAt: requiredDate("วันที่ตรวจเอกสาร"),
     hasPhoto: z.boolean().default(false),
     hasIdCard: z.boolean().default(false),
     hasHouseRegistration: z.boolean().default(false),
