@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 import { Controller, useForm, useWatch, type Control } from "react-hook-form"
 import { toast } from "sonner"
 import {
@@ -32,6 +32,7 @@ import {
   TextField,
 } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { SectionTabs, type SectionTab } from "@/components/form/section-tabs"
 import {
   AlertDialog,
@@ -61,6 +62,7 @@ import { ApplicantPhotoUpload } from "./applicant-photo-upload"
 import {
   ApplicantDocumentUploads,
   EMPTY_APPLICANT_DOCUMENT_CHANGES,
+  hasSelectedFiles,
   type ApplicantDocumentChanges,
 } from "./applicant-document-uploads"
 import { PublicApplicationSteps } from "./public-application-steps"
@@ -125,7 +127,7 @@ export function ApplicantForm({
   const [pending, startTransition] = useTransition()
   const [ocrPending, setOcrPending] = useState(false)
   const [publicSuccessMessage, setPublicSuccessMessage] = useState<string | null>(null)
-  const [publicResetKey, setPublicResetKey] = useState(0)
+  const [uploadsResetKey, setUploadsResetKey] = useState(0)
   const [publicView, setPublicView] = useState<"form" | "preview">("form")
   const [documentCheckCarLicenseType, setDocumentCheckCarLicenseType] = useState(initialDocumentCheckCarLicenseType)
   const [documentChanges, setDocumentChanges] = useState<ApplicantDocumentChanges>({
@@ -155,15 +157,20 @@ export function ApplicantForm({
     if (isSubmitted) void form.trigger(["pregnancyMonths", "criminalRecordDetail", "idCardExpiresAt", "licenseExpiresAt"])
   }, [form, isSubmitted, isPregnant, hasCriminalRecord, idCardIssuedAt, licenseIssuedAt])
 
+  /** ล้างไฟล์ที่เลือกไว้ทั้งหมด (เปลี่ยน key เพื่อล้างไฟล์ที่จำไว้ในกล่องแนบไฟล์ด้วย ไม่ให้ติดไปกับผู้สมัครคนถัดไป) */
+  const clearSelectedFiles = useCallback(() => {
+    setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+    setUploadsResetKey((current) => current + 1)
+  }, [])
+
   useEffect(() => {
     if (!publicMode || publicSuccessMessage || pending || ocrPending) return
 
     let idleTimeout: ReturnType<typeof setTimeout>
     const resetAfterIdle = () => {
       form.reset(defaultValues)
-      setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+      clearSelectedFiles()
       setDocumentCheckCarLicenseType("")
-      setPublicResetKey((current) => current + 1)
       if (honeypotRef.current) honeypotRef.current.value = ""
       toast.info("ล้างข้อมูลที่กรอกเนื่องจากไม่มีการใช้งาน")
     }
@@ -180,7 +187,7 @@ export function ApplicantForm({
       clearTimeout(idleTimeout)
       for (const eventName of activityEvents) window.removeEventListener(eventName, scheduleReset)
     }
-  }, [defaultValues, form, publicMode, publicSuccessMessage, pending, ocrPending])
+  }, [clearSelectedFiles, defaultValues, form, publicMode, publicSuccessMessage, pending, ocrPending])
 
   function save(mode: SaveMode) {
     if (pending || ocrPending) return
@@ -191,7 +198,8 @@ export function ApplicantForm({
   function onValid(values: ApplicantInput, mode: SaveMode) {
     startTransition(async () => {
       const documents = new FormData()
-      if (documentChanges.applicantPhoto && !documentChanges.publicAttachments.PHOTO) {
+      // รูปที่มาจากกล่องแนบไฟล์ส่งไปกับ attachment:PHOTO แล้ว ส่งซ้ำเฉพาะเมื่อเลือกรูปอื่นในช่องรูปถ่าย
+      if (documentChanges.applicantPhoto && documentChanges.applicantPhoto !== documentChanges.publicAttachments.PHOTO) {
         documents.set("applicantPhoto", documentChanges.applicantPhoto)
       }
       if (documentChanges.removeApplicantPhoto) documents.set("removeApplicantPhoto", "1")
@@ -234,16 +242,15 @@ export function ApplicantForm({
       }
       if (publicMode) {
         form.reset(defaultValues)
-        setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+        clearSelectedFiles()
         setDocumentCheckCarLicenseType("")
-        setPublicResetKey((current) => current + 1)
         if (honeypotRef.current) honeypotRef.current.value = ""
         setPublicSuccessMessage(result.message ?? "ส่งใบสมัครเรียบร้อยแล้ว")
         return
       }
 
       toast.success(result.message)
-      setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+      clearSelectedFiles()
       if (mode === "submit") {
         // บันทึกใบสมัครแล้วไปหน้าดูใบสมัคร (A4) ให้เห็นผลที่แก้ทันที
         const savedId = applicantId ?? result.data?.id
@@ -308,6 +315,7 @@ export function ApplicantForm({
         noValidate
         className="space-y-4 [&_input]:scroll-mt-44 [&_select]:scroll-mt-44 [&_textarea]:scroll-mt-44"
       >
+        <UnsavedChangesGuard when={form.formState.isDirty || hasSelectedFiles(documentChanges)} />
         {publicMode && (
           <label aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
             เว็บไซต์
@@ -358,7 +366,7 @@ export function ApplicantForm({
           <div className={cn("min-w-0 space-y-4", publicMode && publicView === "preview" && "hidden min-[90rem]:block")}>
             <FormSection id="documents" icon={FileText} title="แนบเอกสารประกอบใบสมัคร">
               <ApplicantDocumentUploads
-                key={publicResetKey}
+                key={uploadsResetKey}
                 changes={documentChanges}
                 existingAttachments={existingAttachments}
                 publicMode={publicMode}
@@ -428,7 +436,7 @@ export function ApplicantForm({
                 />
                 {!publicMode && (
                   <ApplicantPhotoUpload
-                    key={publicResetKey}
+                    key={uploadsResetKey}
                     file={documentChanges.applicantPhoto}
                     existingUrl={existingDocuments.photoUrl}
                     removed={documentChanges.removeApplicantPhoto}
@@ -824,7 +832,8 @@ export function ApplicantForm({
                     <ResetButton
                       onConfirm={() => {
                         form.reset()
-                        setDocumentChanges({ ...EMPTY_APPLICANT_DOCUMENT_CHANGES })
+                        clearSelectedFiles()
+                        setDocumentCheckCarLicenseType(initialDocumentCheckCarLicenseType)
                       }}
                       disabled={pending || ocrPending}
                     />

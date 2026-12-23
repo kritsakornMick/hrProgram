@@ -9,6 +9,7 @@ import { Controller, type Path, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { TextareaField, TextField } from "@/components/form/fields"
 import { FormSection } from "@/components/form/form-section"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DEPARTMENT_MENU_GROUPS } from "@/lib/menu"
 import { MENU_ACCESS_LABELS, MENU_ACCESS_LEVELS, type MenuAccessLevel } from "@/lib/permissions"
@@ -65,6 +66,7 @@ export function DepartmentForm({ departmentId, defaultValues }: Props) {
 
   return (
     <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <FormSection icon={Network} title="ข้อมูลฝ่าย" contentClassName="grid gap-4 md:grid-cols-2">
         <TextField control={control} name="name" label="ชื่อฝ่าย" required autoComplete="off" />
         <TextareaField control={control} name="description" label="คำอธิบาย" rows={2} />

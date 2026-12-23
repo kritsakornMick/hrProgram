@@ -2,7 +2,7 @@
 
 import { Eye, FileText, Loader2, Paperclip, Trash2, Undo2, X } from "lucide-react"
 import Image from "next/image"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { compressImage } from "@/lib/compress-image"
@@ -14,12 +14,13 @@ import {
   MAX_ATTACHMENT_BYTES,
   PUBLIC_ATTACHMENT_ACCEPT,
 } from "@/lib/upload-rules"
+import { useObjectUrl } from "@/lib/use-object-url"
 import { cn } from "@/lib/utils"
 import type { AttachmentSlot, ExistingAttachment } from "./attachments"
 
-export type AttachmentChange = { file: File | null; previewUrl: string | null; removed: boolean; originalBytes: number }
+export type AttachmentChange = { file: File | null; removed: boolean; originalBytes: number }
 
-export const NO_CHANGE: AttachmentChange = { file: null, previewUrl: null, removed: false, originalBytes: 0 }
+export const NO_CHANGE: AttachmentChange = { file: null, removed: false, originalBytes: 0 }
 
 export function hasChange(change: AttachmentChange | undefined) {
   return Boolean(change && (change.file !== null || change.removed))
@@ -42,19 +43,13 @@ export function AttachmentField({
   const [busy, setBusy] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
 
+  const newFileUrl = useObjectUrl(value.file)
   const showNew = value.file !== null
-  const shownUrl = showNew ? value.previewUrl : value.removed ? null : (existing?.url ?? null)
+  const shownUrl = showNew ? newFileUrl : value.removed ? null : (existing?.url ?? null)
   const shownType = showNew ? (value.file?.type ?? "") : (existing?.mimeType ?? "")
   const shownName = showNew ? (value.file?.name ?? "") : (existing?.name ?? "")
   const isImage = isImageType(shownType)
   const isPdf = shownType === "application/pdf"
-
-  useEffect(() => {
-    const url = value.previewUrl
-    return () => {
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [value.previewUrl])
 
   async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.currentTarget.files?.[0]
@@ -79,7 +74,7 @@ export function AttachmentField({
       setError(`ไฟล์ใหญ่เกิน ${formatBytes(MAX_ATTACHMENT_BYTES)} หลังย่อแล้ว`)
       return
     }
-    onChange({ file, previewUrl: URL.createObjectURL(file), removed: false, originalBytes: picked.size })
+    onChange({ file, removed: false, originalBytes: picked.size })
   }
 
   const status = value.file

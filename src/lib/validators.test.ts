@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   isValidInt4Id,
   isValidThaiNationalId,
+  optionalDate,
+  optionalDateInput,
   optionalDecimal,
   optionalIdString,
   optionalInteger,
@@ -65,6 +67,17 @@ describe("schema helpers", () => {
     expect(n.safeParse("100").success).toBe(true)
     expect(n.safeParse("101").success).toBe(false)
     expect(n.safeParse("-1").success).toBe(false)
+  })
+  it("ช่องวันที่ทุกแบบไม่รับปีที่กรอกผิด (เช่น พ.ศ. 2569 ถูกเก็บเป็น ค.ศ.)", () => {
+    for (const s of [optionalDate, optionalDateInput, requiredDate("วันที่")]) {
+      expect(s.safeParse("2026-01-15").success).toBe(true)
+      expect(s.safeParse("1900-01-01").success).toBe(true)
+      for (const v of ["2569-01-15", "0026-01-15", "1899-12-31", "2200-01-01"]) {
+        const result = s.safeParse(v)
+        expect(result.success).toBe(false)
+        expect(result.error?.issues[0].message).toContain("พ.ศ.")
+      }
+    }
   })
   it("requiredDate ไม่รับวันที่ไม่มีจริง", () => {
     const d = requiredDate("วันที่")

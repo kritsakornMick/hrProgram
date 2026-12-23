@@ -10,7 +10,7 @@ import {
   splitFullNameTh,
   splitLanguageDetail,
 } from "./compose"
-import { matchProvinceName } from "./options"
+import { matchProvinceName, PROVINCES } from "./options"
 import { emptyApplicant, type ApplicantInput } from "./schema"
 
 type StoredAddress = Pick<Applicant, "currentAddress" | "addressNo" | "moo" | "road" | "subdistrict" | "district" | "province">
@@ -112,9 +112,35 @@ export function toApplicantInput(applicant: Applicant): ApplicantInput {
   }
 }
 
+/** กรุงเทพฯ เขียนได้หลายแบบ (ไม่จับคำที่ขึ้นต้นด้วยกรุงเทพแต่เป็นชื่ออื่น เช่น ถนนกรุงเทพกรีฑา) */
+const BANGKOK = "(?:กรุงเทพ(?:มหานคร|ฯ)?|กทม\\.?)(?![ก-๙-])"
+const POSTAL_CODE = "[\\d๐-๙]{5}(?![\\d๐-๙])"
+const BANGKOK_ANYWHERE = new RegExp(BANGKOK, "u")
+const TRAILING_POSTAL_CODE = new RegExp(`(?<=[ก-๙A-Za-z.,\\s])[\\s,]*${POSTAL_CODE}$`, "u")
+/** จังหวัดที่เขียนท้ายที่อยู่โดยไม่มีคำว่า จังหวัด/จ. เช่น "อ.เมือง เชียงใหม่" (ไม่นับชื่อที่มีคำนำหน้าอื่นอยู่แล้ว เช่น "อ. พระนครศรีอยุธยา") */
+const TRAILING_PROVINCE = new RegExp(
+  `(?<!ถนน|ถ\\.|ตำบล|ต\\.|แขวง|อำเภอ|อ\\.|เขต)[\\s,]+(${PROVINCES.join("|")})$`,
+  "u",
+)
+/** จุดจบของชื่อแขวง/ตำบล และเขต/อำเภอ: คำนำหน้าส่วนถัดไป กรุงเทพฯ รหัสไปรษณีย์ หรือลูกน้ำ */
+const AREA_END = `\\s*(?:อำเภอ|อ\\.|จังหวัด|จ\\.|${BANGKOK}|${POSTAL_CODE}|,|$)|\\s+เขต`
+const SUBDISTRICT = new RegExp(`(?:ตำบล|ต\\.)\\s*(.+?)(?=${AREA_END})`, "u")
+/** แขวงตามด้วยเขตเสมอ จึงรับแบบเขียนติดกันได้ เช่น "แขวงสีลมเขตบางรัก" */
+const BANGKOK_SUBDISTRICT = new RegExp(`แขวง\\s*(.+?)(?=\\s*เขต|${AREA_END})`, "u")
+const BANGKOK_DISTRICT = new RegExp(`เขต\\s*(.+?)(?=${AREA_END})`, "u")
+const DISTRICT = new RegExp(`(?:อำเภอ|อ\\.)\\s*(.+?)(?=${AREA_END})`, "u")
+const ROAD = new RegExp(
+  `(?:ถนน|ถ\\.)\\s*(.+?)(?=\\s+(?:ตำบล|ต\\.|แขวง|อำเภอ|อ\\.|เขต|จังหวัด|จ\\.|${BANGKOK}|${POSTAL_CODE})|,|$)`,
+  "u",
+)
+
 function splitApplicantAddress(value: string) {
   const address = value.normalize("NFC").replace(/\s+/g, " ").trim()
-  const get = (pattern: RegExp) => address.match(pattern)?.[1]?.trim() ?? ""
+  // ตัดรหัสไปรษณีย์ แล้วตัดจังหวัดท้ายที่อยู่ ก่อนแยกส่วนที่เหลือ
+  const withoutPostalCode = address.replace(TRAILING_POSTAL_CODE, "")
+  const trailingProvince = withoutPostalCode.match(TRAILING_PROVINCE)?.[1]
+  const areas = withoutPostalCode.replace(TRAILING_PROVINCE, "")
+  const get = (pattern: RegExp, text = areas) => text.match(pattern)?.[1]?.trim() ?? ""
   const englishDistrict =
     address.match(/\b([A-Za-z][A-Za-z .'-]+?)\s+(?:district|amphoe|amphur)\b/iu)?.[1] ??
     address.match(/\b(?:district|amphoe|amphur)\s+(?:of\s+)?([^,]+)/iu)?.[1]
@@ -122,14 +148,17 @@ function splitApplicantAddress(value: string) {
     address.match(/\b(?:province|changwat)\s+(?:of\s+)?([^,]+)/iu)?.[1] ??
     address.match(/\b([A-Za-z][A-Za-z .'-]+?)\s+province\b/iu)?.[1]
   return {
-    addressNo: get(/(?:บ้านเลขที่|เลขที่)\s*([\d๐-๙/.-]+)/u) || address.match(/^([\d๐-๙]+(?:\/[\d๐-๙]+)?)/u)?.[1] || "",
-    moo: get(/(?:หมู่(?:ที่)?|ม\.)\s*([\d๐-๙]+)/u),
-    road: get(/(?:ถนน|ถ\.)\s*(.+?)(?=\s+(?:ตำบล|ต\.|แขวง|อำเภอ|อ\.|เขต|จังหวัด|จ\.)|$)/u),
-    subdistrict: get(/(?:ตำบล|ต\.|แขวง)\s*(.+?)(?=\s+(?:อำเภอ|อ\.|เขต|จังหวัด|จ\.)|,|$)/u),
-    district: get(/(?:อำเภอ|อ\.|เขต)\s*(.+?)(?=\s+(?:จังหวัด|จ\.)|,|$)/u) || englishDistrict?.trim() || "",
+    addressNo: get(/(?:บ้านเลขที่|เลขที่)\s*([\d๐-๙/.-]+)/u, address) || address.match(/^([\d๐-๙]+(?:\/[\d๐-๙]+)?)/u)?.[1] || "",
+    moo: get(/(?:หมู่(?:ที่)?|(?<!กท)ม\.)\s*([\d๐-๙]+)/u),
+    road: get(ROAD),
+    subdistrict: get(BANGKOK_SUBDISTRICT) || get(SUBDISTRICT),
+    district: get(DISTRICT) || get(BANGKOK_DISTRICT) || englishDistrict?.trim() || "",
     province:
-      matchProvinceName(get(/(?:จังหวัด|จ\.)\s*([^\s,]+)/u) || get(/(กรุงเทพมหานคร|กรุงเทพฯ?)/u)) ??
+      matchProvinceName(get(/(?:จังหวัด|จ\.)\s*([^\s,]+)/u, address)) ??
+      trailingProvince ??
+      (BANGKOK_ANYWHERE.test(address) ? "กรุงเทพมหานคร" : undefined) ??
       matchProvinceName(englishProvince) ??
+      matchProvinceName(withoutPostalCode.split(",").at(-1)) ??
       "",
   }
 }

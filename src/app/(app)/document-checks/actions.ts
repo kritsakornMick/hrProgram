@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import type { Prisma } from "@/generated/prisma/client"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { parseDateInput } from "@/lib/dates"
@@ -37,6 +38,25 @@ function toDbData(parsed: DocumentCheckParsed) {
     isComplete: parsed.isComplete,
     comment: normalized.comment,
   }
+}
+
+/**
+ * หาแบบตรวจอื่นของผู้สมัครคนนี้ (1 คนมีแบบตรวจได้ 1 ใบ)
+ * ถ้ามี 2 ใบ การสัมภาษณ์จะผูกอยู่กับใบเดียว ทำให้สัญญาจ้างและสถานะผู้สมัครอ่านผิดใบ
+ * ล็อกแถวผู้สมัครไว้ก่อน เพื่อไม่ให้กดบันทึกพร้อมกัน 2 เครื่องแล้วได้ 2 ใบ
+ */
+async function findOtherCheck(tx: Prisma.TransactionClient, applicantId: number, exceptId?: number) {
+  await tx.$queryRaw`SELECT id FROM applicant WHERE id = ${applicantId} FOR UPDATE`
+  return tx.documentCheck.findFirst({
+    where: { applicantId, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    orderBy: { id: "desc" },
+    select: { id: true },
+  })
+}
+
+function duplicateCheckError(existingId: number): { ok: false; error: string; fieldErrors: Record<string, string[]> } {
+  const message = `ผู้สมัครคนนี้มีแบบตรวจเอกสารแล้ว (DC-${String(existingId).padStart(4, "0")}) กรุณาแก้ไขใบเดิมแทน`
+  return { ok: false, error: message, fieldErrors: { applicantId: [message] } }
 }
 
 export async function createDocumentCheck(input: DocumentCheckInput): Promise<ActionResult<{ id: number }>> {
@@ -81,14 +101,17 @@ export async function createDocumentCheck(input: DocumentCheckInput): Promise<Ac
     }
   }
 
-  const record = await db.documentCheck.create({
-    data: toDbData(parsed.data),
-    select: { id: true },
+  const saved = await db.$transaction(async (tx) => {
+    const other = await findOtherCheck(tx, applicantId)
+    if (other) return { duplicateId: other.id }
+    const record = await tx.documentCheck.create({ data: toDbData(parsed.data), select: { id: true } })
+    await audit(user, "create", ENTITY, record.id, undefined, tx)
+    return { id: record.id }
   })
+  if (saved.id === undefined) return duplicateCheckError(saved.duplicateId)
 
-  await audit(user, "create", ENTITY, record.id)
   revalidatePath("/document-checks")
-  return { ok: true, data: { id: record.id }, message: `บันทึกแบบตรวจเอกสารเลขที่ ${record.id} เรียบร้อย` }
+  return { ok: true, data: { id: saved.id }, message: `บันทึกแบบตรวจเอกสารเลขที่ ${saved.id} เรียบร้อย` }
 }
 
 export async function updateDocumentCheck(id: number, input: DocumentCheckInput): Promise<ActionResult> {
@@ -140,15 +163,23 @@ export async function updateDocumentCheck(id: number, input: DocumentCheckInput)
     }
   }
 
-  const updated = await db.documentCheck.updateMany({
-    where: { id },
-    data: toDbData(parsed.data),
+  const saved = await db.$transaction(async (tx) => {
+    const current = await tx.documentCheck.findUnique({ where: { id }, select: { applicantId: true } })
+    if (!current) return { count: 0 }
+    // ตรวจเฉพาะตอนย้ายไปผู้สมัครคนอื่น (ข้อมูลเดิมที่มี 2 ใบอยู่แล้วยังแก้ไขได้)
+    if (current.applicantId !== applicantId) {
+      const other = await findOtherCheck(tx, applicantId, id)
+      if (other) return { count: 0, duplicateId: other.id }
+    }
+    const { count } = await tx.documentCheck.updateMany({ where: { id }, data: toDbData(parsed.data) })
+    if (count > 0) await audit(user, "update", ENTITY, id, undefined, tx)
+    return { count }
   })
-  if (updated.count === 0) {
+  if (saved.duplicateId !== undefined) return duplicateCheckError(saved.duplicateId)
+  if (saved.count === 0) {
     return { ok: false, error: "ไม่พบแบบตรวจเอกสารนี้ อาจถูกลบไปแล้ว" }
   }
 
-  await audit(user, "update", ENTITY, id)
   revalidatePath("/document-checks")
   return { ok: true, message: "บันทึกการแก้ไขเรียบร้อย" }
 }

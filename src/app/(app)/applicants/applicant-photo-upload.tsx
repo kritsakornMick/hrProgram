@@ -2,9 +2,10 @@
 
 import Image from "next/image"
 import { Upload, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { IMAGE_ACCEPT, checkImageFile, formatBytes } from "@/lib/upload-rules"
+import { useObjectUrl } from "@/lib/use-object-url"
 import { cn } from "@/lib/utils"
 
 export function ApplicantPhotoUpload({
@@ -26,13 +27,8 @@ export function ApplicantPhotoUpload({
   onRemoveSaved: () => void
   onUndoRemove: () => void
 }) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const previewUrl = useObjectUrl(file)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!previewUrl) return
-    return () => URL.revokeObjectURL(previewUrl)
-  }, [file, previewUrl])
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = event.currentTarget.files?.[0]
@@ -46,13 +42,7 @@ export function ApplicantPhotoUpload({
     }
 
     setError(null)
-    setPreviewUrl(URL.createObjectURL(selected))
     onSelect(selected)
-  }
-
-  function handleClearNew() {
-    setPreviewUrl(null)
-    onClearNew()
   }
 
   const imageUrl = file ? previewUrl : removed ? null : existingUrl
@@ -94,7 +84,7 @@ export function ApplicantPhotoUpload({
             />
           </label>
           {file && (
-            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={handleClearNew}>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onClearNew}>
               <X />
               ยกเลิกรูปที่เลือก
             </Button>

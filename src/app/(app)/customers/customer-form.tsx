@@ -4,9 +4,11 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Building, Plus, Save, Trash2, Users, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { Controller, useFieldArray, useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { DateField } from "@/components/form/fields"
+import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -28,6 +30,8 @@ type Props = {
   defaultValues: CustomerInput
 }
 
+const EMPTY_CONTACT = { name: "", department: "", phone: "", email: "", note: "" }
+
 export function CustomerForm({ customerId, companies, defaultValues }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -41,18 +45,17 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     name: "contacts",
   })
 
-  const [newContact, setNewContact] = useState({
-    name: "",
-    department: "",
-    phone: "",
-    email: "",
-    note: "",
-  })
+  const [newContact, setNewContact] = useState(EMPTY_CONTACT)
+  const newContactNameRef = useRef<HTMLInputElement>(null)
+  const hasNewContact = Object.values(newContact).some((value) => value.trim() !== "")
+  const contactErrors = form.formState.errors.contacts
 
+  /** ย้ายผู้ติดต่อจากแถวกรอกลงตาราง คืน false ถ้ายังไม่ได้กรอกชื่อ */
   function handleAddContact() {
     if (!newContact.name.trim()) {
       toast.error("กรุณาระบุชื่อผู้ติดต่อก่อนเพิ่มรายการ")
-      return
+      newContactNameRef.current?.focus()
+      return false
     }
     append({
       name: newContact.name.trim(),
@@ -61,7 +64,15 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
       email: newContact.email.trim(),
       note: newContact.note.trim(),
     })
-    setNewContact({ name: "", department: "", phone: "", email: "", note: "" })
+    setNewContact(EMPTY_CONTACT)
+    return true
+  }
+
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    // พิมพ์ผู้ติดต่อไว้แต่ลืมกด "เพิ่มผู้ติดต่อ" ให้เพิ่มลงตารางก่อน ไม่อย่างนั้นข้อมูลจะหายโดยไม่มีใครรู้
+    if (hasNewContact && !handleAddContact()) return
+    void form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))()
   }
 
   function onSubmit(values: CustomerInput) {
@@ -80,7 +91,8 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
   }
 
   return (
-    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-6">
+    <form method="post" onSubmit={handleSubmit} noValidate className="space-y-6">
+      <UnsavedChangesGuard when={form.formState.isDirty || hasNewContact} />
       {/* การ์ดที่ 1: รายละเอียดหน่วยงานลูกค้าในเครือ */}
       <Card className="overflow-hidden pt-0">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
@@ -174,8 +186,8 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             {/* แถวที่ 4: โทรศัพท์ | อีเมล | วันเริ่มงาน | วันสิ้นสุดงาน */}
             <TextField form={form} name="phone" label="โทรศัพท์หน่วยงาน" inputMode="tel" className="md:col-span-3" />
             <TextField form={form} name="email" label="อีเมล์หน่วยงาน" type="email" className="md:col-span-3" />
-            <TextField form={form} name="startDate" label="วันเริ่มงาน" type="date" className="md:col-span-3" />
-            <TextField form={form} name="endDate" label="วันสิ้นสุดงาน" type="date" className="md:col-span-3" />
+            <DateField control={form.control} name="startDate" label="วันเริ่มงาน" className="md:col-span-3" />
+            <DateField control={form.control} name="endDate" label="วันสิ้นสุดงาน" className="md:col-span-3" />
 
             {/* แถวที่ 5: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
             <TextField
@@ -239,6 +251,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
           <div className="grid gap-3 md:grid-cols-12">
             <div className="md:col-span-3">
               <Input
+                ref={newContactNameRef}
                 placeholder="ชื่อผู้ติดต่อ"
                 value={newContact.name}
                 onChange={(e) => setNewContact((prev) => ({ ...prev, name: e.target.value }))}
@@ -302,16 +315,36 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               {fields.map((item, index) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <Input {...form.register(`contacts.${index}.name`)} className="h-8" />
+                    <Input
+                      {...form.register(`contacts.${index}.name`)}
+                      aria-invalid={Boolean(contactErrors?.[index]?.name)}
+                      className="h-8"
+                    />
+                    <FieldError errors={[contactErrors?.[index]?.name]} className="text-xs" />
                   </TableCell>
                   <TableCell>
-                    <Input {...form.register(`contacts.${index}.department`)} className="h-8" />
+                    <Input
+                      {...form.register(`contacts.${index}.department`)}
+                      aria-invalid={Boolean(contactErrors?.[index]?.department)}
+                      className="h-8"
+                    />
+                    <FieldError errors={[contactErrors?.[index]?.department]} className="text-xs" />
                   </TableCell>
                   <TableCell>
-                    <Input {...form.register(`contacts.${index}.phone`)} className="h-8" />
+                    <Input
+                      {...form.register(`contacts.${index}.phone`)}
+                      aria-invalid={Boolean(contactErrors?.[index]?.phone)}
+                      className="h-8"
+                    />
+                    <FieldError errors={[contactErrors?.[index]?.phone]} className="text-xs" />
                   </TableCell>
                   <TableCell>
-                    <Input {...form.register(`contacts.${index}.email`)} className="h-8" />
+                    <Input
+                      {...form.register(`contacts.${index}.email`)}
+                      aria-invalid={Boolean(contactErrors?.[index]?.email)}
+                      className="h-8"
+                    />
+                    <FieldError errors={[contactErrors?.[index]?.email]} className="text-xs" />
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
                     <Input {...form.register(`contacts.${index}.note`)} placeholder="หมายเหตุ" className="h-8" />

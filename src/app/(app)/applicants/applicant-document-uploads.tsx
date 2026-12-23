@@ -53,6 +53,20 @@ export const EMPTY_APPLICANT_DOCUMENT_CHANGES: ApplicantDocumentChanges = {
   removedAttachments: {},
 }
 
+/** มีไฟล์ที่เลือกหรือสั่งลบไว้แต่ยังไม่บันทึก */
+export function hasSelectedFiles(changes: ApplicantDocumentChanges) {
+  return Object.values(changes).some((value) =>
+    value !== null && typeof value === "object" && !(value instanceof File)
+      ? Object.values(value).some(Boolean)
+      : Boolean(value),
+  )
+}
+
+/** ในกล่องแนบไฟล์มีการเลือก/ลบไฟล์ของช่องนี้ต่างจากที่ยืนยันไว้ครั้งก่อนหรือไม่ */
+function isSlotChanged(before: AttachmentChange = NO_CHANGE, after: AttachmentChange = NO_CHANGE) {
+  return before.file !== after.file || before.removed !== after.removed
+}
+
 type Props = {
   changes: ApplicantDocumentChanges
   existingAttachments?: Partial<Record<AttachmentKind, ExistingAttachment>>
@@ -171,13 +185,21 @@ export function ApplicantDocumentUploads({
       if (change.file) publicAttachments[kind] = change.file
       if (change.removed) removedAttachments[kind] = true
     }
+    // ช่องรูปถ่ายในฟอร์มเลือกรูปเองได้ด้วย ถ้าไม่ได้แตะช่องรูปถ่ายในกล่องนี้ ต้องคงรูปที่เลือกไว้ในฟอร์ม
+    const previousPhoto = attachmentChanges.PHOTO?.file ?? null
+    const keptPhoto = changes.applicantPhoto === previousPhoto ? null : changes.applicantPhoto
+    const photo = isSlotChanged(attachmentChanges.PHOTO, draftAttachmentChanges.PHOTO)
+      ? {
+          applicantPhoto: publicAttachments.PHOTO ?? keptPhoto,
+          removeApplicantPhoto: Boolean(removedAttachments.PHOTO),
+        }
+      : {}
     onChange({
       ...changes,
+      ...photo,
       publicAttachments,
       removedAttachments,
-      applicantPhoto: publicAttachments.PHOTO ?? null,
       idCard: publicAttachments.ID_CARD ?? null,
-      removeApplicantPhoto: Boolean(removedAttachments.PHOTO),
       removeIdCard: Boolean(removedAttachments.ID_CARD),
     })
     setAttachmentChanges(draftAttachmentChanges)
