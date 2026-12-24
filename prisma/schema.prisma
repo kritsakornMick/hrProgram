@@ -54,45 +54,62 @@ model Company {
 
 /// หน่วยงานลูกค้า / สัญญางาน (tbl-customer 1)
 model Customer {
-  id               Int       @id @default(autoincrement())
+  id                  Int       @id @default(autoincrement())
   /// สถานะ
-  status           String?
+  status              String?
   /// ชื่อหน่วยงาน
-  name             String
+  name                String
   /// ชื่องาน
-  jobName          String?
+  jobName             String?
+  /// ประเภทงาน (เช่น พนักงานขับรถ, เช่ารถพร้อมคนขับ)
+  jobType             String?
+  /// ประเภทลูกค้า (เช่น ราชการ, เอกชน)
+  customerType        String?
+  /// เวลาทำงาน (เช่น จ.-ศ. 08:00-17:00)
+  workingHours        String?
+  /// ปีที่ได้งาน ตามปีปฏิทิน เก็บเป็น ค.ศ. เหมือนวันที่อื่น (หน้าจอแสดงเป็น พ.ศ.)
+  awardedYear         Int?
+  /// เดือนที่ได้งาน (1-12)
+  awardedMonth        Int?
   /// ที่อยู่หน่วยงาน
-  address          String?
+  address             String?
   /// โทรศัพท์หน่วยงาน
-  phone            String?
+  phone               String?
   /// อีเมล์หน่วยงาน
-  email            String?
+  email               String?
   /// ภายใต้บริษัท
-  companyId        Int?
+  companyId           Int?
   /// วันเริ่มงาน
-  startDate        DateTime? @db.Date
+  startDate           DateTime? @db.Date
   /// วันสิ้นสุดงาน
-  endDate          DateTime? @db.Date
+  endDate             DateTime? @db.Date
   /// มูลค่าของงาน (บาท)
-  contractValue    Decimal?  @db.Decimal(14, 2)
+  contractValue       Decimal?  @db.Decimal(14, 2)
   /// ค่าปรับต่อวัน (บาท)
-  dailyPenalty     Decimal?  @db.Decimal(12, 2)
+  dailyPenalty        Decimal?  @db.Decimal(12, 2)
+  /// ค่าปรับแบบ % (เก็บตัวเลขอย่างเดียว ไม่คำนวณเป็นเงิน) ใช้ช่องนี้หรือ dailyPenalty อย่างใดอย่างหนึ่ง
+  dailyPenaltyPercent Decimal?  @db.Decimal(6, 3)
   /// จำนวนพนักงาน (คน)
-  headcount        Int?
+  headcount           Int?
   /// พนักงานสำรอง (คน)
-  reserveHeadcount Int?
+  reserveHeadcount    Int?
   /// หมายเหตุ
-  note             String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  note                String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   company    Company?          @relation(fields: [companyId], references: [id])
   contacts   CustomerContact[]
+  workers    CustomerWorker[]
+  vehicles   CustomerVehicle[]
+  torFiles   CustomerTorFile[]
   interviews Interview[]
 
   @@index([companyId])
   /// หน้าหลัก: สัญญาลูกค้าจะหมดใน 30 วัน
   @@index([endDate])
+  /// หน้ารายการ: กรองและจัดกลุ่มตามปี/เดือนที่ได้งาน
+  @@index([awardedYear, awardedMonth])
   @@map("customer")
 }
 
@@ -117,6 +134,108 @@ model CustomerContact {
 
   @@index([customerId])
   @@map("customer_contact")
+}
+
+/// พนักงานที่ประจำหน่วยงานลูกค้า และอุปกรณ์ที่แจกรายคน
+/// เลือกจากคนที่ผ่านสัมภาษณ์ในระบบ (มี interviewId) หรือพิมพ์ชื่อเอง (interviewId ว่าง)
+model CustomerWorker {
+  id          Int       @id @default(autoincrement())
+  customerId  Int
+  /// การสัมภาษณ์ที่เลือกมา (ลบการสัมภาษณ์แล้วรายชื่อกับอุปกรณ์ยังอยู่)
+  interviewId Int?
+  /// ชื่อพนักงาน (คัดลอกมาเก็บไว้แม้เลือกจากระบบ)
+  name        String
+  /// ตำแหน่ง
+  position    String?
+  /// วันที่เริ่มประจำหน่วยงาน
+  startDate   DateTime? @db.Date
+  /// วันที่สิ้นสุด
+  endDate     DateTime? @db.Date
+  /// อุปกรณ์ที่แจก พิมพ์อิสระ (เช่น เสื้อ 2 ตัว, หมวก 1 ใบ)
+  equipment   String?
+  /// หมายเหตุ
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  customer  Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  interview Interview? @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+
+  /// เลือกคนเดิมซ้ำในหน่วยงานเดียวกันไม่ได้ (คนที่พิมพ์ชื่อเอง interviewId ว่าง จึงเพิ่มได้ไม่จำกัด)
+  @@unique([customerId, interviewId])
+  @@index([interviewId])
+  @@map("customer_worker")
+}
+
+/// รถที่ใช้ในงานของหน่วยงานลูกค้า (งานเช่ารถ) บังคับเฉพาะทะเบียน
+model CustomerVehicle {
+  id                           Int       @id @default(autoincrement())
+  customerId                   Int
+  /// ทะเบียนรถ
+  plateNo                      String
+  /// จังหวัดของทะเบียน
+  plateProvince                String?
+  /// ประเภทรถ (เช่น กระบะ, ตู้, หัวลาก)
+  vehicleType                  String?
+  /// ยี่ห้อ
+  brand                        String?
+  /// รุ่น
+  model                        String?
+  /// สี
+  color                        String?
+  /// ปีรถ เก็บเป็น ค.ศ.
+  modelYear                    Int?
+  /// เลขตัวถัง
+  chassisNo                    String?
+  /// เลขเครื่อง
+  engineNo                     String?
+  /// พร้อมคนขับหรือไม่ (ว่าง = ยังไม่ระบุ)
+  withDriver                   Boolean?
+  /// ชื่อคนขับ
+  driverName                   String?
+  /// ค่าเช่าต่อเดือน (บาท)
+  monthlyRent                  Decimal?  @db.Decimal(12, 2)
+  /// VAT ของค่าเช่า (รวม VAT / ไม่รวม VAT / ไม่มี VAT)
+  vatType                      String?
+  /// วันหมดอายุภาษีรถประจำปี
+  taxExpiresAt                 DateTime? @db.Date
+  /// วันหมดอายุ พ.ร.บ.
+  compulsoryInsuranceExpiresAt DateTime? @db.Date
+  /// บริษัทประกัน
+  insuranceCompany             String?
+  /// เลขกรมธรรม์
+  insurancePolicyNo            String?
+  /// วันหมดอายุประกัน
+  insuranceExpiresAt           DateTime? @db.Date
+  /// หมายเหตุ
+  note                         String?
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_vehicle")
+}
+
+/// ไฟล์ TOR ของหน่วยงานลูกค้า (หนึ่งหน่วยงานมีได้หลายไฟล์)
+/// ลบแถวหรือลบหน่วยงานแล้ว ต้องลบไฟล์บน disk ด้วย deleteUpload เอง ฐานข้อมูลลบให้แค่แถว
+model CustomerTorFile {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  /// path สัมพัทธ์ใต้ UPLOAD_DIR
+  filePath     String
+  /// ชื่อไฟล์เดิม (แสดงบนหน้าจอเท่านั้น)
+  originalName String
+  mimeType     String
+  /// ขนาดหลังย่อ (byte)
+  sizeBytes    Int
+  uploadedAt   DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_tor_file")
 }
 
 /// พนักงานฝ่าย HR ที่ใช้ระบบ (tbl-staff)
@@ -480,6 +599,7 @@ model Interview {
   assignmentLetters   AssignmentLetter[]
   guaranteeContracts  GuaranteeContract[]
   allowances          InterviewAllowance[]
+  customerWorkers     CustomerWorker[]
 
   @@index([documentCheckId])
   @@index([customerId])
