@@ -40,21 +40,32 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     defaultValues,
   })
   const startDate = useWatch({ control: form.control, name: "startDate" })
-  const initialStartDateRef = useRef(defaultValues.startDate)
+  const initialAwardRef = useRef({
+    year: defaultValues.awardedYear,
+    month: defaultValues.awardedMonth,
+  })
+  const editInitialAwardInitializedRef = useRef(false)
 
   useEffect(() => {
     if (!startDate) return
     const match = /^(\d{4})-(\d{2})/.exec(startDate)
     if (!match) return
     const [, year, month] = match
-    const startDateChanged = startDate !== initialStartDateRef.current
-    if (!form.formState.dirtyFields.awardedYear && (startDateChanged || !form.getValues("awardedYear"))) {
+    const hasInitialAward = Boolean(initialAwardRef.current.year || initialAwardRef.current.month)
+
+    if (customerId && hasInitialAward) return
+    if (customerId) {
+      if (editInitialAwardInitializedRef.current) return
+      editInitialAwardInitializedRef.current = true
+    }
+
+    if (!form.formState.dirtyFields.awardedYear) {
       form.setValue("awardedYear", String(Number(year) + 543), { shouldDirty: false })
     }
-    if (!form.formState.dirtyFields.awardedMonth && (startDateChanged || !form.getValues("awardedMonth"))) {
+    if (!form.formState.dirtyFields.awardedMonth) {
       form.setValue("awardedMonth", String(Number(month)), { shouldDirty: false })
     }
-  }, [startDate, form])
+  }, [startDate, form, customerId])
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -247,18 +258,11 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
             <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-4" />
             <MoneyField form={form} name="dailyPenalty" label="ค่าปรับต่อวัน (บาท)" className="md:col-span-4" />
-            <TextField
-              form={form}
-              name="headcount"
-              label="จำนวนพนักงาน (คน)"
-              type="number"
-              className="md:col-span-2"
-            />
-            <TextField
+            <IntegerField form={form} name="headcount" label="จำนวนพนักงาน (คน)" className="md:col-span-2" />
+            <IntegerField
               form={form}
               name="reserveHeadcount"
               label="พนักงานสำรอง (คน)"
-              type="number"
               className="md:col-span-2"
             />
 
@@ -454,6 +458,42 @@ function TextField({
             {required && <span className="text-destructive">*</span>}
           </FieldLabel>
           <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+function IntegerField({
+  form,
+  name,
+  label,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  name: "headcount" | "reserveHeadcount"
+  label: string
+  className?: string
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          <Input
+            id={name}
+            type="text"
+            inputMode="numeric"
+            aria-invalid={fieldState.invalid}
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            name={field.name}
+            ref={field.ref}
+          />
           <FieldError errors={[fieldState.error]} />
         </Field>
       )}

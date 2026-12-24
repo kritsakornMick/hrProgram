@@ -107,11 +107,11 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
             </div>
             <select name="year" defaultValue={yearBe ? String(yearBe) : ""} aria-label="ปีที่ได้งาน" className="h-9 rounded-md border border-input bg-background px-3 text-sm">
               <option value="">ทุกปี</option>
-              {Array.from({ length: 10 }, (_, index) => 2569 - index).map((thaiYear) => (
-                  <option key={thaiYear} value={String(thaiYear)}>
-                    {thaiYear}
-                  </option>
-                ))}
+              {[2570, ...Array.from({ length: 10 }, (_, index) => 2569 - index)].map((thaiYear) => (
+                <option key={thaiYear} value={String(thaiYear)}>
+                  {thaiYear}
+                </option>
+              ))}
             </select>
             <select name="month" defaultValue={validMonth ? String(validMonth) : ""} aria-label="เดือนที่ได้งาน" className="h-9 rounded-md border border-input bg-background px-3 text-sm">
               <option value="">ทุกเดือน</option>
