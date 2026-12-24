@@ -100,7 +100,8 @@ export async function getDashboardStats() {
     db.customer.count({ where: expiringWhere }),
     db.customer.findMany({
       where: expiringWhere,
-      orderBy: { endDate: "asc" },
+      orderBy: [{ endDate: "asc" }, { id: "asc" }],
+      take: 5,
       select: {
         id: true,
         name: true,

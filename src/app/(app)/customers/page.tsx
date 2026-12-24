@@ -66,7 +66,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
     where,
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
-    orderBy: onlyExpiring ? { endDate: "asc" } : { id: "asc" },
+    orderBy: onlyExpiring ? [{ endDate: "asc" }, { id: "asc" }] : { id: "asc" },
     include: {
       company: { select: { nameTh: true } },
       _count: { select: { contacts: true } },
