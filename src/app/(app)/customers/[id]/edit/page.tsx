@@ -50,6 +50,8 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           companyId: customer.companyId ? String(customer.companyId) : "",
           startDate: toDateInputValue(customer.startDate),
           endDate: toDateInputValue(customer.endDate),
+          awardedYear: customer.awardedYear ? String(customer.awardedYear + 543) : "",
+          awardedMonth: customer.awardedMonth ? String(customer.awardedMonth) : "",
           contractValue: customer.contractValue ? String(customer.contractValue) : "",
           dailyPenalty: customer.dailyPenalty ? String(customer.dailyPenalty) : "",
           headcount: customer.headcount !== null ? String(customer.headcount) : "",

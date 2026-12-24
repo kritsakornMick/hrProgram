@@ -4,8 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Building, Plus, Save, Trash2, Users, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition } from "react"
-import { Controller, useFieldArray, useForm } from "react-hook-form"
+import { useEffect, useRef, useState, useTransition } from "react"
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { DateField } from "@/components/form/fields"
 import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
@@ -39,6 +39,22 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     resolver: zodResolver(customerSchema),
     defaultValues,
   })
+  const startDate = useWatch({ control: form.control, name: "startDate" })
+  const initialStartDateRef = useRef(defaultValues.startDate)
+
+  useEffect(() => {
+    if (!startDate) return
+    const match = /^(\d{4})-(\d{2})/.exec(startDate)
+    if (!match) return
+    const [, year, month] = match
+    const startDateChanged = startDate !== initialStartDateRef.current
+    if (!form.formState.dirtyFields.awardedYear && (startDateChanged || !form.getValues("awardedYear"))) {
+      form.setValue("awardedYear", String(Number(year) + 543), { shouldDirty: false })
+    }
+    if (!form.formState.dirtyFields.awardedMonth && (startDateChanged || !form.getValues("awardedMonth"))) {
+      form.setValue("awardedMonth", String(Number(month)), { shouldDirty: false })
+    }
+  }, [startDate, form])
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -189,23 +205,48 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             <DateField control={form.control} name="startDate" label="วันเริ่มงาน" className="md:col-span-3" />
             <DateField control={form.control} name="endDate" label="วันสิ้นสุดงาน" className="md:col-span-3" />
 
-            {/* แถวที่ 5: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
-            <TextField
-              form={form}
-              name="contractValue"
-              label="มูลค่าของงาน (บาท)"
-              type="number"
-              step="0.01"
-              className="text-right md:col-span-4"
+            {/* แถวที่ 5: ปี/เดือนที่ได้งาน (แสดง พ.ศ.; บันทึก ค.ศ.) */}
+            <TextField form={form} name="awardedYear" label="ปีที่ได้งาน (พ.ศ.)" type="number" className="md:col-span-3" />
+            <Controller
+              control={form.control}
+              name="awardedMonth"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                  <FieldLabel htmlFor="awardedMonth">เดือนที่ได้งาน</FieldLabel>
+                  <select
+                    id="awardedMonth"
+                    aria-invalid={fieldState.invalid}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    {...field}
+                  >
+                    <option value="">-- ไม่ระบุ --</option>
+                    {[
+                      "มกราคม",
+                      "กุมภาพันธ์",
+                      "มีนาคม",
+                      "เมษายน",
+                      "พฤษภาคม",
+                      "มิถุนายน",
+                      "กรกฎาคม",
+                      "สิงหาคม",
+                      "กันยายน",
+                      "ตุลาคม",
+                      "พฤศจิกายน",
+                      "ธันวาคม",
+                    ].map((month, index) => (
+                      <option key={month} value={String(index + 1)}>
+                        {month}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
             />
-            <TextField
-              form={form}
-              name="dailyPenalty"
-              label="ค่าปรับต่อวัน (บาท)"
-              type="number"
-              step="0.01"
-              className="text-right md:col-span-4"
-            />
+
+            {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
+            <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-4" />
+            <MoneyField form={form} name="dailyPenalty" label="ค่าปรับต่อวัน (บาท)" className="md:col-span-4" />
             <TextField
               form={form}
               name="headcount"
@@ -413,6 +454,51 @@ function TextField({
             {required && <span className="text-destructive">*</span>}
           </FieldLabel>
           <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+function formatMoneyInput(value: string) {
+  const cleaned = value.replaceAll(",", "").trim()
+  if (!cleaned) return ""
+  const [integer = "", decimal] = cleaned.split(".")
+  const formattedInteger = integer.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  return decimal === undefined ? formattedInteger : `${formattedInteger}.${decimal.replace(/\D/g, "").slice(0, 2)}`
+}
+
+function MoneyField({
+  form,
+  name,
+  label,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  name: "contractValue" | "dailyPenalty"
+  label: string
+  className?: string
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          <Input
+            id={name}
+            type="text"
+            inputMode="decimal"
+            aria-invalid={fieldState.invalid}
+            value={formatMoneyInput(field.value)}
+            onChange={(event) => field.onChange(formatMoneyInput(event.target.value))}
+            onBlur={field.onBlur}
+            name={field.name}
+            ref={field.ref}
+            className="text-right"
+          />
           <FieldError errors={[fieldState.error]} />
         </Field>
       )}
