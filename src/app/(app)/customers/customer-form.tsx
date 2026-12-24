@@ -40,32 +40,25 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     defaultValues,
   })
   const startDate = useWatch({ control: form.control, name: "startDate" })
-  const initialAwardRef = useRef({
-    year: defaultValues.awardedYear,
-    month: defaultValues.awardedMonth,
-  })
-  const editInitialAwardInitializedRef = useRef(false)
+  /** ปี/เดือนที่ได้งานชุดล่าสุดที่ระบบเติมให้ ใช้แยกจากค่าที่ผู้ใช้กรอกเองหรือบันทึกไว้แล้ว */
+  const autoFilledAwardRef = useRef<{ year: string; month: string } | null>(null)
 
+  // เติมปี/เดือนที่ได้งานจากวันเริ่มงาน เฉพาะตอนที่ว่างทั้งคู่ หรือยังเป็นค่าที่ระบบเติมให้
+  // ถ้าผู้ใช้กรอกเองแม้แค่ช่องเดียวจะไม่แตะอีกช่อง ไม่อย่างนั้นจะได้ปีกับเดือนที่ไม่ตรงกัน
   useEffect(() => {
-    if (!startDate) return
     const match = /^(\d{4})-(\d{2})/.exec(startDate)
     if (!match) return
-    const [, year, month] = match
-    const hasInitialAward = Boolean(initialAwardRef.current.year || initialAwardRef.current.month)
+    const [year, month] = form.getValues(["awardedYear", "awardedMonth"])
+    const autoFilled = autoFilledAwardRef.current
+    const isEmpty = !year && !month
+    const isAutoFilled = autoFilled !== null && year === autoFilled.year && month === autoFilled.month
+    if (!isEmpty && !isAutoFilled) return
 
-    if (customerId && hasInitialAward) return
-    if (customerId) {
-      if (editInitialAwardInitializedRef.current) return
-      editInitialAwardInitializedRef.current = true
-    }
-
-    if (!form.formState.dirtyFields.awardedYear) {
-      form.setValue("awardedYear", String(Number(year) + 543), { shouldDirty: false })
-    }
-    if (!form.formState.dirtyFields.awardedMonth) {
-      form.setValue("awardedMonth", String(Number(month)), { shouldDirty: false })
-    }
-  }, [startDate, form, customerId])
+    const next = { year: String(Number(match[1]) + 543), month: String(Number(match[2])) }
+    form.setValue("awardedYear", next.year, { shouldDirty: false })
+    form.setValue("awardedMonth", next.month, { shouldDirty: false })
+    autoFilledAwardRef.current = next
+  }, [startDate, form])
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
