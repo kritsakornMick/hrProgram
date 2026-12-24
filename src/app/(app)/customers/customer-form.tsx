@@ -4,8 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Building, Plus, Save, Trash2, Users, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition } from "react"
-import { Controller, useFieldArray, useForm } from "react-hook-form"
+import { useEffect, useRef, useState, useTransition } from "react"
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { DateField } from "@/components/form/fields"
 import { UnsavedChangesGuard } from "@/components/form/unsaved-changes-guard"
@@ -39,6 +39,26 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     resolver: zodResolver(customerSchema),
     defaultValues,
   })
+  const startDate = useWatch({ control: form.control, name: "startDate" })
+  /** ปี/เดือนที่ได้งานชุดล่าสุดที่ระบบเติมให้ ใช้แยกจากค่าที่ผู้ใช้กรอกเองหรือบันทึกไว้แล้ว */
+  const autoFilledAwardRef = useRef<{ year: string; month: string } | null>(null)
+
+  // เติมปี/เดือนที่ได้งานจากวันเริ่มงาน เฉพาะตอนที่ว่างทั้งคู่ หรือยังเป็นค่าที่ระบบเติมให้
+  // ถ้าผู้ใช้กรอกเองแม้แค่ช่องเดียวจะไม่แตะอีกช่อง ไม่อย่างนั้นจะได้ปีกับเดือนที่ไม่ตรงกัน
+  useEffect(() => {
+    const match = /^(\d{4})-(\d{2})/.exec(startDate)
+    if (!match) return
+    const [year, month] = form.getValues(["awardedYear", "awardedMonth"])
+    const autoFilled = autoFilledAwardRef.current
+    const isEmpty = !year && !month
+    const isAutoFilled = autoFilled !== null && year === autoFilled.year && month === autoFilled.month
+    if (!isEmpty && !isAutoFilled) return
+
+    const next = { year: String(Number(match[1]) + 543), month: String(Number(match[2])) }
+    form.setValue("awardedYear", next.year, { shouldDirty: false })
+    form.setValue("awardedMonth", next.month, { shouldDirty: false })
+    autoFilledAwardRef.current = next
+  }, [startDate, form])
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -189,35 +209,53 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             <DateField control={form.control} name="startDate" label="วันเริ่มงาน" className="md:col-span-3" />
             <DateField control={form.control} name="endDate" label="วันสิ้นสุดงาน" className="md:col-span-3" />
 
-            {/* แถวที่ 5: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
-            <TextField
-              form={form}
-              name="contractValue"
-              label="มูลค่าของงาน (บาท)"
-              type="number"
-              step="0.01"
-              className="text-right md:col-span-4"
+            {/* แถวที่ 5: ปี/เดือนที่ได้งาน (แสดง พ.ศ.; บันทึก ค.ศ.) */}
+            <TextField form={form} name="awardedYear" label="ปีที่ได้งาน (พ.ศ.)" type="number" className="md:col-span-3" />
+            <Controller
+              control={form.control}
+              name="awardedMonth"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                  <FieldLabel htmlFor="awardedMonth">เดือนที่ได้งาน</FieldLabel>
+                  <select
+                    id="awardedMonth"
+                    aria-invalid={fieldState.invalid}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    {...field}
+                  >
+                    <option value="">-- ไม่ระบุ --</option>
+                    {[
+                      "มกราคม",
+                      "กุมภาพันธ์",
+                      "มีนาคม",
+                      "เมษายน",
+                      "พฤษภาคม",
+                      "มิถุนายน",
+                      "กรกฎาคม",
+                      "สิงหาคม",
+                      "กันยายน",
+                      "ตุลาคม",
+                      "พฤศจิกายน",
+                      "ธันวาคม",
+                    ].map((month, index) => (
+                      <option key={month} value={String(index + 1)}>
+                        {month}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
             />
-            <TextField
-              form={form}
-              name="dailyPenalty"
-              label="ค่าปรับต่อวัน (บาท)"
-              type="number"
-              step="0.01"
-              className="text-right md:col-span-4"
-            />
-            <TextField
-              form={form}
-              name="headcount"
-              label="จำนวนพนักงาน (คน)"
-              type="number"
-              className="md:col-span-2"
-            />
-            <TextField
+
+            {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
+            <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-4" />
+            <MoneyField form={form} name="dailyPenalty" label="ค่าปรับต่อวัน (บาท)" className="md:col-span-4" />
+            <IntegerField form={form} name="headcount" label="จำนวนพนักงาน (คน)" className="md:col-span-2" />
+            <IntegerField
               form={form}
               name="reserveHeadcount"
               label="พนักงานสำรอง (คน)"
-              type="number"
               className="md:col-span-2"
             />
 
@@ -413,6 +451,87 @@ function TextField({
             {required && <span className="text-destructive">*</span>}
           </FieldLabel>
           <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+function IntegerField({
+  form,
+  name,
+  label,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  name: "headcount" | "reserveHeadcount"
+  label: string
+  className?: string
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          <Input
+            id={name}
+            type="text"
+            inputMode="numeric"
+            aria-invalid={fieldState.invalid}
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            name={field.name}
+            ref={field.ref}
+          />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+function formatMoneyInput(value: string) {
+  const cleaned = value.replaceAll(",", "").trim()
+  if (!cleaned) return ""
+  const [integer = "", decimal] = cleaned.split(".")
+  const formattedInteger = integer.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  return decimal === undefined ? formattedInteger : `${formattedInteger}.${decimal.replace(/\D/g, "").slice(0, 2)}`
+}
+
+function MoneyField({
+  form,
+  name,
+  label,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  name: "contractValue" | "dailyPenalty"
+  label: string
+  className?: string
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          <Input
+            id={name}
+            type="text"
+            inputMode="decimal"
+            aria-invalid={fieldState.invalid}
+            value={formatMoneyInput(field.value)}
+            onChange={(event) => field.onChange(formatMoneyInput(event.target.value))}
+            onBlur={field.onBlur}
+            name={field.name}
+            ref={field.ref}
+            className="text-right"
+          />
           <FieldError errors={[fieldState.error]} />
         </Field>
       )}

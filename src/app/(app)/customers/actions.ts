@@ -30,6 +30,8 @@ function toCustomerData(data: CustomerInput) {
     companyId: toInt(data.companyId),
     startDate: parseDateInput(data.startDate),
     endDate: parseDateInput(data.endDate),
+    awardedYear: data.awardedYear ? toInt(data.awardedYear)! - 543 : null,
+    awardedMonth: toInt(data.awardedMonth),
     contractValue: toDecimal(data.contractValue),
     dailyPenalty: toDecimal(data.dailyPenalty),
     headcount: toInt(data.headcount),
