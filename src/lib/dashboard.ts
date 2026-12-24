@@ -1,5 +1,11 @@
 import "server-only"
 
+import {
+  CONTRACT_EXPIRY_WINDOW_DAYS,
+  getBangkokEndOfDayAfterDays,
+  getBangkokStartOfToday,
+  getContractExpiryAlert,
+} from "@/lib/contract-expiry"
 import { db } from "@/lib/db"
 
 /**
@@ -7,20 +13,16 @@ import { db } from "@/lib/db"
  * ใช้กับฟิลด์ @db.Date เพื่อไม่ให้วัน/เดือนเพี้ยนเมื่อ server ตั้งเวลาเป็น UTC
  */
 function getBangkokDateRange() {
-  const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
-  const nowBangkok = new Date(Date.now() + BANGKOK_OFFSET_MS)
-
-  const year = nowBangkok.getUTCFullYear()
-  const month = nowBangkok.getUTCMonth()
-  const day = nowBangkok.getUTCDate()
+  const startOfToday = getBangkokStartOfToday()
+  const year = startOfToday.getUTCFullYear()
+  const month = startOfToday.getUTCMonth()
+  const day = startOfToday.getUTCDate()
 
   const startOfMonth = new Date(Date.UTC(year, month, 1))
-  // วันแรกของเดือนถัดไป (ใช้เป็นขอบบนแบบ lt) Date.UTC ข้ามปีให้เองเมื่อเป็นเดือนธันวาคม
   const startOfNextMonth = new Date(Date.UTC(year, month + 1, 1))
-  const startOfToday = new Date(Date.UTC(year, month, day))
   const endOfToday = new Date(Date.UTC(year, month, day, 23, 59, 59, 999))
-  const in14Days = new Date(Date.UTC(year, month, day + 14, 23, 59, 59, 999))
-  const in30Days = new Date(Date.UTC(year, month, day + 30, 23, 59, 59, 999))
+  const in14Days = getBangkokEndOfDayAfterDays(14)
+  const in45Days = getBangkokEndOfDayAfterDays(CONTRACT_EXPIRY_WINDOW_DAYS)
 
   return {
     startOfMonth,
@@ -28,7 +30,7 @@ function getBangkokDateRange() {
     startOfToday,
     endOfToday,
     in14Days,
-    in30Days,
+    in45Days,
   }
 }
 
@@ -39,7 +41,8 @@ function getBangkokDateRange() {
  * - pendingDocumentChecks : แบบตรวจเอกสารที่ยังไม่ครบ
  * - interviewsToday       : สัมภาษณ์วันนี้
  * - probationEndingSoon   : ทดลองงานจะครบใน 14 วัน
- * - contractsEndingSoon   : สัญญาลูกค้าจะหมดใน 30 วัน
+ * - contractsEndingSoon   : สัญญาลูกค้าจะหมดใน 45 วัน (รวมเลยกำหนดที่สถานะยังอยู่ในสัญญา)
+ * - expiringContracts     : รายชื่อหน่วยงานลูกค้าที่ใกล้หมด/เลยกำหนด
  */
 export async function getDashboardStats() {
   const {
@@ -48,8 +51,16 @@ export async function getDashboardStats() {
     startOfToday,
     endOfToday,
     in14Days,
-    in30Days,
+    in45Days,
   } = getBangkokDateRange()
+
+  const expiringWhere = {
+    endDate: {
+      not: null,
+      lte: in45Days,
+    },
+    OR: [{ status: null }, { status: { not: "หมดสัญญา" } }],
+  }
 
   const [
     newApplicants,
@@ -57,21 +68,19 @@ export async function getDashboardStats() {
     interviewsToday,
     probationEndingSoon,
     contractsEndingSoon,
+    expiringContractRows,
   ] = await Promise.all([
-    // ใบสมัครเดือนนี้ (ไม่นับร่างที่ยังไม่บันทึกจริง และไม่นับวันที่เกินสิ้นเดือน)
     db.applicant.count({
       where: {
         isDraft: false,
         appliedAt: { gte: startOfMonth, lt: startOfNextMonth },
       },
     }),
-    // แบบตรวจเอกสารที่ยังไม่ครบ
     db.documentCheck.count({
       where: {
         isComplete: false,
       },
     }),
-    // สัมภาษณ์วันนี้
     db.interview.count({
       where: {
         interviewedAt: {
@@ -80,7 +89,6 @@ export async function getDashboardStats() {
         },
       },
     }),
-    // ทดลองงานจะครบใน 14 วัน
     db.interview.count({
       where: {
         probationEndDate: {
@@ -89,16 +97,31 @@ export async function getDashboardStats() {
         },
       },
     }),
-    // สัญญาลูกค้าจะหมดใน 30 วัน
-    db.customer.count({
-      where: {
-        endDate: {
-          gte: startOfToday,
-          lte: in30Days,
-        },
+    db.customer.count({ where: expiringWhere }),
+    db.customer.findMany({
+      where: expiringWhere,
+      orderBy: { endDate: "asc" },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        endDate: true,
       },
     }),
   ])
+
+  const expiringContracts = expiringContractRows.flatMap((c) => {
+    const alert = getContractExpiryAlert(c.endDate, c.status, startOfToday)
+    if (!alert || !c.endDate) return []
+    return [
+      {
+        id: c.id,
+        name: c.name,
+        endDate: c.endDate,
+        alert,
+      },
+    ]
+  })
 
   return {
     newApplicants,
@@ -106,6 +129,7 @@ export async function getDashboardStats() {
     interviewsToday,
     probationEndingSoon,
     contractsEndingSoon,
+    expiringContracts,
   }
 }
 
