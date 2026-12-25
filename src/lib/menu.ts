@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { type AccessSubject, canUseMenu } from "@/lib/permissions"
+import { type AccessSubject, canUseMenu, HR_ROLES, hasRole, type Role } from "@/lib/permissions"
 import {
   BarChart3,
   Building2,
@@ -9,6 +9,7 @@ import {
   FileCheck2,
   FileSignature,
   FileText,
+  Files,
   FolderOpen,
   Handshake,
   History,
@@ -58,9 +59,11 @@ export const MENU_HREFS = [
 
 export type MenuHref = (typeof MENU_HREFS)[number]
 
+/** เมนูที่ใช้สิทธิ์ของเมนูอื่น ไม่มีสิทธิ์ของตัวเอง จึงไม่ขึ้นในหน้าตั้งค่าฝ่าย */
+export type SharedMenuHref = "/customers/tor"
+
 export type MenuItem = {
   title: string
-  href: MenuHref
   icon: LucideIcon
   screen: string
   owner: "Tech Lead" | "น้อง A" | "น้อง B"
@@ -71,7 +74,9 @@ export type MenuItem = {
    * แต่ยังอยู่ในหน้าตั้งค่าฝ่าย เพื่อให้ admin กำหนดสิทธิ์รายฝ่ายได้
    */
   hidden?: boolean
-}
+  /** แสดงเฉพาะ role เหล่านี้ (ไม่ระบุ = ทุก role) ให้ตรงกับ requirePageRole ของหน้านั้น */
+  roles?: readonly Role[]
+} & ({ href: MenuHref; accessOf?: undefined } | { href: SharedMenuHref; accessOf: MenuHref })
 
 export type MenuGroup = {
   key: "master" | "records" | "documents" | "reports" | "settings"
@@ -93,6 +98,7 @@ export const MENU: MenuGroup[] = [
     items: [
       { title: "บริษัท/องค์กร", href: "/companies", icon: Building2, screen: "#1", owner: "Tech Lead", ready: true },
       { title: "หน่วยงานลูกค้า", href: "/customers", icon: Landmark, screen: "#2", owner: "น้อง A", ready: true },
+      { title: "ไฟล์ TOR", href: "/customers/tor", accessOf: "/customers", roles: HR_ROLES, icon: Files, screen: "#2", owner: "Tech Lead", ready: true },
       { title: "พนักงานบริษัท", href: "/staff", icon: UsersRound, screen: "#3", owner: "น้อง A", ready: true },
     ],
   },
@@ -174,8 +180,11 @@ export const OTHER_DOCUMENT_TYPES = [
 /** เอกสาร 12 แบบทั้งหมดในหน้า /documents (#13) */
 export const DOCUMENT_TYPES = [...APPLICATION_ATTACHMENT_TYPES, ...OTHER_DOCUMENT_TYPES] as const
 
-/** เมนูที่กำหนดสิทธิ์รายฝ่ายได้ (ไม่รวมกลุ่ม "ตั้งค่าระบบ" ซึ่งเป็นของผู้ดูแลระบบเท่านั้น รวมเมนูที่ซ่อน) */
-export const DEPARTMENT_MENU_GROUPS = MENU.filter((group) => group.key !== "settings")
+/** เมนูที่กำหนดสิทธิ์รายฝ่ายได้ (ไม่รวมกลุ่ม "ตั้งค่าระบบ" ซึ่งเป็นของผู้ดูแลระบบเท่านั้น และเมนูที่ใช้สิทธิ์ของเมนูอื่น แต่รวมเมนูที่ซ่อน) */
+export const DEPARTMENT_MENU_GROUPS = MENU.filter((group) => group.key !== "settings").map((group) => ({
+  ...group,
+  items: group.items.filter((item) => item.accessOf === undefined),
+}))
 
 /**
  * href ของเมนูที่ผู้ใช้คนนี้เห็น (ใช้กรองเมนูซ้ายและกล่องเมนูบนหน้าหลัก)
@@ -183,16 +192,23 @@ export const DEPARTMENT_MENU_GROUPS = MENU.filter((group) => group.key !== "sett
  * - เมนูอื่นซ่อนถ้าฝ่ายของผู้ใช้ไม่ได้ให้สิทธิ์ (ซ่อนอย่างเดียว ทุกหน้าและ Server Action เช็คสิทธิ์เองอีกชั้น)
  * - เมนูที่ตั้ง hidden ไม่แสดงกับทุกคน
  */
-export function visibleMenuHrefs(subject: AccessSubject): MenuHref[] {
+export function visibleMenuHrefs(subject: AccessSubject): MenuItem["href"][] {
   return MENU.flatMap((group) =>
     group.key === "settings" && subject.role !== "admin"
       ? []
-      : group.items.filter((item) => !item.hidden && canUseMenu(subject, item.href)).map((item) => item.href),
+      : group.items
+          .filter(
+            (item) =>
+              !item.hidden &&
+              (!item.roles || hasRole(subject.role, item.roles)) &&
+              canUseMenu(subject, item.accessOf ?? item.href),
+          )
+          .map((item) => item.href),
   )
 }
 
 /** กรองกลุ่มเมนูให้เหลือเฉพาะเมนูที่เห็น (กลุ่มที่ไม่เหลือเมนูถูกตัดออก) */
-export function filterMenuGroups(groups: readonly MenuGroup[], visible: readonly MenuHref[]): MenuGroup[] {
+export function filterMenuGroups(groups: readonly MenuGroup[], visible: readonly MenuItem["href"][]): MenuGroup[] {
   const allowed = new Set<string>(visible)
   return groups
     .map((group) => ({ ...group, items: group.items.filter((item) => allowed.has(item.href)) }))
