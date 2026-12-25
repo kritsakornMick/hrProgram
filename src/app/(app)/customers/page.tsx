@@ -23,6 +23,7 @@ import { canEditMenu } from "@/lib/permissions"
 import { requireMenuPage } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { deleteCustomer } from "./actions"
+import { CustomerExportButton } from "./customer-export-button"
 import { CUSTOMER_EDITORS } from "./permissions"
 
 export const metadata: Metadata = { title: "หน่วยงานลูกค้า" }
@@ -129,10 +130,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         description="ข้อมูลหน่วยงานลูกค้าในเครือ สัญญางาน และรายชื่อผู้ติดต่อ"
         actions={
           canEdit && (
-            <Link href="/customers/new" className={buttonVariants()}>
-              <Plus />
-              เพิ่มหน่วยงานลูกค้า
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <CustomerExportButton />
+              <Link href="/customers/new" className={buttonVariants()}>
+                <Plus />
+                เพิ่มหน่วยงานลูกค้า
+              </Link>
+            </div>
           )
         }
       />
