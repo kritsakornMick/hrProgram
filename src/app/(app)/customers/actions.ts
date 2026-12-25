@@ -13,11 +13,40 @@ import { customerSchema, type CustomerInput } from "./schema"
 
 const ENTITY = "customer"
 
+const WORK_DAY_ABBREVIATIONS: Record<string, string> = {
+  จันทร์: "จ.",
+  อังคาร: "อ.",
+  พุธ: "พ.",
+  พฤหัสบดี: "พฤ.",
+  ศุกร์: "ศ.",
+  เสาร์: "ส.",
+  อาทิตย์: "อา.",
+}
+
+function formatWorkingDays(days: string[]) {
+  const weekdays = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
+  if (weekdays.every((day) => days.includes(day)) && days.length === 5) return "จ.-ศ."
+  if ([...weekdays, "เสาร์"].every((day) => days.includes(day)) && days.length === 6) return "จ.-ส."
+  if (["เสาร์", "อาทิตย์"].every((day) => days.includes(day)) && days.length === 2) return "ส.-อา."
+  return days.map((day) => WORK_DAY_ABBREVIATIONS[day]).filter(Boolean).join(",")
+}
+
 /** แปลงข้อมูลที่ผ่าน schema แล้วเป็นข้อมูลสำหรับบันทึก (เงินส่งเป็น string ให้ Prisma Decimal ไม่ให้ทศนิยมเพี้ยน) */
 function toCustomerData(data: CustomerInput) {
+  const jobType =
+    data.jobType === "อื่นๆ" && data.jobTypeOther
+      ? `อื่นๆ - ${data.jobTypeOther.trim()}`
+      : data.jobType
+  const workingHours =
+    data.workingStartTime && data.workingEndTime && data.workingDays.length > 0
+      ? `${formatWorkingDays(data.workingDays)} ${data.workingStartTime}-${data.workingEndTime}`
+      : null
   const cleaned = emptyToNull({
     status: data.status,
     jobName: data.jobName,
+    jobType,
+    customerType: data.customerType,
+    workingHours,
     address: data.address,
     phone: data.phone,
     email: data.email,
@@ -33,7 +62,8 @@ function toCustomerData(data: CustomerInput) {
     awardedYear: data.awardedYear ? toInt(data.awardedYear)! - 543 : null,
     awardedMonth: toInt(data.awardedMonth),
     contractValue: toDecimal(data.contractValue),
-    dailyPenalty: toDecimal(data.dailyPenalty),
+    dailyPenalty: data.penaltyUnit === "บาท" ? toDecimal(data.dailyPenalty) : null,
+    dailyPenaltyPercent: data.penaltyUnit === "%" ? toDecimal(data.dailyPenaltyPercent) : null,
     headcount: toInt(data.headcount),
     reserveHeadcount: toInt(data.reserveHeadcount),
   }

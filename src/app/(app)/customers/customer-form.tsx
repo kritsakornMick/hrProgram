@@ -17,7 +17,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { runAction } from "@/lib/run-action"
 import { createCustomer, updateCustomer } from "./actions"
-import { customerSchema, customerStatusOptions, type CustomerInput } from "./schema"
+import {
+  customerJobTypeOptions,
+  customerSchema,
+  customerStatusOptions,
+  customerTypeOptions,
+  penaltyUnitOptions,
+  workingDayOptions,
+  type CustomerInput,
+} from "./schema"
 
 type CompanyOption = {
   id: number
@@ -40,6 +48,16 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     defaultValues,
   })
   const startDate = useWatch({ control: form.control, name: "startDate" })
+  const jobType = useWatch({ control: form.control, name: "jobType" })
+  const workingDays = useWatch({ control: form.control, name: "workingDays" })
+  const workingStartTime = useWatch({ control: form.control, name: "workingStartTime" })
+  const workingEndTime = useWatch({ control: form.control, name: "workingEndTime" })
+  const workingScheduleSummary =
+    Array.isArray(workingDays) && workingDays.length > 0
+      ? `${workingDayOptions
+          .filter((day) => workingDays.includes(day))
+          .join(", ")}${workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : ""}`
+      : ""
   /** ปี/เดือนที่ได้งานชุดล่าสุดที่ระบบเติมให้ ใช้แยกจากค่าที่ผู้ใช้กรอกเองหรือบันทึกไว้แล้ว */
   const autoFilledAwardRef = useRef<{ year: string; month: string } | null>(null)
 
@@ -190,6 +208,103 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             <TextField form={form} name="name" label="ชื่อหน่วยงาน" required className="md:col-span-7" />
             <TextField form={form} name="jobName" label="ชื่องาน" className="md:col-span-5" />
 
+            <Controller
+              control={form.control}
+              name="jobType"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
+                  <FieldLabel htmlFor="jobType">ประเภทงาน</FieldLabel>
+                  <select
+                    id="jobType"
+                    aria-invalid={fieldState.invalid}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    {...field}
+                  >
+                    <option value="">-- เลือกประเภทงาน --</option>
+                    {customerJobTypeOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+            {jobType === "อื่นๆ" && (
+              <TextField form={form} name="jobTypeOther" label="ระบุประเภทงานอื่นๆ" className="md:col-span-6" />
+            )}
+            <Controller
+              control={form.control}
+              name="customerType"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
+                  <FieldLabel htmlFor="customerType">ประเภทลูกค้า</FieldLabel>
+                  <select
+                    id="customerType"
+                    aria-invalid={fieldState.invalid}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    {...field}
+                  >
+                    <option value="">-- เลือกประเภทลูกค้า --</option>
+                    {customerTypeOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+
+            <div className="grid items-end gap-3 md:col-span-12 md:grid-cols-[minmax(0,1fr)_7rem_7rem]">
+              <div className="text-sm font-medium md:col-span-3">วันและเวลาทำงาน</div>
+              <Controller
+                control={form.control}
+                name="workingDays"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel>วันทำงาน</FieldLabel>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 xl:grid-cols-4">
+                      {workingDayOptions.map((day) => {
+                        const selectedDays = Array.isArray(field.value) ? field.value : []
+                        const checked = selectedDays.includes(day)
+                        return (
+                          <label key={day} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => {
+                                field.onChange(
+                                  event.target.checked
+                                    ? [...selectedDays, day]
+                                    : selectedDays.filter((value) => value !== day),
+                                )
+                              }}
+                            />
+                            {day}
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              <TextField form={form} name="workingStartTime" label="เวลาเริ่มงาน" type="time" />
+              <TextField form={form} name="workingEndTime" label="เวลาออกงาน" type="time" />
+              <Field className="md:col-span-3">
+                <FieldLabel htmlFor="workingScheduleSummary">สรุปวันทำงานและเวลาเข้าออก</FieldLabel>
+                <Input
+                  id="workingScheduleSummary"
+                  value={workingScheduleSummary || "ยังไม่ได้เลือกวันทำงานและเวลา"}
+                  readOnly
+                  className="bg-muted"
+                />
+              </Field>
+            </div>
+
             {/* แถวที่ 3: ที่อยู่หน่วยงาน */}
             <Controller
               control={form.control}
@@ -248,9 +363,9 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               )}
             />
 
-            {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับต่อวัน | จำนวนพนักงาน | พนักงานสำรอง */}
+            {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับ | จำนวนพนักงาน | พนักงานสำรอง */}
             <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-4" />
-            <MoneyField form={form} name="dailyPenalty" label="ค่าปรับต่อวัน (บาท)" className="md:col-span-4" />
+            <PenaltyField form={form} className="md:col-span-4" />
             <IntegerField form={form} name="headcount" label="จำนวนพนักงาน (คน)" className="md:col-span-2" />
             <IntegerField
               form={form}
@@ -494,6 +609,86 @@ function IntegerField({
   )
 }
 
+function PenaltyField({
+  form,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  className?: string
+}) {
+  const unit = useWatch({ control: form.control, name: "penaltyUnit" })
+
+  return (
+    <div className={className}>
+      <div className="grid gap-2 sm:grid-cols-[7rem_1fr]">
+        <Controller
+          control={form.control}
+          name="penaltyUnit"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="penaltyUnit">หน่วยค่าปรับ</FieldLabel>
+              <select
+                id="penaltyUnit"
+                aria-invalid={fieldState.invalid}
+                className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={field.value}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+                onChange={(event) => {
+                  const nextUnit = event.target.value as "บาท" | "%"
+                  field.onChange(nextUnit)
+                  if (nextUnit === "%") form.setValue("dailyPenalty", "", { shouldDirty: true })
+                  if (nextUnit === "บาท") form.setValue("dailyPenaltyPercent", "", { shouldDirty: true })
+                }}
+              >
+                {penaltyUnitOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+
+        {unit === "%" ? (
+          <Controller
+            control={form.control}
+            name="dailyPenaltyPercent"
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="dailyPenaltyPercent">ค่าปรับ (%)</FieldLabel>
+                <Input
+                  id="dailyPenaltyPercent"
+                  type="text"
+                  inputMode="decimal"
+                  aria-invalid={fieldState.invalid}
+                  value={field.value}
+                  onChange={(event) => {
+                    const normalized = event.target.value
+                    if (!/^\d*(?:\.\d*)?$/.test(normalized)) return
+                    const numeric = Number(normalized)
+                    if (normalized === "" || (Number.isFinite(numeric) && numeric <= 100)) field.onChange(normalized)
+                  }}
+                  onBlur={field.onBlur}
+                  name={field.name}
+                  ref={field.ref}
+                  className="text-right"
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+        ) : (
+          <MoneyField form={form} name="dailyPenalty" label="ค่าปรับ (บาท)" />
+        )}
+      </div>
+    </div>
+  )
+}
+
 function formatMoneyInput(value: string) {
   const cleaned = value.replaceAll(",", "").trim()
   if (!cleaned) return ""
@@ -526,7 +721,11 @@ function MoneyField({
             inputMode="decimal"
             aria-invalid={fieldState.invalid}
             value={formatMoneyInput(field.value)}
-            onChange={(event) => field.onChange(formatMoneyInput(event.target.value))}
+            onChange={(event) => {
+              const raw = event.target.value
+              if (!/^[\d,]*(?:\.\d{0,2})?$/.test(raw)) return
+              field.onChange(formatMoneyInput(raw))
+            }}
             onBlur={field.onBlur}
             name={field.name}
             ref={field.ref}

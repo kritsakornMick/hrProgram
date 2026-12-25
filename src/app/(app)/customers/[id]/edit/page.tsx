@@ -8,11 +8,38 @@ import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 
+type WorkingDay = "จันทร์" | "อังคาร" | "พุธ" | "พฤหัสบดี" | "ศุกร์" | "เสาร์" | "อาทิตย์"
+
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
 
 function toDateInputValue(date: Date | null): string {
   if (!date) return ""
   return date.toISOString().slice(0, 10)
+}
+
+function parseWorkingHours(value: string | null) {
+  if (!value) return { days: [] as WorkingDay[], start: "", end: "" }
+  const match = /^(.+?)\s(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(value)
+  if (!match) return { days: [] as WorkingDay[], start: "", end: "" }
+  const [, dayPart, start, end] = match
+  const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
+  let days: WorkingDay[] = []
+  if (dayPart === "จ.-ศ.") days = weekdaySet
+  if (dayPart === "จ.-ส.") days = [...weekdaySet, "เสาร์"]
+  if (dayPart === "ส.-อา.") days = ["เสาร์", "อาทิตย์"]
+  if (days.length === 0) {
+    const abbreviations: Record<string, WorkingDay> = {
+      "จ.": "จันทร์",
+      "อ.": "อังคาร",
+      "พ.": "พุธ",
+      "พฤ.": "พฤหัสบดี",
+      "ศ.": "ศุกร์",
+      "ส.": "เสาร์",
+      "อา.": "อาทิตย์",
+    }
+    days = dayPart.split(",").map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
+  }
+  return { days, start, end }
 }
 
 export default async function EditCustomerPage({ params }: PageProps<"/customers/[id]/edit">) {
@@ -33,6 +60,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
   ])
 
   if (!customer) notFound()
+  const workingHours = parseWorkingHours(customer.workingHours)
 
   return (
     <>
@@ -44,6 +72,12 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           status: customer.status ?? "อยู่ในสัญญา",
           name: customer.name,
           jobName: customer.jobName ?? "",
+          jobType: customer.jobType?.startsWith("อื่นๆ - ") ? "อื่นๆ" : (customer.jobType ?? ""),
+          jobTypeOther: customer.jobType?.startsWith("อื่นๆ - ") ? customer.jobType.slice("อื่นๆ - ".length) : "",
+          customerType: customer.customerType ?? "",
+          workingDays: workingHours.days,
+          workingStartTime: workingHours.start,
+          workingEndTime: workingHours.end,
           address: customer.address ?? "",
           phone: customer.phone ?? "",
           email: customer.email ?? "",
@@ -54,6 +88,8 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           awardedMonth: customer.awardedMonth ? String(customer.awardedMonth) : "",
           contractValue: customer.contractValue ? String(customer.contractValue) : "",
           dailyPenalty: customer.dailyPenalty ? String(customer.dailyPenalty) : "",
+          dailyPenaltyPercent: customer.dailyPenaltyPercent ? String(customer.dailyPenaltyPercent) : "",
+          penaltyUnit: customer.dailyPenaltyPercent !== null ? "%" : "บาท",
           headcount: customer.headcount !== null ? String(customer.headcount) : "",
           reserveHeadcount: customer.reserveHeadcount !== null ? String(customer.reserveHeadcount) : "",
           note: customer.note ?? "",
