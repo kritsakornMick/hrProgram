@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { isImageType } from "@/lib/upload-rules"
 import { formatContractDuration } from "./contract-duration"
+import { customerCode } from "./customer-code"
 import { displayWorkingHours } from "./working-hours"
 
 /** ข้อมูลทั้งหมดที่ใช้ในรายงานหน่วยงานลูกค้า 1 แห่ง */
@@ -25,7 +26,7 @@ export type CustomerReportData = Prisma.CustomerGetPayload<{ include: typeof cus
 
 const THAI_MONTH = new Intl.DateTimeFormat("th-TH", { month: "long", timeZone: "UTC" })
 
-function formatMoney(value: { toString(): string } | null) {
+export function formatMoney(value: { toString(): string } | null) {
   if (value === null) return null
   return Number(value.toString()).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
@@ -39,7 +40,7 @@ export function formatAwarded(year: number | null, month: number | null) {
   return [monthName, year ? `พ.ศ. ${year + 543}` : null].filter(Boolean).join(" ") || null
 }
 
-function formatPenalty(customer: CustomerReportData) {
+export function formatPenalty(customer: Pick<CustomerReportData, "dailyPenalty" | "dailyPenaltyPercent">) {
   if (customer.dailyPenalty !== null) return `${formatMoney(customer.dailyPenalty)} บาท`
   if (customer.dailyPenaltyPercent !== null) return `${Number(customer.dailyPenaltyPercent)}%`
   return null
@@ -72,7 +73,7 @@ function Details({ items }: { items: Item[] }) {
 
 /** รายงานข้อมูลหน่วยงานลูกค้า 1 แห่ง ยาวได้หลายหน้า (แบ่งหน้าอัตโนมัติด้วย .a4-report ใน globals.css) */
 export function CustomerReport({ customer, printedAt }: { customer: CustomerReportData; printedAt: Date }) {
-  const code = `CUST${String(customer.id).padStart(3, "0")}`
+  const code = customerCode(customer)
   const vehicleCount = customer.vehicles.length
   const isRentalJob = customer.jobType?.startsWith("เช่ารถ") ?? false
   const hasPeriod = customer.startDate && customer.endDate

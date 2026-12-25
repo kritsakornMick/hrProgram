@@ -5,7 +5,7 @@ import { db } from "@/lib/db"
 import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { InterviewForm } from "../interview-form"
-import { findDocumentCheckOptions } from "../options"
+import { findDocumentCheckOptions, selectableCustomers } from "../options"
 import { emptyInterview } from "../schema"
 
 export const metadata: Metadata = { title: "บันทึกผลการสัมภาษณ์" }
@@ -20,6 +20,7 @@ export default async function NewInterviewPage() {
       orderBy: { id: "asc" },
     }),
     db.customer.findMany({
+      where: selectableCustomers(),
       select: { id: true, name: true, jobName: true, companyId: true },
       orderBy: { name: "asc" },
     }),

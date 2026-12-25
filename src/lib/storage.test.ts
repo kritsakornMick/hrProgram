@@ -9,9 +9,8 @@ import {
   saveApplicantDocument,
   saveAttachment,
   saveImage,
-  saveTorFile,
 } from "./storage"
-import { checkApplicantDocumentFile, checkAttachmentFile, checkTorFile, formatBytes, MAX_TOR_FILE_BYTES } from "./upload-rules"
+import { checkApplicantDocumentFile, checkAttachmentFile, formatBytes } from "./upload-rules"
 
 let dir = ""
 beforeAll(async () => {
@@ -151,25 +150,5 @@ describe("upload-rules (ตรวจฝั่ง browser)", () => {
   it("formatBytes", () => {
     expect(formatBytes(1536 * 1024)).toBe("1.5 MB")
     expect(formatBytes(300 * 1024)).toBe("300 KB")
-  })
-})
-
-describe("ไฟล์ TOR", () => {
-  const word = () => new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04]), "word/document.xml"], "งาน.docx")
-
-  it("รับรูปและ DOCX จริง ไม่รับ ZIP ที่เปลี่ยนนามสกุล", async () => {
-    expect((await saveTorFile(png(), "customer-tor/1")).ok).toBe(true)
-    expect((await saveTorFile(word(), "customer-tor/1")).ok).toBe(true)
-    expect((await saveTorFile(docx(), "customer-tor/1")).ok).toBe(false)
-  })
-  it("รับได้ถึง 20 MB พอดี เกินแล้วบอกเป็นภาษาไทย", async () => {
-    const sized = (bytes: number) => new File([new Uint8Array(bytes)], "a.pdf", { type: "application/pdf" })
-    expect(checkTorFile(sized(MAX_TOR_FILE_BYTES))).toBeNull()
-    expect(checkTorFile(sized(MAX_TOR_FILE_BYTES + 1))).toBe("ไฟล์ต้องมีขนาดไม่เกิน 20 MB")
-    expect(await saveTorFile(sized(MAX_TOR_FILE_BYTES + 1), "customer-tor/1")).toEqual({
-      ok: false,
-      error: "ไฟล์ต้องมีขนาดไม่เกิน 20 MB",
-    })
-    expect(checkTorFile(new File(["x"], "a.xlsx"))).toContain("รองรับเฉพาะไฟล์ PDF, DOCX")
   })
 })

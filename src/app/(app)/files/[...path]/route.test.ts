@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { auditView } from "@/lib/audit"
+import { readMarketingFile } from "@/lib/marketing-files"
 import { requireUser, type CurrentUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 import { GET } from "./route"
@@ -22,6 +23,7 @@ vi.mock("@/lib/db", () => ({
 }))
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }))
 vi.mock("@/lib/storage", () => ({ readUpload: vi.fn() }))
+vi.mock("@/lib/marketing-files", () => ({ readMarketingFile: vi.fn() }))
 
 const viewer: CurrentUser = {
   id: "test-viewer",
@@ -111,7 +113,7 @@ describe("GET /files/[...path]", () => {
   it("HR เปิดไฟล์ TOR ได้ บันทึก audit และใช้ชื่อไฟล์เดิม", async () => {
     const hr: CurrentUser = { ...viewer, id: "test-hr", role: "hr" }
     vi.mocked(requireUser).mockResolvedValue(hr)
-    findTorFile.mockResolvedValue({ id: 9, originalName: "งาน (1).pdf" })
+    findTorFile.mockResolvedValue({ id: 9, originalName: "งาน (1).pdf", customer: { marketingId: null } })
     vi.mocked(readUpload).mockResolvedValue({ ...file, contentType: "application/pdf" })
 
     const response = await getUpload(["customer-tor", "3", "a.pdf"])
@@ -120,6 +122,20 @@ describe("GET /files/[...path]", () => {
       "inline; filename*=UTF-8''%E0%B8%87%E0%B8%B2%E0%B8%99%20%281%29.pdf",
     )
     expect(auditView).toHaveBeenCalledWith(hr, "customer_tor_file", 9)
+  })
+
+  it("ไฟล์ของหน่วยงานจากระบบการตลาดไปขอที่ระบบการตลาด และบอกเมื่อระบบนั้นไม่ตอบ", async () => {
+    vi.mocked(requireUser).mockResolvedValue({ ...viewer, role: "hr" })
+    findTorFile.mockResolvedValue({ id: 9, originalName: "a.pdf", customer: { marketingId: 3 } })
+    vi.mocked(readMarketingFile).mockResolvedValue({ ...file, contentType: "application/pdf" })
+    expect((await getUpload(["customer-tor", "3", "a.pdf"])).status).toBe(200)
+    expect(readMarketingFile).toHaveBeenCalledWith("customer-tor/3/a.pdf")
+
+    vi.mocked(readMarketingFile).mockResolvedValue("unavailable")
+    const response = await getUpload(["customer-tor", "3", "a.pdf"])
+    expect(response.status).toBe(503)
+    expect(await response.text()).toContain("ระบบการตลาดไม่ตอบ")
+    expect(readUpload).not.toHaveBeenCalled()
   })
 
   it("viewer เปิดไฟล์ TOR จากลิงก์ตรงไม่ได้", async () => {
@@ -132,7 +148,7 @@ describe("GET /files/[...path]", () => {
   it("HR เปิดไฟล์ของรถเช่าได้พร้อมบันทึก audit", async () => {
     const hr: CurrentUser = { ...viewer, id: "test-hr", role: "hr" }
     vi.mocked(requireUser).mockResolvedValue(hr)
-    findVehicleFile.mockResolvedValue({ id: 7 })
+    findVehicleFile.mockResolvedValue({ id: 7, vehicle: { customer: { marketingId: null } } })
     vi.mocked(readUpload).mockResolvedValue(file)
 
     const response = await getUpload(["customer-vehicles", "3", "photo.jpg"])

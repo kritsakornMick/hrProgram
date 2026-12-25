@@ -1,4 +1,4 @@
-import { workingDayOptions } from "./schema"
+const workingDayOptions = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"] as const
 
 export type WorkingDay = (typeof workingDayOptions)[number]
 

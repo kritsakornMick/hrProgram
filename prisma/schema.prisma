@@ -55,6 +55,11 @@ model Company {
 /// หน่วยงานลูกค้า / สัญญางาน (tbl-customer 1)
 model Customer {
   id                  Int       @id @default(autoincrement())
+  /// รหัสหน่วยงานในระบบการตลาด (ว่าง = ข้อมูลเดิมที่กรอกใน HR ก่อนเชื่อมระบบ)
+  /// มีค่า = ระบบการตลาดเป็นเจ้าของข้อมูล ทุกช่องถูกเขียนทับเมื่อการตลาดบันทึก ยกเว้น workers ที่ HR กรอกเอง
+  marketingId         Int?      @unique
+  /// รุ่นของข้อมูลที่รับมาล่าสุด ไม่รับรุ่นที่เก่ากว่า
+  marketingRevision   BigInt?
   /// สถานะ
   status              String?
   /// ชื่อหน่วยงาน
@@ -248,7 +253,7 @@ model CustomerVehicleFile {
   id           Int      @id @default(autoincrement())
   vehicleId    Int
   accidentId   Int?
-  /// path สัมพัทธ์ใต้ UPLOAD_DIR
+  /// path สัมพัทธ์ใต้ UPLOAD_DIR (หน่วยงานที่มี marketingId ไฟล์อยู่ในระบบการตลาด)
   filePath     String   @unique
   /// ชื่อไฟล์เดิม (แสดงบนหน้าจอเท่านั้น)
   originalName String
@@ -270,7 +275,7 @@ model CustomerVehicleFile {
 model CustomerTorFile {
   id           Int      @id @default(autoincrement())
   customerId   Int
-  /// path สัมพัทธ์ใต้ UPLOAD_DIR
+  /// path สัมพัทธ์ใต้ UPLOAD_DIR (หน่วยงานที่มี marketingId ไฟล์อยู่ในระบบการตลาด)
   filePath     String
   /// ชื่อไฟล์เดิม (แสดงบนหน้าจอเท่านั้น)
   originalName String

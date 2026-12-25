@@ -1,11 +1,16 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
-import { CONTRACT_EXPIRY_WINDOW_DAYS, getBangkokEndOfDayAfterDays, getBangkokStartOfToday } from "@/lib/contract-expiry"
+import {
+  CLOSED_CONTRACT_STATUSES,
+  CONTRACT_EXPIRY_WINDOW_DAYS,
+  getBangkokEndOfDayAfterDays,
+  getBangkokStartOfToday,
+} from "@/lib/contract-expiry"
 import { parseDateInput } from "@/lib/dates"
 import type { CustomerFilters } from "./filter-schema"
 
 /** สถานะที่ถือว่าสิ้นสุดแล้ว ("สิ้นสุดสัญญา" คือคำที่ใช้ในข้อมูลเดิม) */
-const ENDED_STATUSES = ["หมดสัญญา", "สิ้นสุดสัญญา"]
+const ENDED_STATUSES = [...CLOSED_CONTRACT_STATUSES, "สิ้นสุดสัญญา"]
 
 /**
  * สิ้นสุดแล้ว = ตั้งสถานะว่าหมดสัญญา หรือเลยวันสิ้นสุดงานแล้วแม้ยังไม่ได้เปลี่ยนสถานะ (วันสุดท้ายยังนับว่าอยู่ในสัญญา)
@@ -44,7 +49,7 @@ export function customerWhere(filters: CustomerFilters): Prisma.CustomerWhereInp
   if (expiring) {
     conditions.push({
       endDate: { not: null, lte: getBangkokEndOfDayAfterDays(CONTRACT_EXPIRY_WINDOW_DAYS) },
-      OR: [{ status: null }, { status: { not: "หมดสัญญา" } }],
+      OR: [{ status: null }, { status: { notIn: CLOSED_CONTRACT_STATUSES } }],
     })
   }
   return { AND: conditions }

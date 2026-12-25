@@ -2,9 +2,8 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { compressPdf } from "./compress-document"
 import { areValidUploadPathSegments } from "./upload-path"
-import { MAX_ATTACHMENT_BYTES, MAX_IMAGE_BYTES, MAX_TOR_FILE_BYTES, TOR_TYPE_ERROR } from "./upload-rules"
+import { MAX_ATTACHMENT_BYTES, MAX_IMAGE_BYTES } from "./upload-rules"
 
 /*
  * ที่เก็บไฟล์อัปโหลด (รูปพนักงาน ลายเซ็น และไฟล์แนบอื่นๆ ในอนาคต)
@@ -61,12 +60,6 @@ const DOCX_TYPE = {
   ext: "docx",
   mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   matches: (b: Uint8Array) => ascii(b, 0, 4) === "PK\x03\x04",
-} as const
-
-/** DOCX ที่เป็นเอกสาร Word จริง (ชื่อไฟล์ข้างใน ZIP ไม่ถูกบีบอัด จึงหาได้ตรงๆ) ไม่รับ ZIP หรือ Excel ที่เปลี่ยนนามสกุล */
-const WORD_TYPE = {
-  ...DOCX_TYPE,
-  matches: (b: Uint8Array) => DOCX_TYPE.matches(b) && Buffer.from(b.buffer, b.byteOffset, b.byteLength).includes("word/document.xml"),
 } as const
 
 const ALL_DOCUMENT_TYPES = [...IMAGE_TYPES, PDF_TYPE, DOCX_TYPE] as const
@@ -157,13 +150,6 @@ export async function saveApplicantDocument(
   )
 }
 
-/** บันทึกไฟล์ TOR (รูป, PDF หรือ DOCX ไม่เกิน 20 MB) ย่อ PDF ก่อนเก็บ sizeBytes ที่คืนคือขนาดหลังย่อ */
-export async function saveTorFile(file: File, folder: string): Promise<SaveImageResult> {
-  return saveFile(file, folder, [...IMAGE_TYPES, PDF_TYPE, WORD_TYPE], MAX_TOR_FILE_BYTES, TOR_TYPE_ERROR, (bytes, ext) =>
-    ext === "pdf" ? compressPdf(bytes) : Promise.resolve(bytes),
-  )
-}
-
 export async function inspectApplicantDocument(
   file: File,
 ): Promise<
@@ -187,16 +173,14 @@ async function saveFile(
   types: readonly FileType[],
   maxBytes: number,
   typeError: string,
-  prepare?: (bytes: Uint8Array, ext: string) => Promise<Uint8Array>,
 ): Promise<SaveImageResult> {
   if (!FOLDER_PATTERN.test(folder)) throw new Error(`โฟลเดอร์ไม่ถูกต้อง: ${folder}`)
   if (file.size === 0) return { ok: false, error: "ไฟล์ว่างเปล่า" }
   if (file.size > maxBytes) return { ok: false, error: `ไฟล์ต้องมีขนาดไม่เกิน ${Math.round(maxBytes / 1024 / 1024)} MB` }
 
-  const original = new Uint8Array(await file.arrayBuffer())
-  const type = types.find((t) => t.matches(original))
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const type = types.find((t) => t.matches(bytes))
   if (!type) return { ok: false, error: typeError }
-  const bytes = prepare ? await prepare(original, type.ext) : original
 
   const relativePath = `${folder}/${randomUUID()}.${type.ext}`
   const absolute = resolveUploadPath(relativePath)
@@ -214,11 +198,16 @@ export async function deleteUpload(relativePath: string | null | undefined) {
   if (absolute) await rm(absolute, { force: true })
 }
 
+/** ชนิดไฟล์ตามนามสกุล (นามสกุลที่ไม่รองรับ = undefined) */
+export function contentTypeForPath(filePath: string): string | undefined {
+  return CONTENT_TYPES[path.extname(filePath).slice(1).toLowerCase()]
+}
+
 /** อ่านไฟล์สำหรับส่งให้ browser (ไม่พบหรือ path ไม่ถูกต้อง = null) */
 export async function readUpload(relativePath: string, expectedFolder?: string) {
   const absolute = resolveUploadPath(relativePath, expectedFolder)
   if (!absolute) return null
-  const contentType = CONTENT_TYPES[path.extname(absolute).slice(1).toLowerCase()]
+  const contentType = contentTypeForPath(absolute)
   if (!contentType) return null
   try {
     return { data: await readFile(/*turbopackIgnore: true*/ absolute), contentType }

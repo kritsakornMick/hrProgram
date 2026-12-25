@@ -5,7 +5,6 @@ import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { db } from "@/lib/db"
-import { canEditMenu } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CUSTOMER_EDITORS } from "../../permissions"
@@ -16,7 +15,7 @@ export const metadata: Metadata = { title: "ไฟล์ TOR ของงาน"
 
 /** ข้างในโฟลเดอร์ของงาน 1 งาน */
 export default async function TorFolderPage({ params }: PageProps<"/customers/tor/[id]">) {
-  const user = await requirePageRole(CUSTOMER_EDITORS, "/customers")
+  await requirePageRole(CUSTOMER_EDITORS, "/customers")
   const customerId = Number((await params).id)
   if (!isValidInt4Id(customerId)) notFound()
   const job = await db.customer.findUnique({
@@ -38,12 +37,7 @@ export default async function TorFolderPage({ params }: PageProps<"/customers/to
           </Link>
         }
       />
-      <TorFiles
-        customerId={customerId}
-        jobName={null}
-        files={job.torFiles.map(toTorFileItem)}
-        canEdit={canEditMenu(user, CUSTOMER_EDITORS, "/customers")}
-      />
+      <TorFiles files={job.torFiles.map(toTorFileItem)} />
     </>
   )
 }

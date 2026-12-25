@@ -5,6 +5,7 @@ import type { CsvColumn } from "@/lib/csv"
 import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { formatContractDuration } from "./contract-duration"
+import { customerCode } from "./customer-code"
 import { formatAwarded } from "./customer-report"
 import { customerOrderBy, customerWhere } from "./filter-query"
 import type { CustomerFilters } from "./filter-schema"
@@ -36,7 +37,7 @@ function formatStatus({ status, endDate }: CustomerExportRow) {
 
 /** 1 แถว = 1 หน่วยงาน จำนวนเงินและจำนวนคนไม่ใส่ลูกน้ำหรือหน่วย เพื่อให้รวมยอดใน Excel ได้ */
 export const CUSTOMER_EXPORT_COLUMNS: CsvColumn<CustomerExportRow>[] = [
-  { header: "รหัส", value: (c) => `CUST${String(c.id).padStart(3, "0")}` },
+  { header: "รหัส", value: (c) => customerCode(c) },
   { header: "ชื่อหน่วยงาน", value: (c) => c.name },
   { header: "ชื่องาน", value: (c) => c.jobName },
   { header: "ภายใต้บริษัท", value: (c) => c.company?.nameTh },

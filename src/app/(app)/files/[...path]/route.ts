@@ -2,6 +2,7 @@ import { auditView } from "@/lib/audit"
 import { db } from "@/lib/db"
 import type { MenuHref } from "@/lib/menu"
 import { canUseMenu, hasRole, type Role } from "@/lib/permissions"
+import { readMarketingFile } from "@/lib/marketing-files"
 import { requireUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 import { areValidUploadPathSegments } from "@/lib/upload-path"
@@ -16,6 +17,7 @@ import { areValidUploadPathSegments } from "@/lib/upload-path"
  * - customer-vehicles: สำเนาทะเบียนรถและรูปอุบัติเหตุ เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง customer_vehicle_file
  *   และบันทึก audit "view"
  * - customer-tor: ไฟล์ TOR เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง customer_tor_file และบันทึก audit "view"
+ *   ทั้งสองโฟลเดอร์นี้ ถ้าเป็นหน่วยงานที่มาจากระบบการตลาด ไฟล์จริงอยู่ที่ระบบการตลาด จะไปขอมาตอนเปิด
  * - menus: ผู้ใช้ที่สังกัดฝ่ายต้องเห็นเมนูใดเมนูหนึ่งในรายการ (ไฟล์ผู้สมัครแสดงทั้งหน้าใบสมัครและหน้าตรวจเอกสาร)
  *   ว่าง = ไม่จำกัดตามฝ่าย (รูปพนักงานใช้ในเอกสารหลายหน้า)
  */
@@ -62,6 +64,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
   const relativePath = segments.join("/")
   /** ชื่อเดิมของไฟล์ ใช้ตอนผู้ใช้กดบันทึกลงเครื่อง (ชื่อบน disk เป็นตัวอักษรสุ่ม) */
   let downloadName = ""
+  let isMarketingFile = false
   if (folder === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {
     const isSignature = await db.staff.findFirst({ where: { signaturePath: relativePath }, select: { id: true } })
     if (isSignature) return notFoundResponse()
@@ -84,20 +87,31 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
     if (!applicant) return notFoundResponse()
     await auditView(user, rule.auditEntity, applicant.id)
   } else if (rule.auditEntity === "customer_vehicle_file") {
-    const vehicleFile = await db.customerVehicleFile.findUnique({ where: { filePath: relativePath }, select: { id: true } })
+    const vehicleFile = await db.customerVehicleFile.findUnique({
+      where: { filePath: relativePath },
+      select: { id: true, vehicle: { select: { customer: { select: { marketingId: true } } } } },
+    })
     if (!vehicleFile) return notFoundResponse()
+    isMarketingFile = vehicleFile.vehicle.customer.marketingId !== null
     await auditView(user, rule.auditEntity, vehicleFile.id)
   } else if (rule.auditEntity === "customer_tor_file") {
     const torFile = await db.customerTorFile.findFirst({
       where: { filePath: relativePath },
-      select: { id: true, originalName: true },
+      select: { id: true, originalName: true, customer: { select: { marketingId: true } } },
     })
     if (!torFile) return notFoundResponse()
     downloadName = torFile.originalName
+    isMarketingFile = torFile.customer.marketingId !== null
     await auditView(user, rule.auditEntity, torFile.id)
   }
 
-  const file = await readUpload(relativePath, folder)
+  const file = isMarketingFile ? await readMarketingFile(relativePath) : await readUpload(relativePath, folder)
+  if (file === "unavailable") {
+    return new Response("เปิดไฟล์ไม่ได้ เพราะระบบการตลาดไม่ตอบ กรุณาลองใหม่อีกครั้ง", {
+      status: 503,
+      headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" },
+    })
+  }
   if (!file) return notFoundResponse()
 
   const disposition =

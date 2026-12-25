@@ -51,7 +51,7 @@ const ENTITY_PATHS: Record<string, (id: string) => string> = {
   assignment_letter: (id) => `/assignment-letters/${id}/edit`,
   guarantee_contract: (id) => `/guarantee-contracts/${id}/edit`,
   company: (id) => `/companies/${id}/edit`,
-  customer: (id) => `/customers/${id}/edit`,
+  customer: (id) => `/customers/${id}`,
   staff: (id) => `/staff/${id}/edit`,
   user: (id) => `/settings/users/${id}/edit`,
   department: (id) => `/settings/departments/${id}/edit`,
