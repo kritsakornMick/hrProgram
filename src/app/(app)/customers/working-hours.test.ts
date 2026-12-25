@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatWorkingHours, parseWorkingHours } from "./working-hours"
+import { displayWorkingHours, formatWorkingHours, parseWorkingHours } from "./working-hours"
 
 const time = { start: "08:00", end: "17:00" }
 
@@ -8,11 +8,22 @@ describe("วันและเวลาทำงาน", () => {
     [["ศุกร์", "จันทร์", "พุธ"], "จ.,พ.,ศ. 08:00-17:00"],
     [["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"], "จ.-ศ. 08:00-17:00"],
     [["อาทิตย์", "เสาร์"], "ส.-อา. 08:00-17:00"],
+    [["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"], "ทุกวัน 08:00-17:00"],
   ])("ติ๊ก %j บันทึกเป็น %s แล้วเปิดใหม่ได้วันครบ", (days, stored) => {
     expect(formatWorkingHours({ days, daysOther: "", ...time })).toBe(stored)
     const parsed = parseWorkingHours(stored)
     expect([...parsed.days].sort()).toEqual([...days].sort())
     expect(parsed).toMatchObject({ daysOther: "", ...time })
+  })
+
+  it.each([
+    ["จ.,อ.,พ.,พฤ.,ศ.,ส.,อา. 08:00-17:00", "ทุกวัน 08:00-17:00"],
+    ["จ.,อ.,พ.,พฤ.,ศ.,ส.,อา.", "ทุกวัน"],
+    ["จ.-ส. 08:00-17:00", "จ.-ส. 08:00-17:00"],
+    ["เสาร์เว้นเสาร์ 08:00-17:00", "เสาร์เว้นเสาร์ 08:00-17:00"],
+    [null, null],
+  ])("ข้อมูลเดิม %s แสดงในรายงานเป็น %s", (stored, shown) => {
+    expect(displayWorkingHours(stored)).toBe(shown)
   })
 
   it("มีแต่วัน ไม่มีเวลา ต้องไม่หาย", () => {

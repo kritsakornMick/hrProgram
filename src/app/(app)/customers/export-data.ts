@@ -8,6 +8,7 @@ import { formatContractDuration } from "./contract-duration"
 import { formatAwarded } from "./customer-report"
 import { customerOrderBy, customerWhere } from "./filter-query"
 import type { CustomerFilters } from "./filter-schema"
+import { displayWorkingHours } from "./working-hours"
 
 const customerExportInclude = {
   company: { select: { nameTh: true } },
@@ -50,7 +51,7 @@ export const CUSTOMER_EXPORT_COLUMNS: CsvColumn<CustomerExportRow>[] = [
     value: (c) =>
       c.startDate && c.endDate ? formatContractDuration(toDateInput(c.startDate), toDateInput(c.endDate)) : null,
   },
-  { header: "วันเวลาทำงาน", value: (c) => c.workingHours },
+  { header: "วันเวลาทำงาน", value: (c) => displayWorkingHours(c.workingHours) },
   { header: "มูลค่าสัญญา (บาท)", value: (c) => c.contractValue?.toFixed(2) },
   { header: "ค่าปรับต่อวัน (บาท)", value: (c) => c.dailyPenalty?.toFixed(2) },
   { header: "ค่าปรับต่อวัน (%)", value: (c) => c.dailyPenaltyPercent?.toString() },
