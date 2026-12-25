@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form"
 import { DateField, SelectField, TextField } from "@/components/form/fields"
 import { Button } from "@/components/ui/button"
 import {
+  CUSTOMER_CONTRACT_FILTERS,
   CUSTOMER_DATE_FIELDS,
   customerFilterParams,
   customerFilterSchema,
@@ -49,7 +50,13 @@ export function CustomerFilterForm({ filters, yearOptions }: { filters: Customer
         name="q"
         label="ค้นหา"
         placeholder="ชื่อหน่วยงาน ชื่องาน หรือบริษัท"
-        className="sm:col-span-2"
+      />
+      <SelectField
+        control={form.control}
+        name="contract"
+        label="สถานะสัญญา"
+        options={CUSTOMER_CONTRACT_FILTERS}
+        placeholder="ทุกสถานะ"
       />
       <SelectField control={form.control} name="year" label="ปีที่ได้งาน" options={yearOptions} placeholder="ทุกปี" />
       <SelectField control={form.control} name="month" label="เดือนที่ได้งาน" options={THAI_MONTHS} placeholder="ทุกเดือน" />

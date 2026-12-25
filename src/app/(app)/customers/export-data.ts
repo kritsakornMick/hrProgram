@@ -1,5 +1,6 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
+import { getContractExpiryAlert } from "@/lib/contract-expiry"
 import type { CsvColumn } from "@/lib/csv"
 import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
@@ -25,6 +26,13 @@ export function queryCustomerExport(filters: CustomerFilters): Promise<CustomerE
   })
 }
 
+/** ตรงกับป้ายในหน้ารายการ: ไม่ได้กรอก = อยู่ในสัญญา และบอกเมื่อเลยวันสิ้นสุดงานแต่ยังไม่ได้เปลี่ยนสถานะ */
+function formatStatus({ status, endDate }: CustomerExportRow) {
+  const label = status ?? "อยู่ในสัญญา"
+  const alert = getContractExpiryAlert(endDate, status)
+  return alert?.kind === "overdue" ? `${label} (${alert.label})` : label
+}
+
 /** 1 แถว = 1 หน่วยงาน จำนวนเงินและจำนวนคนไม่ใส่ลูกน้ำหรือหน่วย เพื่อให้รวมยอดใน Excel ได้ */
 export const CUSTOMER_EXPORT_COLUMNS: CsvColumn<CustomerExportRow>[] = [
   { header: "รหัส", value: (c) => `CUST${String(c.id).padStart(3, "0")}` },
@@ -33,7 +41,7 @@ export const CUSTOMER_EXPORT_COLUMNS: CsvColumn<CustomerExportRow>[] = [
   { header: "ภายใต้บริษัท", value: (c) => c.company?.nameTh },
   { header: "ประเภทงาน", value: (c) => c.jobType },
   { header: "ประเภทลูกค้า", value: (c) => c.customerType },
-  { header: "สถานะ", value: (c) => c.status },
+  { header: "สถานะ", value: formatStatus },
   { header: "ได้งานเมื่อ", value: (c) => formatAwarded(c.awardedYear, c.awardedMonth) },
   { header: "วันเริ่มงาน", value: (c) => formatThaiDate(c.startDate) },
   { header: "วันสิ้นสุดงาน", value: (c) => formatThaiDate(c.endDate) },

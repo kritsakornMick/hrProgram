@@ -8,6 +8,13 @@ export const CUSTOMER_DATE_FIELDS = [
   { value: "endDate", label: "วันสิ้นสุดงาน" },
 ] as const
 
+/** สถานะสัญญาในตัวกรอง ดูทั้งสถานะที่บันทึกและวันสิ้นสุดงาน (เงื่อนไขอยู่ใน filter-query.ts) */
+export const CUSTOMER_CONTRACT_FILTERS = [
+  { value: "active", label: "ยังอยู่ในสัญญา" },
+  { value: "ended", label: "สิ้นสุดสัญญาแล้ว" },
+] as const
+
+const contractSchema = z.enum(["", "active", "ended"])
 const dateFieldSchema = z.enum(["startDate", "endDate"], "กรุณาเลือกวันที่ที่ใช้กรอง")
 const yearSchema = z.string().regex(/^(\d{4})?$/)
 const monthSchema = z.string().regex(/^([1-9]|1[0-2])?$/)
@@ -16,6 +23,7 @@ const monthSchema = z.string().regex(/^([1-9]|1[0-2])?$/)
 export const customerFilterSchema = z
   .object({
     q: z.string().trim(),
+    contract: contractSchema,
     year: yearSchema,
     month: monthSchema,
     dateField: dateFieldSchema,
@@ -40,6 +48,7 @@ export function parseCustomerFilters(params: RawParams): CustomerFilters {
   }
   return {
     q: read(z.string().trim(), params.q, ""),
+    contract: read(contractSchema, params.contract, ""),
     year: read(yearSchema, params.year, ""),
     month: read(monthSchema, params.month, ""),
     dateField: read(dateFieldSchema, params.dateField, "startDate"),
@@ -51,10 +60,11 @@ export function parseCustomerFilters(params: RawParams): CustomerFilters {
 
 /** ตัวกรองที่ใช้อยู่ → ค่าใน URL (ตัดช่องว่างออก) */
 export function customerFilterParams(filters: CustomerFilters): Record<string, string> {
-  const { q, year, month, dateField, from, to, expiring } = filters
+  const { q, contract, year, month, dateField, from, to, expiring } = filters
   return Object.fromEntries(
     Object.entries({
       q,
+      contract,
       year,
       month,
       dateField: from || to ? dateField : "",
