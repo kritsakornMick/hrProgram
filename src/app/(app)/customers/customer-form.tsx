@@ -19,6 +19,8 @@ import type { ActionResult } from "@/lib/action-result"
 import { runAction } from "@/lib/run-action"
 import { createCustomer, updateCustomer } from "./actions"
 import { formatContractDuration } from "./contract-duration"
+import { CustomerWorkers } from "./customer-workers"
+import type { CustomerInterviewOption } from "./options"
 import {
   customerJobTypeOptions,
   customerSchema,
@@ -44,6 +46,8 @@ type Props = {
   companies: CompanyOption[]
   /** สำเนาทะเบียนและอุบัติเหตุของรถที่บันทึกแล้ว ใช้เตือนก่อนเอารถออก */
   vehicleRecords?: VehicleRecordItem[]
+  /** คนที่ผ่านสัมภาษณ์ของหน่วยงานนี้ (ล่าสุด) ให้เลือกเป็นพนักงาน */
+  interviewOptions?: CustomerInterviewOption[]
   defaultValues: CustomerInput
 }
 
@@ -52,7 +56,7 @@ const SELECT_CLASS =
 
 const EMPTY_CONTACT = { name: "", department: "", phone: "", email: "", note: "" }
 
-export function CustomerForm({ customerId, companies, vehicleRecords = [], defaultValues }: Props) {
+export function CustomerForm({ customerId, companies, vehicleRecords = [], interviewOptions = [], defaultValues }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const form = useForm<CustomerInput>({
@@ -816,6 +820,8 @@ export function CustomerForm({ customerId, companies, vehicleRecords = [], defau
         </CardContent>
       </Card>
 
+      <CustomerWorkers control={form.control} customerId={customerId} interviewOptions={interviewOptions} />
+
       {removedVehiclesWithRecords.length > 0 && (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           เมื่อกดบันทึก สำเนาทะเบียนและบันทึกอุบัติเหตุของรถ{" "}
@@ -872,7 +878,7 @@ function TextField({
   ...inputProps
 }: {
   form: ReturnType<typeof useForm<CustomerInput>>
-  name: Exclude<keyof CustomerInput, "contacts" | "vehicles">
+  name: Exclude<keyof CustomerInput, "contacts" | "vehicles" | "workers">
   label: string
   required?: boolean
 } & Omit<React.ComponentProps<typeof Input>, "form" | "name">) {

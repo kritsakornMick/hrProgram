@@ -9,6 +9,7 @@ import { requirePageRole } from "@/lib/session"
 import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
+import { findCustomerInterviewOptions } from "../../options"
 import { vehicleTypeOptions, type CustomerInput } from "../../schema"
 import type { VehicleFileItem, VehicleRecordItem } from "../../vehicle-record-schema"
 import { VehicleRecords } from "../../vehicle-records"
@@ -43,11 +44,12 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
   const customerId = Number(id)
   if (!isValidInt4Id(customerId)) notFound()
 
-  const [customer, companies] = await Promise.all([
+  const [customer, companies, interviewOptions] = await Promise.all([
     db.customer.findUnique({
       where: { id: customerId },
       include: {
         contacts: { orderBy: { id: "asc" } },
+        workers: { orderBy: { id: "asc" } },
         vehicles: {
           orderBy: { id: "asc" },
           include: {
@@ -64,6 +66,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
       select: { id: true, nameTh: true },
       orderBy: { code: "asc" },
     }),
+    findCustomerInterviewOptions({ customerId }),
   ])
 
   if (!customer) notFound()
@@ -90,6 +93,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
         customerId={customer.id}
         vehicleRecords={vehicleRecords}
         companies={companies}
+        interviewOptions={interviewOptions}
         defaultValues={{
           status: customer.status ?? "อยู่ในสัญญา",
           name: customer.name,
@@ -158,6 +162,16 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
             insurancePolicyNo: vehicle.insurancePolicyNo ?? "",
             insuranceExpiresAt: toDateInputValue(vehicle.insuranceExpiresAt),
             note: vehicle.note ?? "",
+          })),
+          workers: customer.workers.map((worker) => ({
+            id: worker.id,
+            interviewId: worker.interviewId ? String(worker.interviewId) : "",
+            name: worker.name,
+            position: worker.position ?? "",
+            startDate: toDateInputValue(worker.startDate),
+            endDate: toDateInputValue(worker.endDate),
+            equipment: worker.equipment ?? "",
+            note: worker.note ?? "",
           })),
         }}
       />

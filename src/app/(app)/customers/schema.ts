@@ -54,6 +54,9 @@ export const vehicleTypeOptions = [
 /** จำนวนผู้ติดต่อสูงสุดต่อหน่วยงาน (กันส่งรายการยาวผิดปกติมาที่ server) */
 export const MAX_CUSTOMER_CONTACTS = 50
 
+/** จำนวนพนักงานสูงสุดต่อหน่วยงาน (รวมคนที่สิ้นสุดแล้ว) */
+export const MAX_CUSTOMER_WORKERS = 300
+
 export const customerContactSchema = z.object({
   id: z.number().optional(),
   name: requiredText("ชื่อผู้ติดต่อ", 150),
@@ -96,6 +99,18 @@ export const customerVehicleSchema = z.object({
   note: optionalText(1000),
 })
 
+/** พนักงานประจำหน่วยงาน 1 คน พร้อมอุปกรณ์ที่แจก (interviewId ว่าง = พิมพ์ชื่อเอง) */
+export const customerWorkerSchema = z.object({
+  id: z.number().optional(),
+  interviewId: optionalIdString("รายการสัมภาษณ์ไม่ถูกต้อง"),
+  name: requiredText("ชื่อพนักงาน", 150),
+  position: optionalText(150),
+  startDate: optionalDateInput,
+  endDate: optionalDateInput,
+  equipment: optionalText(500),
+  note: optionalText(300),
+})
+
 /*
  * ทุกช่องเป็น string เพื่อผูกกับ <Input> ได้ตรงๆ แต่ตรวจรูปแบบจริงทั้งฝั่งฟอร์มและ Server Action
  * (เดิมใช้ optionalText ทำให้ส่ง "abc" หรือ "-5" ตรงมาที่ action แล้วได้ NaN / ค่าติดลบ / error 500)
@@ -130,6 +145,7 @@ export const customerSchema = z
     note: optionalText(1000),
     contacts: z.array(customerContactSchema).max(MAX_CUSTOMER_CONTACTS, `ผู้ติดต่อได้ไม่เกิน ${MAX_CUSTOMER_CONTACTS} คน`),
     vehicles: z.array(customerVehicleSchema).max(200, "รถได้ไม่เกิน 200 คัน"),
+    workers: z.array(customerWorkerSchema).max(MAX_CUSTOMER_WORKERS, `พนักงานได้ไม่เกิน ${MAX_CUSTOMER_WORKERS} คน`),
   })
   .superRefine((data, ctx) => {
     if (data.startDate && data.endDate && data.endDate < data.startDate) {
@@ -149,6 +165,29 @@ export const customerSchema = z
           message: "กรุณาระบุประเภทรถ",
         })
       }
+    })
+    const seenInterviewIds = new Set<string>()
+    const seenNames = new Set<string>()
+    data.workers.forEach((worker, index) => {
+      if (worker.startDate && worker.endDate && worker.endDate < worker.startDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["workers", index, "endDate"],
+          message: "วันสิ้นสุดต้องไม่ก่อนวันเริ่มงาน",
+        })
+      }
+      const name = worker.name.toLowerCase()
+      const isDuplicate =
+        (worker.interviewId !== "" && seenInterviewIds.has(worker.interviewId)) || (name !== "" && seenNames.has(name))
+      if (isDuplicate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["workers", index, "name"],
+          message: "มีพนักงานคนนี้ในหน่วยงานแล้ว",
+        })
+      }
+      if (worker.interviewId) seenInterviewIds.add(worker.interviewId)
+      if (name) seenNames.add(name)
     })
     for (const [field, value] of [
       ["workingStartTime", data.workingStartTime],
@@ -184,7 +223,18 @@ export const customerSchema = z
 
 export type CustomerContactInput = z.infer<typeof customerContactSchema>
 export type CustomerVehicleInput = z.infer<typeof customerVehicleSchema>
+export type CustomerWorkerInput = z.infer<typeof customerWorkerSchema>
 export type CustomerInput = z.infer<typeof customerSchema>
+
+export const emptyCustomerWorker: CustomerWorkerInput = {
+  interviewId: "",
+  name: "",
+  position: "",
+  startDate: "",
+  endDate: "",
+  equipment: "",
+  note: "",
+}
 
 export const emptyCustomer: CustomerInput = {
   status: "อยู่ในสัญญา",
@@ -214,4 +264,5 @@ export const emptyCustomer: CustomerInput = {
   note: "",
   contacts: [],
   vehicles: [],
+  workers: [],
 }
