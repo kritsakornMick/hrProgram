@@ -2,37 +2,21 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import type { SearchOption } from "@/components/form/fields"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { parseDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { normalizeOptionQuery } from "@/lib/options"
 import { requireRole } from "@/lib/session"
+import { deleteUpload } from "@/lib/storage"
 import { emptyToNull, isValidInt4Id, toDecimal, toInt } from "@/lib/validators"
-import { findCustomerInterviewOptions } from "./options"
+import { INTERVIEW_PASSED } from "../interviews/schema"
+import { type CustomerInterviewOption, findCustomerInterviewOptions } from "./options"
 import { CUSTOMER_EDITORS } from "./permissions"
 import { customerSchema, type CustomerInput } from "./schema"
+import { formatWorkingHours } from "./working-hours"
 
 const ENTITY = "customer"
-
-const WORK_DAY_ABBREVIATIONS: Record<string, string> = {
-  จันทร์: "จ.",
-  อังคาร: "อ.",
-  พุธ: "พ.",
-  พฤหัสบดี: "พฤ.",
-  ศุกร์: "ศ.",
-  เสาร์: "ส.",
-  อาทิตย์: "อา.",
-}
-
-function formatWorkingDays(days: string[]) {
-  const weekdays = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
-  if (weekdays.every((day) => days.includes(day)) && days.length === 5) return "จ.-ศ."
-  if ([...weekdays, "เสาร์"].every((day) => days.includes(day)) && days.length === 6) return "จ.-ส."
-  if (["เสาร์", "อาทิตย์"].every((day) => days.includes(day)) && days.length === 2) return "ส.-อา."
-  return days.map((day) => WORK_DAY_ABBREVIATIONS[day]).filter(Boolean).join(",")
-}
 
 /** แปลงข้อมูลที่ผ่าน schema แล้วเป็นข้อมูลสำหรับบันทึก (เงินส่งเป็น string ให้ Prisma Decimal ไม่ให้ทศนิยมเพี้ยน) */
 function toCustomerData(data: CustomerInput) {
@@ -40,10 +24,12 @@ function toCustomerData(data: CustomerInput) {
     data.jobType === "อื่นๆ" && data.jobTypeOther
       ? `อื่นๆ - ${data.jobTypeOther.trim()}`
       : data.jobType
-  const hasNewWorkingInput = data.workingStartTime || data.workingEndTime || data.workingDays.length > 0
-  const workingHours = hasNewWorkingInput
-    ? `${data.workingDays.length > 0 ? formatWorkingDays(data.workingDays) : ""}${data.workingStartTime && data.workingEndTime ? ` ${data.workingStartTime}-${data.workingEndTime}` : data.workingStartTime ? ` ${data.workingStartTime}` : data.workingEndTime ? ` ${data.workingEndTime}` : ""}`.trim()
-    : (data.workingHoursRaw ? data.workingHoursRaw.trim() : null)
+  const workingHours = formatWorkingHours({
+    days: data.workingDays,
+    daysOther: data.workingDaysOther,
+    start: data.workingStartTime,
+    end: data.workingEndTime,
+  })
   const cleaned = emptyToNull({
     status: data.status,
     jobName: data.jobName,
@@ -79,24 +65,97 @@ function toContactsData(data: CustomerInput) {
   }))
 }
 
+function toVehicleData(vehicle: CustomerInput["vehicles"][number]) {
+  const cleaned = emptyToNull({
+    plateProvince: vehicle.plateProvince,
+    brand: vehicle.brand,
+    model: vehicle.model,
+    color: vehicle.color,
+    chassisNo: vehicle.chassisNo,
+    engineNo: vehicle.engineNo,
+    driverName: vehicle.driverName,
+    vatType: vehicle.vatType,
+    insuranceCompany: vehicle.insuranceCompany,
+    insurancePolicyNo: vehicle.insurancePolicyNo,
+    note: vehicle.note,
+  })
+  return {
+    ...cleaned,
+    plateNo: vehicle.plateNo.trim(),
+    vehicleType:
+      vehicle.vehicleType === "อื่น ๆ"
+        ? vehicle.vehicleTypeOther?.trim()
+          ? `อื่น ๆ - ${vehicle.vehicleTypeOther.trim()}`
+          : "อื่น ๆ"
+        : vehicle.vehicleType || null,
+    modelYear: vehicle.modelYear ? toInt(vehicle.modelYear)! - 543 : null,
+    withDriver:
+      vehicle.withDriver === "พร้อม" ? true : vehicle.withDriver === "ไม่พร้อม" ? false : null,
+    monthlyRent: toDecimal(vehicle.monthlyRent),
+    taxExpiresAt: parseDateInput(vehicle.taxExpiresAt),
+    compulsoryInsuranceExpiresAt: parseDateInput(vehicle.compulsoryInsuranceExpiresAt),
+    insuranceExpiresAt: parseDateInput(vehicle.insuranceExpiresAt),
+  }
+}
+
+function toVehiclesData(data: CustomerInput) {
+  return data.vehicles.map((vehicle) => ({
+    id: vehicle.id,
+    data: toVehicleData(vehicle),
+  }))
+}
+
 function toWorkersData(data: CustomerInput) {
-  return data.workers.map((w) => ({
-    id: w.id,
+  return data.workers.map((worker) => ({
+    id: worker.id,
+    interviewId: toInt(worker.interviewId),
     data: {
-      ...emptyToNull({
-        position: w.position,
-        equipment: w.equipment,
-        note: w.note,
-      }),
-      interviewId: toInt(w.interviewId),
-      name: w.name.trim(),
-      startDate: parseDateInput(w.startDate),
-      endDate: parseDateInput(w.endDate),
+      ...emptyToNull({ position: worker.position, equipment: worker.equipment, note: worker.note }),
+      name: worker.name.trim(),
+      startDate: parseDateInput(worker.startDate),
+      endDate: parseDateInput(worker.endDate),
     },
   }))
 }
 
-async function parseCustomer(input: CustomerInput, customerId?: number) {
+/**
+ * พนักงานที่เพิ่มใหม่จากการสัมภาษณ์ ต้องเป็นคนที่ผ่านสัมภาษณ์ของหน่วยงานนี้ คืนข้อความ error หรือ null
+ * คนที่บันทึกไว้แล้วไม่ตรวจซ้ำ เพราะการสัมภาษณ์อาจถูกย้ายหน่วยงานหรือแก้ผลภายหลัง ต้องยังบันทึกหน่วยงานได้
+ */
+async function checkNewWorkers(customerId: number | null, workers: ReturnType<typeof toWorkersData>) {
+  if (workers.every((worker) => worker.interviewId === null)) return null
+
+  const saved =
+    customerId === null
+      ? []
+      : await db.customerWorker.findMany({ where: { customerId }, select: { id: true, interviewId: true } })
+  const savedInterviewIds = new Map(saved.map((worker) => [worker.id, worker.interviewId]))
+  const isSaved = (worker: { id?: number }) => worker.id !== undefined && savedInterviewIds.has(worker.id)
+
+  const keptInterviewIds = new Set(workers.filter(isSaved).map((worker) => savedInterviewIds.get(worker.id!)))
+  const picked = workers.flatMap((worker) =>
+    !isSaved(worker) && worker.interviewId !== null ? [{ interviewId: worker.interviewId, name: worker.data.name }] : [],
+  )
+  if (picked.length === 0) return null
+  const duplicate = picked.find((worker) => keptInterviewIds.has(worker.interviewId))
+  if (duplicate) return `${duplicate.name} อยู่ในรายชื่อของหน่วยงานนี้แล้ว`
+
+  const passed =
+    customerId === null
+      ? []
+      : await db.interview.findMany({
+          where: { id: { in: picked.map((worker) => worker.interviewId) }, customerId, result: INTERVIEW_PASSED },
+          select: { id: true },
+        })
+  const passedIds = new Set(passed.map((interview) => interview.id))
+  const invalid = picked.find((worker) => !passedIds.has(worker.interviewId))
+  return invalid
+    ? `${invalid.name} ไม่ได้อยู่ในรายชื่อผู้ผ่านสัมภาษณ์ของหน่วยงานนี้แล้ว กรุณาลบออกแล้วเลือกใหม่`
+    : null
+}
+
+/** ตรวจ schema และตรวจว่าบริษัทที่เลือกมีอยู่จริง คืนข้อมูลพร้อมบันทึก หรือ ActionResult ที่เป็น error */
+async function parseCustomer(input: CustomerInput, customerId: number | null) {
   const parsed = customerSchema.safeParse(input)
   if (!parsed.success) {
     return {
@@ -125,44 +184,17 @@ async function parseCustomer(input: CustomerInput, customerId?: number) {
   }
 
   const workers = toWorkersData(parsed.data)
-  const interviewIds = workers
-    .map((w) => w.data.interviewId)
-    .filter((interviewId): interviewId is number => interviewId !== null)
-
-  if (interviewIds.length > 0) {
-    const validInterviews = await db.interview.findMany({
-      where: { id: { in: interviewIds } },
-      select: { id: true, customerId: true },
-    })
-    const validMap = new Map(validInterviews.map((row) => [row.id, row.customerId]))
-    const invalidId = interviewIds.find((interviewId) => {
-      const mappedCustomerId = validMap.get(interviewId)
-      if (mappedCustomerId === undefined) return true
-      if (customerId !== undefined && mappedCustomerId !== customerId) return true
-      return false
-    })
-    if (invalidId !== undefined) {
-      const mappedCustomerId = validMap.get(invalidId)
-      const errorMessage =
-        mappedCustomerId !== undefined && customerId !== undefined && mappedCustomerId !== customerId
-          ? "ไม่สามารถเลือกรายการสัมภาษณ์ข้ามหน่วยงานได้"
-          : "ไม่พบรายการสัมภาษณ์ที่เลือกสำหรับพนักงานบางคน"
-      return {
-        ok: false as const,
-        result: {
-          ok: false,
-          error: errorMessage,
-        } satisfies ActionResult,
-      }
-    }
+  const workerError = await checkNewWorkers(customerId, workers)
+  if (workerError) {
+    return { ok: false as const, result: { ok: false, error: workerError } satisfies ActionResult }
   }
 
   return {
     ok: true as const,
     data,
     contacts: toContactsData(parsed.data),
+    vehicles: toVehiclesData(parsed.data),
     workers,
-    hasWorkersPayload: Array.isArray(input.workers),
   }
 }
 
@@ -171,7 +203,7 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
   if (!access.ok) return access
   const user = access.user
 
-  const parsed = await parseCustomer(input)
+  const parsed = await parseCustomer(input, null)
   if (!parsed.ok) return parsed.result
 
   const customer = await db.$transaction(async (tx) => {
@@ -179,10 +211,12 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
       data: {
         ...parsed.data,
         contacts: parsed.contacts.length > 0 ? { create: parsed.contacts } : undefined,
-        workers:
-          parsed.workers.length > 0
-            ? { create: parsed.workers.map((w) => w.data) }
+        vehicles:
+          parsed.vehicles.length > 0
+            ? { create: parsed.vehicles.map((vehicle) => vehicle.data) }
             : undefined,
+        workers:
+          parsed.workers.length > 0 ? { create: parsed.workers.map((worker) => worker.data) } : undefined,
       },
     })
     await audit(user, "create", ENTITY, created.id, undefined, tx)
@@ -202,6 +236,8 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
   const parsed = await parseCustomer(input, id)
   if (!parsed.ok) return parsed.result
 
+  /** ไฟล์ของรถที่ถูกลบออก ลบจาก disk หลังบันทึกฐานข้อมูลสำเร็จแล้วเท่านั้น */
+  let removedFiles: { filePath: string }[] = []
   const updatedCount = await db.$transaction(async (tx) => {
     const updated = await tx.customer.updateMany({ where: { id }, data: parsed.data })
     if (updated.count === 0) return 0
@@ -213,44 +249,57 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
       })
     }
 
-    // กันไม่ให้รายชื่อพนักงานและอุปกรณ์หาย หากไม่ได้ส่ง workers มาใน payload
-    if (parsed.hasWorkersPayload) {
-      const existingWorkers = await tx.customerWorker.findMany({
-        where: { customerId: id },
-        select: { id: true },
+    const existingVehicles = await tx.customerVehicle.findMany({
+      where: { customerId: id },
+      select: { id: true },
+    })
+    const existingIds = new Set(existingVehicles.map((vehicle) => vehicle.id))
+    const submittedExistingIds = new Set(
+      parsed.vehicles
+        .map((vehicle) => vehicle.id)
+        .filter((vehicleId): vehicleId is number => vehicleId !== undefined && existingIds.has(vehicleId)),
+    )
+    const vehicleIdsToDelete = existingVehicles
+      .map((vehicle) => vehicle.id)
+      .filter((vehicleId) => !submittedExistingIds.has(vehicleId))
+    if (vehicleIdsToDelete.length > 0) {
+      removedFiles = await tx.customerVehicleFile.findMany({
+        where: { vehicleId: { in: vehicleIdsToDelete } },
+        select: { filePath: true },
       })
-      const existingIds = new Set(existingWorkers.map((w) => w.id))
-      const keptIds = new Set(
-        parsed.workers
-          .map((w) => w.id)
-          .filter((workerId): workerId is number => workerId !== undefined && existingIds.has(workerId)),
-      )
-
-      const idsToDelete = [...existingIds].filter((workerId) => !keptIds.has(workerId))
-      if (idsToDelete.length > 0) {
-        await tx.customerWorker.deleteMany({
-          where: { customerId: id, id: { in: idsToDelete } },
-        })
-      }
-
-      for (const worker of parsed.workers) {
-        if (worker.id !== undefined && existingIds.has(worker.id)) {
-          await tx.customerWorker.update({
-            where: { id: worker.id },
-            data: worker.data,
-          })
-        } else {
-          await tx.customerWorker.create({
-            data: { ...worker.data, customerId: id },
-          })
-        }
+      await tx.customerVehicle.deleteMany({
+        where: { customerId: id, id: { in: vehicleIdsToDelete } },
+      })
+    }
+    for (const vehicle of parsed.vehicles) {
+      if (vehicle.id !== undefined && submittedExistingIds.has(vehicle.id)) {
+        await tx.customerVehicle.update({ where: { id: vehicle.id }, data: vehicle.data })
+      } else {
+        await tx.customerVehicle.create({ data: { ...vehicle.data, customerId: id } })
       }
     }
 
+    const existingWorkers = await tx.customerWorker.findMany({ where: { customerId: id }, select: { id: true } })
+    const existingWorkerIds = new Set(existingWorkers.map((worker) => worker.id))
+    const keptWorkers = parsed.workers.filter((worker) => worker.id !== undefined && existingWorkerIds.has(worker.id))
+    const newWorkers = parsed.workers.filter((worker) => !keptWorkers.includes(worker))
+    await tx.customerWorker.deleteMany({
+      where: { customerId: id, id: { notIn: keptWorkers.map((worker) => worker.id!) } },
+    })
+    // คนเดิมแก้ได้ทุกช่อง ยกเว้นการสัมภาษณ์ที่ผูกไว้
+    for (const worker of keptWorkers) {
+      await tx.customerWorker.update({ where: { id: worker.id }, data: worker.data })
+    }
+    if (newWorkers.length > 0) {
+      await tx.customerWorker.createMany({
+        data: newWorkers.map((worker) => ({ ...worker.data, interviewId: worker.interviewId, customerId: id })),
+      })
+    }
     await audit(user, "update", ENTITY, id, undefined, tx)
     return updated.count
   })
   if (updatedCount === 0) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
+  await Promise.all(removedFiles.map((file) => deleteUpload(file.filePath)))
 
   revalidatePath("/customers")
   revalidatePath(`/customers/${id}/edit`)
@@ -263,6 +312,11 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
+  // เก็บ path ไฟล์ของรถไว้ก่อน (แถวในฐานข้อมูลจะถูกลบตามหน่วยงานด้วย onDelete: Cascade)
+  const vehicleFiles = await db.customerVehicleFile.findMany({
+    where: { vehicle: { customerId: id } },
+    select: { filePath: true },
+  })
   const deletedCount = await db.$transaction(async (tx) => {
     const deleted = await tx.customer.deleteMany({ where: { id, interviews: { none: {} } } })
     if (deleted.count > 0) await audit(user, "delete", ENTITY, id, undefined, tx)
@@ -283,24 +337,19 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
     }
     return { ok: false, error: "ลบหน่วยงานลูกค้าไม่สำเร็จ กรุณาลองใหม่" }
   }
+  await Promise.all(vehicleFiles.map((file) => deleteUpload(file.filePath)))
 
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }
 }
 
-export async function searchCustomerInterviewWorkerOptions(
+/** ช่องค้นหาคนที่ผ่านสัมภาษณ์ของหน่วยงาน (อ่านอย่างเดียว ไม่ต้อง audit เพราะไม่มีเลขบัตร/ที่อยู่) */
+export async function searchCustomerInterviewOptions(
   customerId: number,
   query: string,
-  includeInterviewId?: number | null,
-): Promise<ActionResult<SearchOption[]>> {
+): Promise<ActionResult<CustomerInterviewOption[]>> {
   const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
-  if (!isValidInt4Id(customerId)) return { ok: false, error: "รหัสหน่วยงานไม่ถูกต้อง" }
-
-  const options = await findCustomerInterviewOptions({
-    customerId,
-    query: normalizeOptionQuery(query),
-    includeInterviewId: includeInterviewId && isValidInt4Id(includeInterviewId) ? includeInterviewId : null,
-  })
-  return { ok: true, data: options }
+  if (!isValidInt4Id(customerId)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
+  return { ok: true, data: await findCustomerInterviewOptions({ customerId, query: normalizeOptionQuery(query) }) }
 }

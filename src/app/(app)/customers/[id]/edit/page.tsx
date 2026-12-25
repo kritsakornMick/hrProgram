@@ -2,65 +2,40 @@ import { Building } from "lucide-react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 import { findCustomerInterviewOptions } from "../../options"
-
-type WorkingDay = "จันทร์" | "อังคาร" | "พุธ" | "พฤหัสบดี" | "ศุกร์" | "เสาร์" | "อาทิตย์"
+import { vehicleTypeOptions, type CustomerInput } from "../../schema"
+import type { VehicleFileItem, VehicleRecordItem } from "../../vehicle-record-schema"
+import { VehicleRecords } from "../../vehicle-records"
+import { parseWorkingHours } from "../../working-hours"
 
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
+
+function toFileItem(file: {
+  id: number
+  filePath: string
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+}): VehicleFileItem {
+  return {
+    id: file.id,
+    url: uploadUrl(file.filePath) ?? "",
+    name: file.originalName,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+  }
+}
 
 function toDateInputValue(date: Date | null): string {
   if (!date) return ""
   return date.toISOString().slice(0, 10)
-}
-
-function parseWorkingHours(value: string | null) {
-  if (!value) return { days: [] as WorkingDay[], start: "", end: "" }
-  const match = /^(.+?)\s(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(value)
-  if (!match) {
-    // ถ้า format ไม่ตรง pattern มาตรฐาน (เช่น มีแต่วันทำงาน หรือข้อความดิบ) ให้ลองแยกวันหรือเก็บเป็น raw fallback เพื่อไม่ให้ข้อมูลเดิมหาย
-    const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
-    let days: WorkingDay[] = []
-    if (value.includes("จ.-ศ.")) days = weekdaySet
-    else if (value.includes("จ.-ส.")) days = [...weekdaySet, "เสาร์"]
-    else if (value.includes("ส.-อา.")) days = ["เสาร์", "อาทิตย์"]
-    else {
-      const abbreviations: Record<string, WorkingDay> = {
-        "จ.": "จันทร์",
-        "อ.": "อังคาร",
-        "พ.": "พุธ",
-        "พฤ.": "พฤหัสบดี",
-        "ศ.": "ศุกร์",
-        "ส.": "เสาร์",
-        "อา.": "อาทิตย์",
-      }
-      days = value.split(/[,/\s]+/).map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
-    }
-    return { days, start: "", end: "" }
-  }
-  const [, dayPart, start, end] = match
-  const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
-  let days: WorkingDay[] = []
-  if (dayPart === "จ.-ศ.") days = weekdaySet
-  if (dayPart === "จ.-ส.") days = [...weekdaySet, "เสาร์"]
-  if (dayPart === "ส.-อา.") days = ["เสาร์", "อาทิตย์"]
-  if (days.length === 0) {
-    const abbreviations: Record<string, WorkingDay> = {
-      "จ.": "จันทร์",
-      "อ.": "อังคาร",
-      "พ.": "พุธ",
-      "พฤ.": "พฤหัสบดี",
-      "ศ.": "ศุกร์",
-      "ส.": "เสาร์",
-      "อา.": "อาทิตย์",
-    }
-    days = dayPart.split(",").map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
-  }
-  return { days, start, end }
 }
 
 export default async function EditCustomerPage({ params }: PageProps<"/customers/[id]/edit">) {
@@ -69,46 +44,56 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
   const customerId = Number(id)
   if (!isValidInt4Id(customerId)) notFound()
 
-  const [customer, companies] = await Promise.all([
+  const [customer, companies, interviewOptions] = await Promise.all([
     db.customer.findUnique({
       where: { id: customerId },
       include: {
         contacts: { orderBy: { id: "asc" } },
         workers: { orderBy: { id: "asc" } },
+        vehicles: {
+          orderBy: { id: "asc" },
+          include: {
+            files: { where: { accidentId: null }, orderBy: { id: "asc" } },
+            accidents: {
+              orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+              include: { files: { orderBy: { id: "asc" } } },
+            },
+          },
+        },
       },
     }),
     db.company.findMany({
       select: { id: true, nameTh: true },
       orderBy: { code: "asc" },
     }),
+    findCustomerInterviewOptions({ customerId }),
   ])
 
   if (!customer) notFound()
   const workingHours = parseWorkingHours(customer.workingHours)
-
-  const linkedInterviewIds = customer.workers
-    .map((w) => w.interviewId)
-    .filter((interviewId): interviewId is number => interviewId !== null)
-
-  const interviewOptionsLists = await Promise.all([
-    findCustomerInterviewOptions({ customerId }),
-    ...linkedInterviewIds.map((interviewId) =>
-      findCustomerInterviewOptions({ customerId, includeInterviewId: interviewId }),
-    ),
-  ])
-
-  const optionMap = new Map<string, { value: string; label: string }>()
-  for (const list of interviewOptionsLists) {
-    for (const opt of list) optionMap.set(opt.value, opt)
-  }
+  const vehicleRecords: VehicleRecordItem[] = customer.vehicles.map((vehicle) => ({
+    id: vehicle.id,
+    plate: [vehicle.plateNo, vehicle.plateProvince].filter(Boolean).join(" "),
+    detail: [vehicle.brand, vehicle.model, vehicle.color].filter(Boolean).join(" "),
+    registrationFiles: vehicle.files.map(toFileItem),
+    accidents: vehicle.accidents.map((accident) => ({
+      id: accident.id,
+      occurredAt: toDateInput(accident.occurredAt),
+      location: accident.location ?? "",
+      driverName: accident.driverName ?? "",
+      description: accident.description,
+      photos: accident.files.map(toFileItem),
+    })),
+  }))
 
   return (
     <>
       <PageHeader icon={Building} title="แก้ไขหน่วยงานลูกค้า" description={customer.name} />
       <CustomerForm
         customerId={customer.id}
+        vehicleRecords={vehicleRecords}
         companies={companies}
-        interviewOptions={[...optionMap.values()]}
+        interviewOptions={interviewOptions}
         defaultValues={{
           status: customer.status ?? "อยู่ในสัญญา",
           name: customer.name,
@@ -117,9 +102,9 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           jobTypeOther: customer.jobType?.startsWith("อื่นๆ - ") ? customer.jobType.slice("อื่นๆ - ".length) : "",
           customerType: customer.customerType ?? "",
           workingDays: workingHours.days,
+          workingDaysOther: workingHours.daysOther,
           workingStartTime: workingHours.start,
           workingEndTime: workingHours.end,
-          workingHoursRaw: customer.workingHours ?? "",
           address: customer.address ?? "",
           phone: customer.phone ?? "",
           email: customer.email ?? "",
@@ -143,18 +128,54 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
             email: c.email ?? "",
             note: c.note ?? "",
           })),
-          workers: customer.workers.map((w) => ({
-            id: w.id,
-            interviewId: w.interviewId ? String(w.interviewId) : "",
-            name: w.name,
-            position: w.position ?? "",
-            startDate: toDateInputValue(w.startDate),
-            endDate: toDateInputValue(w.endDate),
-            equipment: w.equipment ?? "",
-            note: w.note ?? "",
+          vehicles: customer.vehicles.map((vehicle) => ({
+            id: vehicle.id,
+            plateNo: vehicle.plateNo,
+            plateProvince: vehicle.plateProvince ?? "",
+            vehicleType: (() => {
+              const value = vehicle.vehicleType ?? ""
+              if (value.startsWith("อื่น ๆ - ")) return "อื่น ๆ"
+              return vehicleTypeOptions.some((option) => option === value) ? value : value ? "อื่น ๆ" : ""
+            })() as CustomerInput["vehicles"][number]["vehicleType"],
+            vehicleTypeOther: vehicle.vehicleType?.startsWith("อื่น ๆ - ")
+              ? vehicle.vehicleType.slice("อื่น ๆ - ".length)
+              : vehicle.vehicleType && !vehicleTypeOptions.some((option) => option === vehicle.vehicleType)
+                ? vehicle.vehicleType
+                : "",
+            brand: vehicle.brand ?? "",
+            model: vehicle.model ?? "",
+            color: vehicle.color ?? "",
+            modelYear: vehicle.modelYear !== null ? String(vehicle.modelYear + 543) : "",
+            chassisNo: vehicle.chassisNo ?? "",
+            engineNo: vehicle.engineNo ?? "",
+            withDriver:
+              vehicle.withDriver === null ? "" : vehicle.withDriver ? "พร้อม" : "ไม่พร้อม",
+            driverName: vehicle.driverName ?? "",
+            monthlyRent: vehicle.monthlyRent ? String(vehicle.monthlyRent) : "",
+            vatType:
+              vehicle.vatType === "รวม" || vehicle.vatType === "ไม่รวม" || vehicle.vatType === "ไม่มี"
+                ? vehicle.vatType
+                : "",
+            taxExpiresAt: toDateInputValue(vehicle.taxExpiresAt),
+            compulsoryInsuranceExpiresAt: toDateInputValue(vehicle.compulsoryInsuranceExpiresAt),
+            insuranceCompany: vehicle.insuranceCompany ?? "",
+            insurancePolicyNo: vehicle.insurancePolicyNo ?? "",
+            insuranceExpiresAt: toDateInputValue(vehicle.insuranceExpiresAt),
+            note: vehicle.note ?? "",
+          })),
+          workers: customer.workers.map((worker) => ({
+            id: worker.id,
+            interviewId: worker.interviewId ? String(worker.interviewId) : "",
+            name: worker.name,
+            position: worker.position ?? "",
+            startDate: toDateInputValue(worker.startDate),
+            endDate: toDateInputValue(worker.endDate),
+            equipment: worker.equipment ?? "",
+            note: worker.note ?? "",
           })),
         }}
       />
+      {vehicleRecords.length > 0 && <VehicleRecords vehicles={vehicleRecords} />}
     </>
   )
 }

@@ -169,7 +169,7 @@ async function main() {
       data: {
         name: `หน่วยงานตัวอย่าง ${i + 1}`,
         jobName: `จ้างเหมาบริการ${pick(POSITIONS)}`,
-        status: i % 6 === 0 ? "สิ้นสุดสัญญา" : "ดำเนินการ",
+        status: i % 6 === 0 ? "หมดสัญญา" : "อยู่ในสัญญา",
         address: `${pick(PROVINCES)}`,
         phone: `02${faker.string.numeric(7)}`,
         email: `unit${i + 1}@example.com`,
