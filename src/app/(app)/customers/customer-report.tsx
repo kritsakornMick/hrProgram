@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client"
 import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { isImageType } from "@/lib/upload-rules"
 import { formatContractDuration } from "./contract-duration"
+import { displayWorkingHours } from "./working-hours"
 
 /** ข้อมูลทั้งหมดที่ใช้ในรายงานหน่วยงานลูกค้า 1 แห่ง */
 export const customerReportInclude = {
@@ -72,6 +73,8 @@ function Details({ items }: { items: Item[] }) {
 /** รายงานข้อมูลหน่วยงานลูกค้า 1 แห่ง ยาวได้หลายหน้า (แบ่งหน้าอัตโนมัติด้วย .a4-report ใน globals.css) */
 export function CustomerReport({ customer, printedAt }: { customer: CustomerReportData; printedAt: Date }) {
   const code = `CUST${String(customer.id).padStart(3, "0")}`
+  const vehicleCount = customer.vehicles.length
+  const isRentalJob = customer.jobType?.startsWith("เช่ารถ") ?? false
   const hasPeriod = customer.startDate && customer.endDate
 
   return (
@@ -109,11 +112,19 @@ export function CustomerReport({ customer, printedAt }: { customer: CustomerRepo
                 ? formatContractDuration(toDateInput(customer.startDate), toDateInput(customer.endDate))
                 : null,
             },
-            { label: "วันเวลาทำงาน", value: customer.workingHours },
+            { label: "วันเวลาทำงาน", value: displayWorkingHours(customer.workingHours) },
             { label: "มูลค่าสัญญา", value: withUnit(formatMoney(customer.contractValue), "บาท") },
             { label: "ค่าปรับต่อวัน", value: formatPenalty(customer) },
             { label: "พนักงานหลัก", value: withUnit(customer.headcount?.toLocaleString("th-TH") ?? null, "คน") },
             { label: "พนักงานสำรอง", value: withUnit(customer.reserveHeadcount?.toLocaleString("th-TH") ?? null, "คน") },
+            ...(isRentalJob || vehicleCount > 0
+              ? [
+                  {
+                    label: "จำนวนรถที่ทำสัญญา",
+                    value: vehicleCount > 0 ? `${vehicleCount.toLocaleString("th-TH")} คัน` : "ยังไม่ได้บันทึกรถ",
+                  },
+                ]
+              : []),
             { label: "หมายเหตุ", value: customer.note, wide: true },
           ]}
         />

@@ -12,8 +12,9 @@ const ABBREVIATIONS: Record<WorkingDay, string> = {
   อาทิตย์: "อา.",
 }
 
-/** ชุดวันที่เขียนย่อเป็นช่วงได้ */
+/** ชุดวันที่เขียนย่อได้ */
 const PRESETS: { label: string; days: WorkingDay[] }[] = [
+  { label: "ทุกวัน", days: [...workingDayOptions] },
   { label: "จ.-ศ.", days: ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"] },
   { label: "จ.-ส.", days: ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"] },
   { label: "ส.-อา.", days: ["เสาร์", "อาทิตย์"] },
@@ -63,4 +64,9 @@ export function parseWorkingHours(value: string | null) {
   const days = workingDayOptions.filter((day) => parts.includes(ABBREVIATIONS[day]) || parts.includes(day))
   const allKnown = parts.every((part) => workingDayOptions.some((day) => part === day || part === ABBREVIATIONS[day]))
   return allKnown ? { days, daysOther: "", start, end } : { days: [], daysOther: dayPart, start, end }
+}
+
+/** ข้อความสำหรับรายงานและ Excel: ข้อมูลเก่าที่เก็บครบ 7 วันแบบ "จ.,อ.,…,อา." ก็แสดงเป็น "ทุกวัน" */
+export function displayWorkingHours(value: string | null) {
+  return formatWorkingHours(parseWorkingHours(value))
 }
