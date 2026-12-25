@@ -63,6 +63,15 @@ export const customerContactSchema = z.object({
   note: optionalText(300),
 })
 
+/** ปี พ.ศ. (ว่างได้) ตอนบันทึกแปลงเป็น ค.ศ. */
+const optionalThaiYear = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === "" || (/^\d+$/.test(value) && Number(value) >= 2500 && Number(value) <= 2600),
+    "กรุณากรอกเป็นปี พ.ศ. เช่น 2567",
+  )
+
 export const customerVehicleSchema = z.object({
   id: z.number().optional(),
   plateNo: requiredText("ทะเบียน", 30),
@@ -72,7 +81,7 @@ export const customerVehicleSchema = z.object({
   brand: optionalText(100),
   model: optionalText(100),
   color: optionalText(50),
-  modelYear: optionalInteger(3000),
+  modelYear: optionalThaiYear,
   chassisNo: optionalText(100),
   engineNo: optionalText(100),
   withDriver: z.enum(["", ...vehicleDriverOptions]).optional(),
@@ -110,13 +119,7 @@ export const customerSchema = z
     companyId: optionalIdString("บริษัทที่เลือกไม่ถูกต้อง"),
     startDate: optionalDateInput,
     endDate: optionalDateInput,
-    awardedYear: z
-      .string()
-      .trim()
-      .refine(
-        (value) => value === "" || (/^\d+$/.test(value) && Number(value) >= 2500 && Number(value) <= 2600),
-        "กรุณากรอกเป็นปี พ.ศ. เช่น 2567",
-      ),
+    awardedYear: optionalThaiYear,
     awardedMonth: optionalInteger(12),
     contractValue: optionalDecimal(12, 2),
     dailyPenalty: optionalDecimal(10, 2),
@@ -138,11 +141,15 @@ export const customerSchema = z
     if (data.jobType === "อื่นๆ" && !data.jobTypeOther) {
       ctx.addIssue({ code: "custom", path: ["jobTypeOther"], message: "กรุณาระบุประเภทงานเพิ่มเติม" })
     }
-    for (const vehicle of data.vehicles) {
+    data.vehicles.forEach((vehicle, index) => {
       if (vehicle.vehicleType === "อื่น ๆ" && !vehicle.vehicleTypeOther) {
-        ctx.addIssue({ code: "custom", path: ["vehicles"], message: "กรุณาระบุประเภทรถเพิ่มเติม" })
+        ctx.addIssue({
+          code: "custom",
+          path: ["vehicles", index, "vehicleTypeOther"],
+          message: "กรุณาระบุประเภทรถ",
+        })
       }
-    }
+    })
     for (const [field, value] of [
       ["workingStartTime", data.workingStartTime],
       ["workingEndTime", data.workingEndTime],
@@ -159,7 +166,7 @@ export const customerSchema = z
       })
     }
     if ((data.workingStartTime || data.workingEndTime) && data.workingDays.length === 0 && !data.workingDaysOther) {
-      ctx.addIssue({ code: "custom", path: ["workingDays"], message: "กรุณาเลือกทุกวันหรือระบุวันทำงาน" })
+      ctx.addIssue({ code: "custom", path: ["workingDays"], message: "กรุณาเลือกหรือระบุวันทำงาน" })
     }
     if (data.penaltyUnit === "%" && data.dailyPenaltyPercent) {
       const percent = Number(data.dailyPenaltyPercent.replaceAll(",", ""))

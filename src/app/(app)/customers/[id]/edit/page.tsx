@@ -8,52 +8,13 @@ import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 import { vehicleTypeOptions, type CustomerInput } from "../../schema"
-
-type WorkingDay = "จันทร์" | "อังคาร" | "พุธ" | "พฤหัสบดี" | "ศุกร์" | "เสาร์" | "อาทิตย์"
+import { parseWorkingHours } from "../../working-hours"
 
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
 
 function toDateInputValue(date: Date | null): string {
   if (!date) return ""
   return date.toISOString().slice(0, 10)
-}
-
-function parseWorkingHours(value: string | null) {
-  if (!value) return { days: [] as WorkingDay[], daysOther: "", start: "", end: "" }
-  const match = /^(.+?)\s(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(value)
-  if (!match) {
-    const abbreviations: Record<string, WorkingDay> = {
-      "จ.": "จันทร์", "อ.": "อังคาร", "พ.": "พุธ", "พฤ.": "พฤหัสบดี",
-      "ศ.": "ศุกร์", "ส.": "เสาร์", "อา.": "อาทิตย์",
-    }
-    const parts = value.split(",")
-    const days = parts.map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
-    return { days, daysOther: days.length === 0 ? value : "", start: "", end: "" }
-  }
-  const [, dayPart, start, end] = match
-  const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
-  let days: WorkingDay[] = []
-  if (dayPart === "จ.-ศ.") days = weekdaySet
-  if (dayPart === "จ.-ส.") days = [...weekdaySet, "เสาร์"]
-  if (dayPart === "ส.-อา.") days = ["เสาร์", "อาทิตย์"]
-  if (days.length === 0) {
-    const abbreviations: Record<string, WorkingDay> = {
-      "จ.": "จันทร์",
-      "อ.": "อังคาร",
-      "พ.": "พุธ",
-      "พฤ.": "พฤหัสบดี",
-      "ศ.": "ศุกร์",
-      "ส.": "เสาร์",
-      "อา.": "อาทิตย์",
-    }
-    days = dayPart.split(",").map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
-  }
-  const knownParts = ["จ.-ศ.", "จ.-ส.", "ส.-อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."]
-  const daysOther =
-    days.length === 0 && knownParts.every((part) => dayPart !== part && !dayPart.split(",").every((item) => knownParts.includes(item)))
-      ? dayPart
-      : ""
-  return { days, daysOther, start, end }
 }
 
 export default async function EditCustomerPage({ params }: PageProps<"/customers/[id]/edit">) {
@@ -136,7 +97,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
             brand: vehicle.brand ?? "",
             model: vehicle.model ?? "",
             color: vehicle.color ?? "",
-            modelYear: vehicle.modelYear !== null ? String(vehicle.modelYear) : "",
+            modelYear: vehicle.modelYear !== null ? String(vehicle.modelYear + 543) : "",
             chassisNo: vehicle.chassisNo ?? "",
             engineNo: vehicle.engineNo ?? "",
             withDriver:

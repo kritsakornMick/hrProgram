@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { runAction } from "@/lib/run-action"
 import { createCustomer, updateCustomer } from "./actions"
+import { formatContractDuration } from "./contract-duration"
 import {
   customerJobTypeOptions,
   customerSchema,
@@ -29,6 +30,7 @@ import {
   workingDayOptions,
   type CustomerInput,
 } from "./schema"
+import { sortWorkingDays, type WorkingDay } from "./working-hours"
 
 type CompanyOption = {
   id: number
@@ -60,13 +62,11 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
   const workingStartTime = useWatch({ control: form.control, name: "workingStartTime" })
   const workingEndTime = useWatch({ control: form.control, name: "workingEndTime" })
   const vehicleTypes = useWatch({ control: form.control, name: "vehicles" })
-  const workingScheduleSummary =
-    Array.isArray(workingDays) && workingDays.length > 0
-      ? `${workingDayOptions
-          .filter((day) => workingDays.includes(day))
-          .join(", ")}${workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : ""}`
-      : ""
   const workingDaysOther = useWatch({ control: form.control, name: "workingDaysOther" })
+  const workingDaysText = workingDaysOther.trim() || sortWorkingDays(workingDays).join(", ")
+  const workingScheduleSummary = workingDaysText
+    ? `${workingDaysText}${workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : ""}`
+    : "ยังไม่ได้เลือกวันทำงาน"
   const isRentalJob = jobType === "เช่ารถพร้อมคนขับ" || jobType === "เช่ารถอย่างเดียว"
   const contractDuration = formatContractDuration(startDate, endDate)
 
@@ -269,40 +269,59 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               <Controller
                 control={form.control}
                 name="workingDays"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid} className="md:col-span-3">
-                    <FieldLabel>วันทำงาน</FieldLabel>
-                    <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
-                        checked={workingDayOptions.every((day) =>
-                          (Array.isArray(field.value) ? field.value : []).includes(day)
-                        )}
-                        onChange={(event) => {
-                          field.onChange(event.target.checked ? [...workingDayOptions] : [])
-                          if (event.target.checked) form.setValue("workingDaysOther", "", { shouldDirty: true })
-                        }}
-                      />
-                      <span>ทุกวัน</span>
-                    </label>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const setDays = (days: WorkingDay[]) => {
+                    field.onChange(sortWorkingDays(days))
+                    if (days.length > 0) form.setValue("workingDaysOther", "", { shouldDirty: true })
+                  }
+                  return (
+                    <Field data-invalid={fieldState.invalid} className="md:col-span-12">
+                      <FieldLabel>วันทำงาน</FieldLabel>
+                      <div className="flex flex-wrap gap-x-5 gap-y-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-primary"
+                            checked={field.value.length === workingDayOptions.length}
+                            onChange={(event) => setDays(event.target.checked ? [...workingDayOptions] : [])}
+                          />
+                          ทุกวัน
+                        </label>
+                        {workingDayOptions.map((day) => (
+                          <label key={day} className="flex cursor-pointer items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-primary"
+                              checked={field.value.includes(day)}
+                              onChange={(event) =>
+                                setDays(
+                                  event.target.checked
+                                    ? [...field.value, day]
+                                    : field.value.filter((value) => value !== day),
+                                )
+                              }
+                            />
+                            {day}
+                          </label>
+                        ))}
+                      </div>
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )
+                }}
               />
-
               <Controller
                 control={form.control}
                 name="workingDaysOther"
                 render={({ field, fieldState }) => (
                   <Field
                     data-invalid={fieldState.invalid}
-                    className="md:col-span-5"
+                    className="md:col-span-6"
                   >
-                    <FieldLabel htmlFor="workingDaysOther">ระบุวันทำงานเอง</FieldLabel>
+                    <FieldLabel htmlFor="workingDaysOther">หรือพิมพ์วันทำงานเอง</FieldLabel>
                     <Input
                       id="workingDaysOther"
-                      placeholder="เช่น จันทร์ พุธ ศุกร์"
+                      placeholder="เช่น เสาร์เว้นเสาร์"
                       aria-invalid={fieldState.invalid}
                       {...field}
                       onChange={(event) => {
@@ -320,29 +339,21 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                 name="workingStartTime"
                 label="เวลาเริ่มงาน"
                 type="time"
-                className="md:col-span-2"
+                className="md:col-span-3"
               />
               <TextField
                 form={form}
                 name="workingEndTime"
                 label="เวลาออกงาน"
                 type="time"
-                className="md:col-span-2"
+                className="md:col-span-3"
               />
 
               <Field className="md:col-span-12">
                 <FieldLabel htmlFor="workingScheduleSummary">สรุปวันทำงานและเวลาเข้าออก</FieldLabel>
                 <Input
                   id="workingScheduleSummary"
-                  value={
-                    isRentalJob
-                      ? workingDaysOther ||
-                        (Array.isArray(workingDays) && workingDays.length > 0
-                          ? workingDayOptions.filter((day) => workingDays.includes(day)).join(", ")
-                          : "ยังไม่ได้เลือกวันทำงาน")
-                        + (workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : "")
-                      : workingDaysOther || workingScheduleSummary || "ยังไม่ได้เลือกวันทำงานและเวลา"
-                  }
+                  value={workingScheduleSummary}
                   readOnly
                   className="bg-muted"
                 />
@@ -443,7 +454,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
           </CardHeader>
           <CardContent className="space-y-4 pt-6">
             {vehicleFields.map((item, index) => {
-              const errors = form.formState.errors.vehicles?.[index]
               const isOtherVehicleType = vehicleTypes?.[index]?.vehicleType === "อื่น ๆ"
               return (
                 <div key={item.id} className="space-y-5 rounded-xl border bg-card p-5 shadow-xs">
@@ -503,7 +513,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                     <VehicleTextField form={form} index={index} name="brand" label="ยี่ห้อ" className="md:col-span-3" />
                     <VehicleTextField form={form} index={index} name="model" label="รุ่น" className="md:col-span-3" />
                     <VehicleTextField form={form} index={index} name="color" label="สี" className="md:col-span-3" />
-                    <VehicleTextField form={form} index={index} name="modelYear" label="ปีรถ" inputMode="numeric" className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="modelYear" label="ปีรถ (พ.ศ.)" placeholder="เช่น 2567" inputMode="numeric" className="md:col-span-3" />
                     <VehicleTextField form={form} index={index} name="chassisNo" label="เลขตัวถัง" className="md:col-span-6" />
                     <VehicleTextField form={form} index={index} name="engineNo" label="เลขเครื่อง" className="md:col-span-6" />
                   </FieldGroup>
@@ -585,24 +595,21 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                   {/* วันหมดอายุ พ.ร.บ. / ภาษี / ประกัน */}
                   <div className="space-y-4 border-t pt-4">
                     <FieldGroup className="grid gap-4 md:grid-cols-12">
-                      <VehicleDateField
-                        form={form}
-                        index={index}
-                        name="compulsoryInsuranceExpiresAt"
+                      <DateField
+                        control={form.control}
+                        name={`vehicles.${index}.compulsoryInsuranceExpiresAt`}
                         label="วันหมดอายุ พ.ร.บ."
                         className="md:col-span-4"
                       />
-                      <VehicleDateField
-                        form={form}
-                        index={index}
-                        name="taxExpiresAt"
+                      <DateField
+                        control={form.control}
+                        name={`vehicles.${index}.taxExpiresAt`}
                         label="วันหมดอายุภาษีรถ"
                         className="md:col-span-4"
                       />
-                      <VehicleDateField
-                        form={form}
-                        index={index}
-                        name="insuranceExpiresAt"
+                      <DateField
+                        control={form.control}
+                        name={`vehicles.${index}.insuranceExpiresAt`}
                         label="วันหมดอายุประกัน"
                         className="md:col-span-4"
                       />
@@ -622,7 +629,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                     </FieldGroup>
                   </div>
 
-                  {errors?.plateNo && <div className="mt-2 text-sm text-destructive">{errors.plateNo.message}</div>}
                 </div>
               )
             })}
@@ -900,39 +906,6 @@ function VehicleTextField({
   )
 }
 
-function VehicleDateField({
-  form,
-  index,
-  name,
-  label,
-  className,
-}: {
-  form: ReturnType<typeof useForm<CustomerInput>>
-  index: number
-  name: "taxExpiresAt" | "compulsoryInsuranceExpiresAt" | "insuranceExpiresAt"
-  label: string
-  className?: string
-}) {
-  return (
-    <Controller
-      control={form.control}
-      name={`vehicles.${index}.${name}`}
-      render={({ field, fieldState }) => (
-        <Field data-invalid={fieldState.invalid} className={className}>
-          <FieldLabel htmlFor={`vehicles.${index}.${name}`}>{label}</FieldLabel>
-          <Input
-            id={`vehicles.${index}.${name}`}
-            type="date"
-            aria-invalid={fieldState.invalid}
-            {...field}
-          />
-          <FieldError errors={[fieldState.error]} />
-        </Field>
-      )}
-    />
-  )
-}
-
 function IntegerField({
   form,
   name,
@@ -1055,21 +1028,6 @@ function formatMoneyInput(value: string) {
   const [integer = "", decimal] = cleaned.split(".")
   const formattedInteger = integer.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")
   return decimal === undefined ? formattedInteger : `${formattedInteger}.${decimal.replace(/\D/g, "").slice(0, 2)}`
-}
-
-function formatContractDuration(startDate: string, endDate: string) {
-  if (!startDate || !endDate) return "กรุณากรอกวันเริ่มงานและวันสิ้นสุดงาน"
-  const start = new Date(`${startDate}T00:00:00`)
-  const end = new Date(`${endDate}T00:00:00`)
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
-    return "ไม่สามารถคำนวณได้"
-  }
-  let months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth()
-  if (end.getDate() < start.getDate()) months -= 1
-  if (months < 0) months = 0
-  const years = Math.floor(months / 12)
-  const remainingMonths = months % 12
-  return `${years} ปี ${remainingMonths} เดือน`
 }
 
 function MoneyField({

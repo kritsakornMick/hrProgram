@@ -101,4 +101,23 @@ describe("customerSchema ข้อมูลรถ", () => {
     })
     expect(result.success).toBe(true)
   })
+
+  it("ปีรถต้องเป็น พ.ศ. และประเภทอื่น ๆ ต้องระบุ โดยชี้ error ที่ช่องของรถคันนั้น", () => {
+    const vehicle = {
+      ...{ plateNo: "ทดสอบ 1", plateProvince: "", vehicleTypeOther: "", brand: "", model: "", color: "" },
+      ...{ chassisNo: "", engineNo: "", driverName: "", monthlyRent: "", taxExpiresAt: "", note: "" },
+      ...{ compulsoryInsuranceExpiresAt: "", insuranceCompany: "", insurancePolicyNo: "", insuranceExpiresAt: "" },
+    }
+    const result = customerSchema.safeParse({
+      ...validCustomer,
+      vehicles: [
+        { ...vehicle, vehicleType: "", modelYear: "2567" },
+        { ...vehicle, vehicleType: "อื่น ๆ", modelYear: "2024" },
+      ],
+    })
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "vehicles.1.modelYear",
+      "vehicles.1.vehicleTypeOther",
+    ])
+  })
 })

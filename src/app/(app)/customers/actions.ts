@@ -10,26 +10,9 @@ import { requireRole } from "@/lib/session"
 import { emptyToNull, isValidInt4Id, toDecimal, toInt } from "@/lib/validators"
 import { CUSTOMER_EDITORS } from "./permissions"
 import { customerSchema, type CustomerInput } from "./schema"
+import { formatWorkingHours } from "./working-hours"
 
 const ENTITY = "customer"
-
-const WORK_DAY_ABBREVIATIONS: Record<string, string> = {
-  จันทร์: "จ.",
-  อังคาร: "อ.",
-  พุธ: "พ.",
-  พฤหัสบดี: "พฤ.",
-  ศุกร์: "ศ.",
-  เสาร์: "ส.",
-  อาทิตย์: "อา.",
-}
-
-function formatWorkingDays(days: string[]) {
-  const weekdays = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
-  if (weekdays.every((day) => days.includes(day)) && days.length === 5) return "จ.-ศ."
-  if ([...weekdays, "เสาร์"].every((day) => days.includes(day)) && days.length === 6) return "จ.-ส."
-  if (["เสาร์", "อาทิตย์"].every((day) => days.includes(day)) && days.length === 2) return "ส.-อา."
-  return days.map((day) => WORK_DAY_ABBREVIATIONS[day]).filter(Boolean).join(",")
-}
 
 /** แปลงข้อมูลที่ผ่าน schema แล้วเป็นข้อมูลสำหรับบันทึก (เงินส่งเป็น string ให้ Prisma Decimal ไม่ให้ทศนิยมเพี้ยน) */
 function toCustomerData(data: CustomerInput) {
@@ -37,14 +20,12 @@ function toCustomerData(data: CustomerInput) {
     data.jobType === "อื่นๆ" && data.jobTypeOther
       ? `อื่นๆ - ${data.jobTypeOther.trim()}`
       : data.jobType
-  const isRentalJob = jobType === "เช่ารถพร้อมคนขับ" || jobType === "เช่ารถอย่างเดียว"
-  const workingDayPart = data.workingDaysOther.trim() || (data.workingDays.length > 0 ? formatWorkingDays(data.workingDays) : "")
-  const workingHours =
-    workingDayPart && data.workingStartTime && data.workingEndTime
-      ? `${workingDayPart} ${data.workingStartTime}-${data.workingEndTime}`
-      : isRentalJob && workingDayPart
-        ? workingDayPart
-        : null
+  const workingHours = formatWorkingHours({
+    days: data.workingDays,
+    daysOther: data.workingDaysOther,
+    start: data.workingStartTime,
+    end: data.workingEndTime,
+  })
   const cleaned = emptyToNull({
     status: data.status,
     jobName: data.jobName,
@@ -103,7 +84,7 @@ function toVehicleData(vehicle: CustomerInput["vehicles"][number]) {
           ? `อื่น ๆ - ${vehicle.vehicleTypeOther.trim()}`
           : "อื่น ๆ"
         : vehicle.vehicleType || null,
-    modelYear: toInt(vehicle.modelYear),
+    modelYear: vehicle.modelYear ? toInt(vehicle.modelYear)! - 543 : null,
     withDriver:
       vehicle.withDriver === "พร้อม" ? true : vehicle.withDriver === "ไม่พร้อม" ? false : null,
     monthlyRent: toDecimal(vehicle.monthlyRent),
