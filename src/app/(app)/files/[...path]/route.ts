@@ -15,6 +15,7 @@ import { areValidUploadPathSegments } from "@/lib/upload-path"
  * - applicants: รูปถ่าย สำเนาบัตรประชาชน และเรซูเม่ เฉพาะ admin/hr และบันทึก audit "view" ทุกครั้ง (PDPA)
  * - customer-vehicles: สำเนาทะเบียนรถและรูปอุบัติเหตุ เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง customer_vehicle_file
  *   และบันทึก audit "view"
+ * - customer-tor: ไฟล์ TOR เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง customer_tor_file และบันทึก audit "view"
  * - menus: ผู้ใช้ที่สังกัดฝ่ายต้องเห็นเมนูใดเมนูหนึ่งในรายการ (ไฟล์ผู้สมัครแสดงทั้งหน้าใบสมัครและหน้าตรวจเอกสาร)
  *   ว่าง = ไม่จำกัดตามฝ่าย (รูปพนักงานใช้ในเอกสารหลายหน้า)
  */
@@ -22,16 +23,26 @@ const APPLICANT_FILE_MENUS: readonly MenuHref[] = ["/applicants", "/document-che
 
 const FOLDER_RULES: Record<
   string,
-  { roles: readonly Role[]; menus: readonly MenuHref[]; auditEntity?: "applicant" | "document_attachment" | "customer_vehicle_file" }
+  {
+    roles: readonly Role[]
+    menus: readonly MenuHref[]
+    auditEntity?: "applicant" | "document_attachment" | "customer_vehicle_file" | "customer_tor_file"
+  }
 > = {
   staff: { roles: ["admin", "hr", "viewer"], menus: [] },
   "document-checks": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
   applicants: { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "applicant" },
   "public-applications": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
   "customer-vehicles": { roles: ["admin", "hr"], menus: ["/customers"], auditEntity: "customer_vehicle_file" },
+  "customer-tor": { roles: ["admin", "hr"], menus: ["/customers"], auditEntity: "customer_tor_file" },
 }
 
 const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
+
+/** ชื่อไฟล์ภาษาไทยใน header ต้องเข้ารหัสแบบ RFC 5987 */
+function encodeFileName(name: string) {
+  return encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+}
 
 function notFoundResponse() {
   return new Response("ไม่พบไฟล์", { status: 404, headers: { "Cache-Control": "no-store" } })
@@ -49,6 +60,8 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
   if (rule.menus.length > 0 && !rule.menus.some((menu) => canUseMenu(user, menu))) return notFoundResponse()
 
   const relativePath = segments.join("/")
+  /** ชื่อเดิมของไฟล์ ใช้ตอนผู้ใช้กดบันทึกลงเครื่อง (ชื่อบน disk เป็นตัวอักษรสุ่ม) */
+  let downloadName = ""
   if (folder === "staff" && !hasRole(user.role, SIGNATURE_ROLES)) {
     const isSignature = await db.staff.findFirst({ where: { signaturePath: relativePath }, select: { id: true } })
     if (isSignature) return notFoundResponse()
@@ -74,20 +87,29 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
     const vehicleFile = await db.customerVehicleFile.findUnique({ where: { filePath: relativePath }, select: { id: true } })
     if (!vehicleFile) return notFoundResponse()
     await auditView(user, rule.auditEntity, vehicleFile.id)
+  } else if (rule.auditEntity === "customer_tor_file") {
+    const torFile = await db.customerTorFile.findFirst({
+      where: { filePath: relativePath },
+      select: { id: true, originalName: true },
+    })
+    if (!torFile) return notFoundResponse()
+    downloadName = torFile.originalName
+    await auditView(user, rule.auditEntity, torFile.id)
   }
 
   const file = await readUpload(relativePath, folder)
   if (!file) return notFoundResponse()
 
+  const disposition =
+    file.contentType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ? "attachment" : "inline"
   return new Response(new Uint8Array(file.data), {
     headers: {
       "Content-Type": file.contentType,
       // ห้าม cache: เครื่อง HR อาจใช้ร่วมกัน ถ้า cache ไว้ คนที่ออกจากระบบแล้วยังเปิดรูปจาก cache ได้
       "Cache-Control": "private, no-store",
-      "Content-Disposition":
-        file.contentType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          ? "attachment"
-          : "inline",
+      "Content-Disposition": downloadName
+        ? `${disposition}; filename*=UTF-8''${encodeFileName(downloadName)}`
+        : disposition,
       "X-Content-Type-Options": "nosniff",
     },
   })

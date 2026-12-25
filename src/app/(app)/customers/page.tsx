@@ -1,4 +1,4 @@
-import { Building, FileSpreadsheet, FileText, Pencil, Plus, X } from "lucide-react"
+import { Building, FileSpreadsheet, FileText, FolderOpen, Pencil, Plus, X } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Fragment } from "react"
@@ -75,10 +75,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         description="ข้อมูลหน่วยงานลูกค้าในเครือ สัญญางาน และรายชื่อผู้ติดต่อ"
         actions={
           canEdit && (
-            <Link href="/customers/new" className={buttonVariants()}>
-              <Plus />
-              เพิ่มหน่วยงานลูกค้า
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/customers/tor" className={buttonVariants({ variant: "outline" })}>
+                <FolderOpen />
+                ที่เก็บไฟล์ TOR
+              </Link>
+              <Link href="/customers/new" className={buttonVariants()}>
+                <Plus />
+                เพิ่มหน่วยงานลูกค้า
+              </Link>
+            </div>
           )
         }
       />
@@ -210,7 +216,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                           <DeleteButton
                             action={deleteCustomer.bind(null, c.id)}
                             title="ลบหน่วยงานลูกค้า"
-                            subject={` “${c.name}” พร้อมผู้ติดต่อ รถ บันทึกอุบัติเหตุ และไฟล์แนบทั้งหมด`}
+                            subject={` “${c.name}” พร้อมผู้ติดต่อ รถ บันทึกอุบัติเหตุ ไฟล์ TOR และไฟล์แนบทั้งหมด`}
                             ariaLabel={`ลบ ${c.name}`}
                           />
                         </TableCell>
