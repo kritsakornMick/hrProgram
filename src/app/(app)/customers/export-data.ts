@@ -1,16 +1,12 @@
 import "server-only"
 import type { Prisma } from "@/generated/prisma/client"
 import type { CsvColumn } from "@/lib/csv"
-import { formatThaiDate, parseDateInput, toDateInput } from "@/lib/dates"
+import { formatThaiDate, toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { formatContractDuration } from "./contract-duration"
 import { formatAwarded } from "./customer-report"
-import type { CustomerExportInput } from "./export-schema"
-
-/** รวมวันแรกและวันสุดท้ายของช่วงด้วย (หน่วยงานที่ไม่ได้กรอกวันนั้นไว้จะไม่ติดมา) */
-export function customerExportWhere({ dateField, from, to }: CustomerExportInput): Prisma.CustomerWhereInput {
-  return { [dateField]: { gte: parseDateInput(from), lte: parseDateInput(to) } }
-}
+import { customerOrderBy, customerWhere } from "./filter-query"
+import type { CustomerFilters } from "./filter-schema"
 
 const customerExportInclude = {
   company: { select: { nameTh: true } },
@@ -20,10 +16,11 @@ const customerExportInclude = {
 
 export type CustomerExportRow = Prisma.CustomerGetPayload<{ include: typeof customerExportInclude }>
 
-export function queryCustomerExport(input: CustomerExportInput): Promise<CustomerExportRow[]> {
+/** ใช้เงื่อนไขและลำดับเดียวกับหน้ารายการ แต่ได้ครบทุกหน้า */
+export function queryCustomerExport(filters: CustomerFilters): Promise<CustomerExportRow[]> {
   return db.customer.findMany({
-    where: customerExportWhere(input),
-    orderBy: [{ [input.dateField]: "asc" }, { id: "asc" }],
+    where: customerWhere(filters),
+    orderBy: customerOrderBy(filters),
     include: customerExportInclude,
   })
 }
