@@ -59,7 +59,8 @@ describe("visibleMenuHrefs / filterMenuGroups", () => {
   it("MENU มีครบทุก href ใน MENU_HREFS และไม่ซ้ำ (เมนูที่ซ่อนก็ต้องอยู่ใน MENU เพื่อให้ตั้งสิทธิ์รายฝ่ายได้)", () => {
     const hrefs = MENU.flatMap((g) => g.items.map((i) => i.href))
     expect(new Set(hrefs).size).toBe(hrefs.length)
-    expect([...hrefs].sort()).toEqual([...MENU_HREFS].sort())
+    const ownAccess = MENU.flatMap((g) => g.items.filter((i) => !i.accessOf).map((i) => i.href))
+    expect(ownAccess.sort()).toEqual([...MENU_HREFS].sort())
   })
 
   it("เมนูที่ซ่อนไม่แสดงในเมนู แต่ยังตั้งสิทธิ์รายฝ่ายได้", () => {
@@ -70,6 +71,13 @@ describe("visibleMenuHrefs / filterMenuGroups", () => {
     const hrWithAccess = hrInDept({ "/background-checks": "view" })
     expect(canUseMenu(hrWithAccess, "/background-checks")).toBe(true)
     expect(visibleMenuHrefs(hrWithAccess)).toEqual([])
+  })
+
+  it("เมนูไฟล์ TOR ใช้สิทธิ์ของหน่วยงานลูกค้า เห็นเฉพาะ admin/hr และไม่ต้องตั้งสิทธิ์แยก", () => {
+    expect(visibleMenuHrefs(hrInDept({ "/customers": "view" }))).toEqual(["/customers", "/customers/tor"])
+    expect(visibleMenuHrefs(hrInDept({ "/staff": "edit" }))).toEqual(["/staff"])
+    expect(visibleMenuHrefs({ role: "viewer", menuAccess: null })).not.toContain("/customers/tor")
+    expect(DEPARTMENT_MENUS).not.toContain("/customers/tor")
   })
 
   it("กลุ่มตั้งค่าระบบ เห็นเฉพาะ admin", () => {

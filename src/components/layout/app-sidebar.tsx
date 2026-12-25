@@ -14,7 +14,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
-import { filterMenuGroups, MENU, type MenuHref } from "@/lib/menu"
+import { filterMenuGroups, MENU, type MenuItem } from "@/lib/menu"
 
 /** เมนูที่เลือกอยู่: พื้นส้มไล่สี + เงา */
 const ACTIVE = "data-active:bg-linear-to-r data-active:from-brand-orange data-active:to-brand-orange-dark data-active:text-sidebar-primary-foreground data-active:shadow-md"
@@ -23,9 +23,13 @@ const ACTIVE = "data-active:bg-linear-to-r data-active:from-brand-orange data-ac
  * เมนูซ้าย สร้างจาก MENU ใน src/lib/menu.ts (ไม่ต้องแก้ไฟล์นี้เวลาเพิ่มหน้า)
  * visibleHrefs = เมนูที่ผู้ใช้เห็นตามฝ่าย/สิทธิ์ (คำนวณฝั่ง server ใน layout)
  */
-export function AppSidebar({ visibleHrefs }: { visibleHrefs: MenuHref[] }) {
+export function AppSidebar({ visibleHrefs }: { visibleHrefs: MenuItem["href"][] }) {
   const pathname = usePathname()
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+  // เมนูที่ตรงที่สุดเมนูเดียว: /customers/tor/3 เลือก "ไฟล์ TOR" ไม่ใช่ "หน่วยงานลูกค้า" ด้วย
+  const activeHref = visibleHrefs
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0]
+  const isActive = (href: string) => href === activeHref
   const groups = filterMenuGroups(MENU, visibleHrefs)
 
   return (
