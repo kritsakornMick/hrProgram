@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit"
 import { parseDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { requireRole } from "@/lib/session"
+import { deleteUpload } from "@/lib/storage"
 import { emptyToNull, isValidInt4Id, toDecimal, toInt } from "@/lib/validators"
 import { CUSTOMER_EDITORS } from "./permissions"
 import { customerSchema, type CustomerInput } from "./schema"
@@ -173,6 +174,8 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
   const parsed = await parseCustomer(input)
   if (!parsed.ok) return parsed.result
 
+  /** ไฟล์ของรถที่ถูกลบออก ลบจาก disk หลังบันทึกฐานข้อมูลสำเร็จแล้วเท่านั้น */
+  let removedFiles: { filePath: string }[] = []
   const updatedCount = await db.$transaction(async (tx) => {
     const updated = await tx.customer.updateMany({ where: { id }, data: parsed.data })
     if (updated.count === 0) return 0
@@ -198,6 +201,10 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
       .map((vehicle) => vehicle.id)
       .filter((vehicleId) => !submittedExistingIds.has(vehicleId))
     if (vehicleIdsToDelete.length > 0) {
+      removedFiles = await tx.customerVehicleFile.findMany({
+        where: { vehicleId: { in: vehicleIdsToDelete } },
+        select: { filePath: true },
+      })
       await tx.customerVehicle.deleteMany({
         where: { customerId: id, id: { in: vehicleIdsToDelete } },
       })
@@ -213,6 +220,7 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
     return updated.count
   })
   if (updatedCount === 0) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
+  await Promise.all(removedFiles.map((file) => deleteUpload(file.filePath)))
 
   revalidatePath("/customers")
   revalidatePath(`/customers/${id}/edit`)
@@ -225,6 +233,11 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
+  // เก็บ path ไฟล์ของรถไว้ก่อน (แถวในฐานข้อมูลจะถูกลบตามหน่วยงานด้วย onDelete: Cascade)
+  const vehicleFiles = await db.customerVehicleFile.findMany({
+    where: { vehicle: { customerId: id } },
+    select: { filePath: true },
+  })
   const deletedCount = await db.$transaction(async (tx) => {
     const deleted = await tx.customer.deleteMany({ where: { id, interviews: { none: {} } } })
     if (deleted.count > 0) await audit(user, "delete", ENTITY, id, undefined, tx)
@@ -245,6 +258,7 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
     }
     return { ok: false, error: "ลบหน่วยงานลูกค้าไม่สำเร็จ กรุณาลองใหม่" }
   }
+  await Promise.all(vehicleFiles.map((file) => deleteUpload(file.filePath)))
 
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }

@@ -13,6 +13,8 @@ import { areValidUploadPathSegments } from "@/lib/upload-path"
  * - document-checks: ไฟล์แนบของผู้สมัคร (ข้อมูลส่วนบุคคล) เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง
  *   document_attachment และบันทึก audit "view" ทุกครั้ง (PDPA)
  * - applicants: รูปถ่าย สำเนาบัตรประชาชน และเรซูเม่ เฉพาะ admin/hr และบันทึก audit "view" ทุกครั้ง (PDPA)
+ * - customer-vehicles: สำเนาทะเบียนรถและรูปอุบัติเหตุ เฉพาะ admin/hr, ต้องเป็นไฟล์ที่มีในตาราง customer_vehicle_file
+ *   และบันทึก audit "view"
  * - menus: ผู้ใช้ที่สังกัดฝ่ายต้องเห็นเมนูใดเมนูหนึ่งในรายการ (ไฟล์ผู้สมัครแสดงทั้งหน้าใบสมัครและหน้าตรวจเอกสาร)
  *   ว่าง = ไม่จำกัดตามฝ่าย (รูปพนักงานใช้ในเอกสารหลายหน้า)
  */
@@ -20,12 +22,13 @@ const APPLICANT_FILE_MENUS: readonly MenuHref[] = ["/applicants", "/document-che
 
 const FOLDER_RULES: Record<
   string,
-  { roles: readonly Role[]; menus: readonly MenuHref[]; auditEntity?: "applicant" | "document_attachment" }
+  { roles: readonly Role[]; menus: readonly MenuHref[]; auditEntity?: "applicant" | "document_attachment" | "customer_vehicle_file" }
 > = {
   staff: { roles: ["admin", "hr", "viewer"], menus: [] },
   "document-checks": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
   applicants: { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "applicant" },
   "public-applications": { roles: ["admin", "hr"], menus: APPLICANT_FILE_MENUS, auditEntity: "document_attachment" },
+  "customer-vehicles": { roles: ["admin", "hr"], menus: ["/customers"], auditEntity: "customer_vehicle_file" },
 }
 
 const SIGNATURE_ROLES: readonly Role[] = ["admin", "hr"]
@@ -67,6 +70,10 @@ export async function GET(_request: Request, { params }: RouteContext<"/files/[.
     })
     if (!applicant) return notFoundResponse()
     await auditView(user, rule.auditEntity, applicant.id)
+  } else if (rule.auditEntity === "customer_vehicle_file") {
+    const vehicleFile = await db.customerVehicleFile.findUnique({ where: { filePath: relativePath }, select: { id: true } })
+    if (!vehicleFile) return notFoundResponse()
+    await auditView(user, rule.auditEntity, vehicleFile.id)
   }
 
   const file = await readUpload(relativePath, folder)

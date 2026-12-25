@@ -4,9 +4,10 @@ import { requireUser, type CurrentUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 import { GET } from "./route"
 
-const { findSignature, findApplicant } = vi.hoisted(() => ({
+const { findSignature, findApplicant, findVehicleFile } = vi.hoisted(() => ({
   findSignature: vi.fn(),
   findApplicant: vi.fn(),
+  findVehicleFile: vi.fn(),
 }))
 
 vi.mock("@/lib/audit", () => ({ auditView: vi.fn() }))
@@ -14,6 +15,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     staff: { findFirst: findSignature },
     applicant: { findFirst: findApplicant },
+    customerVehicleFile: { findUnique: findVehicleFile },
   },
 }))
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }))
@@ -101,6 +103,28 @@ describe("GET /files/[...path]", () => {
     const response = await getUpload(["applicants", "photo.jpg"])
     expect(response.status).toBe(404)
     expect(findApplicant).not.toHaveBeenCalled()
+    expect(readUpload).not.toHaveBeenCalled()
+  })
+
+  it("HR เปิดไฟล์ของรถเช่าได้พร้อมบันทึก audit", async () => {
+    const hr: CurrentUser = { ...viewer, id: "test-hr", role: "hr" }
+    vi.mocked(requireUser).mockResolvedValue(hr)
+    findVehicleFile.mockResolvedValue({ id: 7 })
+    vi.mocked(readUpload).mockResolvedValue(file)
+
+    const response = await getUpload(["customer-vehicles", "3", "photo.jpg"])
+    expect(response.status).toBe(200)
+    expect(readUpload).toHaveBeenCalledWith("customer-vehicles/3/photo.jpg", "customer-vehicles")
+    expect(auditView).toHaveBeenCalledWith(hr, "customer_vehicle_file", 7)
+  })
+
+  it("viewer เปิดไฟล์ของรถเช่าไม่ได้ และ HR เปิดไฟล์ที่ไม่มีในตารางไม่ได้", async () => {
+    expect((await getUpload(["customer-vehicles", "3", "photo.jpg"])).status).toBe(404)
+    expect(findVehicleFile).not.toHaveBeenCalled()
+
+    vi.mocked(requireUser).mockResolvedValue({ ...viewer, role: "hr" })
+    findVehicleFile.mockResolvedValue(null)
+    expect((await getUpload(["customer-vehicles", "3", "photo.jpg"])).status).toBe(404)
     expect(readUpload).not.toHaveBeenCalled()
   })
 })

@@ -173,6 +173,27 @@
       break-after: auto;
     }
   }
+
+  /* รายงานที่ยาวหลายหน้า: ให้ browser แบ่งหน้าเอง ขอบกระดาษจึงมาจาก @page แทน padding (ทุกหน้ามีขอบเท่ากัน) */
+  .a4-sheet.a4-report {
+    font-size: calc(var(--mm) * 3.7);
+    line-height: 1.6;
+  }
+
+  @media print {
+    .a4-sheet.a4-report {
+      page: a4-report;
+      width: auto;
+      min-height: 0;
+      padding: 0;
+    }
+
+    /* ทั้งหน้าใช้กระดาษชนิดเดียวกัน ไม่อย่างนั้น browser ขึ้นหน้าว่างต่อท้าย และไม่พิมพ์สีพื้นของหน้าจอ */
+    body:has(.a4-report) {
+      page: a4-report;
+      background: none;
+    }
+  }
 }
 
 @layer utilities {
@@ -188,4 +209,14 @@
 @page a4 {
   size: A4;
   margin: 0;
+}
+
+@page a4-report {
+  size: A4;
+  margin: 15mm 15mm 18mm;
+
+  @bottom-right {
+    content: "หน้า " counter(page) " / " counter(pages);
+    font-size: 9pt;
+  }
 }
