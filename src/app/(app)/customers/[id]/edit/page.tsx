@@ -7,6 +7,7 @@ import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
+import { findCustomerInterviewOptions } from "../../options"
 
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
 
@@ -24,7 +25,10 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
   const [customer, companies] = await Promise.all([
     db.customer.findUnique({
       where: { id: customerId },
-      include: { contacts: { orderBy: { id: "asc" } } },
+      include: {
+        contacts: { orderBy: { id: "asc" } },
+        workers: { orderBy: { id: "asc" } },
+      },
     }),
     db.company.findMany({
       select: { id: true, nameTh: true },
@@ -34,12 +38,29 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
 
   if (!customer) notFound()
 
+  const linkedInterviewIds = customer.workers
+    .map((w) => w.interviewId)
+    .filter((interviewId): interviewId is number => interviewId !== null)
+
+  const interviewOptionsLists = await Promise.all([
+    findCustomerInterviewOptions({ customerId }),
+    ...linkedInterviewIds.map((interviewId) =>
+      findCustomerInterviewOptions({ customerId, includeInterviewId: interviewId }),
+    ),
+  ])
+
+  const optionMap = new Map<string, { value: string; label: string }>()
+  for (const list of interviewOptionsLists) {
+    for (const opt of list) optionMap.set(opt.value, opt)
+  }
+
   return (
     <>
       <PageHeader icon={Building} title="แก้ไขหน่วยงานลูกค้า" description={customer.name} />
       <CustomerForm
         customerId={customer.id}
         companies={companies}
+        interviewOptions={[...optionMap.values()]}
         defaultValues={{
           status: customer.status ?? "อยู่ในสัญญา",
           name: customer.name,
@@ -64,6 +85,16 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
             phone: c.phone ?? "",
             email: c.email ?? "",
             note: c.note ?? "",
+          })),
+          workers: customer.workers.map((w) => ({
+            id: w.id,
+            interviewId: w.interviewId ? String(w.interviewId) : "",
+            name: w.name,
+            position: w.position ?? "",
+            startDate: toDateInputValue(w.startDate),
+            endDate: toDateInputValue(w.endDate),
+            equipment: w.equipment ?? "",
+            note: w.note ?? "",
           })),
         }}
       />

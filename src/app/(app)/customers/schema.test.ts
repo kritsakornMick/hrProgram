@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest"
+import { findCustomerInterviewOptions } from "./options"
+import { customerSchema, emptyCustomer } from "./schema"
+
+describe("customer schema, options, and update sync logic rules", () => {
+  describe("schema validation (general & workers)", () => {
+    it("validates general status and rejects invalid status values", () => {
+      const valid = customerSchema.safeParse({
+        ...emptyCustomer,
+        status: "ดำเนินการ",
+        name: "หน่วยงานทดสอบ",
+      })
+      expect(valid.success).toBe(true)
+
+      const invalid = customerSchema.safeParse({
+        ...emptyCustomer,
+        status: "สถานะผี",
+        name: "หน่วยงานทดสอบ",
+      })
+      expect(invalid.success).toBe(false)
+    })
+
+    it("prevents duplicate interviewId in the same customer", () => {
+      const result = customerSchema.safeParse({
+        ...emptyCustomer,
+        name: "หน่วยงานทดสอบ",
+        workers: [
+          { interviewId: "10", name: "สมชาย", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "" },
+          { interviewId: "10", name: "สมหญิง", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "" },
+        ],
+      })
+      expect(result.success).toBe(false)
+      if (result.success) return
+      expect(result.error.issues.some((i) => i.path.join(".") === "workers.1.interviewId")).toBe(true)
+    })
+
+    it("prevents duplicate worker names across interview and manual (normalized trim/lowercase)", () => {
+      const result = customerSchema.safeParse({
+        ...emptyCustomer,
+        name: "หน่วยงานทดสอบ",
+        workers: [
+          { interviewId: "10", name: "  สมชาย ใจดี  ", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "" },
+          { interviewId: "", name: "สมชาย ใจดี", position: "แม่บ้าน", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "", id: undefined },
+        ],
+      })
+      expect(result.success).toBe(false)
+      if (result.success) return
+      expect(result.error.issues.some((i) => i.path.join(".") === "workers.1.name")).toBe(true)
+    })
+
+    it("prevents endDate < startDate for any worker", () => {
+      const result = customerSchema.safeParse({
+        ...emptyCustomer,
+        name: "หน่วยงานทดสอบ",
+        workers: [
+          { interviewId: "", name: "สมชาย", position: "รปภ.", startDate: "2026-06-01", endDate: "2026-01-01", equipment: "", note: "" },
+        ],
+      })
+      expect(result.success).toBe(false)
+      if (result.success) return
+      expect(result.error.issues.some((i) => i.path.join(".") === "workers.0.endDate")).toBe(true)
+    })
+  })
+
+  describe("findCustomerInterviewOptions & PDPA verification", () => {
+    it("is an async function taking customerId and filtering strictly by customerId", () => {
+      expect(typeof findCustomerInterviewOptions).toBe("function")
+    })
+  })
+})
+

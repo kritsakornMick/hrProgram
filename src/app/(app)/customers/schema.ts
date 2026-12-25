@@ -11,10 +11,15 @@ import {
   requiredText,
 } from "@/lib/validators"
 
-export const customerStatusOptions = ["อยู่ในสัญญา", "หมดสัญญา"] as const
-
-/** จำนวนผู้ติดต่อสูงสุดต่อหน่วยงาน (กันส่งรายการยาวผิดปกติมาที่ server) */
+export const customerStatusOptions = [
+  "ดำเนินการ",
+  "อยู่ในสัญญา",
+  "สิ้นสุดสัญญา",
+  "หมดสัญญา",
+] as const
+/** จำนวนผู้ติดต่อและพนักงานสูงสุดต่อหน่วยงาน (กันส่งรายการยาวผิดปกติมาที่ server) */
 export const MAX_CUSTOMER_CONTACTS = 50
+export const MAX_CUSTOMER_WORKERS = 100
 
 export const customerContactSchema = z.object({
   id: z.number().optional(),
@@ -25,11 +30,17 @@ export const customerContactSchema = z.object({
   note: optionalText(300),
 })
 
-/*
- * ทุกช่องเป็น string เพื่อผูกกับ <Input> ได้ตรงๆ แต่ตรวจรูปแบบจริงทั้งฝั่งฟอร์มและ Server Action
- * (เดิมใช้ optionalText ทำให้ส่ง "abc" หรือ "-5" ตรงมาที่ action แล้วได้ NaN / ค่าติดลบ / error 500)
- * ช่องตัวเลขให้ตรงกับ schema.prisma: contractValue Decimal(14,2), dailyPenalty Decimal(12,2)
- */
+export const customerWorkerSchema = z.object({
+  id: z.number().optional(),
+  interviewId: optionalIdString("รายการสัมภาษณ์ไม่ถูกต้อง"),
+  name: requiredText("ชื่อพนักงาน", 150),
+  position: optionalText(150),
+  startDate: optionalDateInput,
+  endDate: optionalDateInput,
+  equipment: optionalText(500),
+  note: optionalText(300),
+})
+
 export const customerSchema = z
   .object({
     status: optionalChoice(customerStatusOptions, "สถานะไม่ถูกต้อง"),
@@ -54,7 +65,13 @@ export const customerSchema = z
     headcount: optionalInteger(100_000),
     reserveHeadcount: optionalInteger(100_000),
     note: optionalText(1000),
-    contacts: z.array(customerContactSchema).max(MAX_CUSTOMER_CONTACTS, `ผู้ติดต่อได้ไม่เกิน ${MAX_CUSTOMER_CONTACTS} คน`),
+    contacts: z
+      .array(customerContactSchema)
+      .max(MAX_CUSTOMER_CONTACTS, `ผู้ติดต่อได้ไม่เกิน ${MAX_CUSTOMER_CONTACTS} คน`),
+    workers: z
+      .array(customerWorkerSchema)
+      .max(MAX_CUSTOMER_WORKERS, `พนักงานได้ไม่เกิน ${MAX_CUSTOMER_WORKERS} คน`),
+     
   })
   .superRefine((data, ctx) => {
     if (data.startDate && data.endDate && data.endDate < data.startDate) {
@@ -63,9 +80,47 @@ export const customerSchema = z
     if (data.awardedMonth && Number(data.awardedMonth) < 1) {
       ctx.addIssue({ code: "custom", path: ["awardedMonth"], message: "เดือนที่ได้งานไม่ถูกต้อง" })
     }
+
+    const seenInterviewIds = new Set<string>()
+    const seenNames = new Set<string>()
+
+    data.workers.forEach((worker, index) => {
+      if (worker.startDate && worker.endDate && worker.endDate < worker.startDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["workers", index, "endDate"],
+          message: "วันสิ้นสุดต้องไม่ก่อนวันเริ่มงาน",
+        })
+      }
+
+      const interviewKey = worker.interviewId.trim()
+      if (interviewKey) {
+        if (seenInterviewIds.has(interviewKey)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["workers", index, "interviewId"],
+            message: "เลือกพนักงานจากการสัมภาษณ์คนเดิมซ้ำในหน่วยงานเดียวกันไม่ได้",
+          })
+        }
+        seenInterviewIds.add(interviewKey)
+      }
+
+      const normalizedName = worker.name.trim().toLowerCase()
+      if (normalizedName) {
+        if (seenNames.has(normalizedName)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["workers", index, "name"],
+            message: "มีชื่อพนักงานนี้ในหน่วยงานเดียวกันแล้ว ไม่สามารถเพิ่มซ้ำได้",
+          })
+        }
+        seenNames.add(normalizedName)
+      }
+    })
   })
 
 export type CustomerContactInput = z.infer<typeof customerContactSchema>
+export type CustomerWorkerInput = z.infer<typeof customerWorkerSchema>
 export type CustomerInput = z.infer<typeof customerSchema>
 
 export const emptyCustomer: CustomerInput = {
@@ -86,4 +141,5 @@ export const emptyCustomer: CustomerInput = {
   reserveHeadcount: "",
   note: "",
   contacts: [],
+  workers: [],
 }

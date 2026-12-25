@@ -2,18 +2,20 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import type { SearchOption } from "@/components/form/fields"
 import type { ActionResult } from "@/lib/action-result"
 import { audit } from "@/lib/audit"
 import { parseDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
+import { normalizeOptionQuery } from "@/lib/options"
 import { requireRole } from "@/lib/session"
 import { emptyToNull, isValidInt4Id, toDecimal, toInt } from "@/lib/validators"
+import { findCustomerInterviewOptions } from "./options"
 import { CUSTOMER_EDITORS } from "./permissions"
 import { customerSchema, type CustomerInput } from "./schema"
 
 const ENTITY = "customer"
 
-/** แปลงข้อมูลที่ผ่าน schema แล้วเป็นข้อมูลสำหรับบันทึก (เงินส่งเป็น string ให้ Prisma Decimal ไม่ให้ทศนิยมเพี้ยน) */
 function toCustomerData(data: CustomerInput) {
   const cleaned = emptyToNull({
     status: data.status,
@@ -46,8 +48,24 @@ function toContactsData(data: CustomerInput) {
   }))
 }
 
-/** ตรวจ schema และตรวจว่าบริษัทที่เลือกมีอยู่จริง คืนข้อมูลพร้อมบันทึก หรือ ActionResult ที่เป็น error */
-async function parseCustomer(input: CustomerInput) {
+function toWorkersData(data: CustomerInput) {
+  return data.workers.map((w) => ({
+    id: w.id,
+    data: {
+      ...emptyToNull({
+        position: w.position,
+        equipment: w.equipment,
+        note: w.note,
+      }),
+      interviewId: toInt(w.interviewId),
+      name: w.name.trim(),
+      startDate: parseDateInput(w.startDate),
+      endDate: parseDateInput(w.endDate),
+    },
+  }))
+}
+
+async function parseCustomer(input: CustomerInput, customerId?: number) {
   const parsed = customerSchema.safeParse(input)
   if (!parsed.success) {
     return {
@@ -74,7 +92,47 @@ async function parseCustomer(input: CustomerInput) {
       }
     }
   }
-  return { ok: true as const, data, contacts: toContactsData(parsed.data) }
+
+  const workers = toWorkersData(parsed.data)
+  const interviewIds = workers
+    .map((w) => w.data.interviewId)
+    .filter((interviewId): interviewId is number => interviewId !== null)
+
+  if (interviewIds.length > 0) {
+    const validInterviews = await db.interview.findMany({
+      where: { id: { in: interviewIds } },
+      select: { id: true, customerId: true },
+    })
+    const validMap = new Map(validInterviews.map((row) => [row.id, row.customerId]))
+    const invalidId = interviewIds.find((interviewId) => {
+      const mappedCustomerId = validMap.get(interviewId)
+      if (mappedCustomerId === undefined) return true
+      if (customerId !== undefined && mappedCustomerId !== customerId) return true
+      return false
+    })
+    if (invalidId !== undefined) {
+      const mappedCustomerId = validMap.get(invalidId)
+      const errorMessage =
+        mappedCustomerId !== undefined && customerId !== undefined && mappedCustomerId !== customerId
+          ? "ไม่สามารถเลือกรายการสัมภาษณ์ข้ามหน่วยงานได้"
+          : "ไม่พบรายการสัมภาษณ์ที่เลือกสำหรับพนักงานบางคน"
+      return {
+        ok: false as const,
+        result: {
+          ok: false,
+          error: errorMessage,
+        } satisfies ActionResult,
+      }
+    }
+  }
+
+  return {
+    ok: true as const,
+    data,
+    contacts: toContactsData(parsed.data),
+    workers,
+    hasWorkersPayload: Array.isArray(input.workers),
+  }
 }
 
 export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
@@ -90,6 +148,10 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
       data: {
         ...parsed.data,
         contacts: parsed.contacts.length > 0 ? { create: parsed.contacts } : undefined,
+        workers:
+          parsed.workers.length > 0
+            ? { create: parsed.workers.map((w) => w.data) }
+            : undefined,
       },
     })
     await audit(user, "create", ENTITY, created.id, undefined, tx)
@@ -106,7 +168,7 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
-  const parsed = await parseCustomer(input)
+  const parsed = await parseCustomer(input, id)
   if (!parsed.ok) return parsed.result
 
   const updatedCount = await db.$transaction(async (tx) => {
@@ -119,6 +181,41 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
         data: parsed.contacts.map((contact) => ({ ...contact, customerId: id })),
       })
     }
+
+    // กันไม่ให้รายชื่อพนักงานและอุปกรณ์หาย หากไม่ได้ส่ง workers มาใน payload
+    if (parsed.hasWorkersPayload) {
+      const existingWorkers = await tx.customerWorker.findMany({
+        where: { customerId: id },
+        select: { id: true },
+      })
+      const existingIds = new Set(existingWorkers.map((w) => w.id))
+      const keptIds = new Set(
+        parsed.workers
+          .map((w) => w.id)
+          .filter((workerId): workerId is number => workerId !== undefined && existingIds.has(workerId)),
+      )
+
+      const idsToDelete = [...existingIds].filter((workerId) => !keptIds.has(workerId))
+      if (idsToDelete.length > 0) {
+        await tx.customerWorker.deleteMany({
+          where: { customerId: id, id: { in: idsToDelete } },
+        })
+      }
+
+      for (const worker of parsed.workers) {
+        if (worker.id !== undefined && existingIds.has(worker.id)) {
+          await tx.customerWorker.update({
+            where: { id: worker.id },
+            data: worker.data,
+          })
+        } else {
+          await tx.customerWorker.create({
+            data: { ...worker.data, customerId: id },
+          })
+        }
+      }
+    }
+
     await audit(user, "update", ENTITY, id, undefined, tx)
     return updated.count
   })
@@ -158,4 +255,21 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
 
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }
+}
+
+export async function searchCustomerInterviewWorkerOptions(
+  customerId: number,
+  query: string,
+  includeInterviewId?: number | null,
+): Promise<ActionResult<SearchOption[]>> {
+  const access = await requireRole(CUSTOMER_EDITORS, "/customers")
+  if (!access.ok) return access
+  if (!isValidInt4Id(customerId)) return { ok: false, error: "รหัสหน่วยงานไม่ถูกต้อง" }
+
+  const options = await findCustomerInterviewOptions({
+    customerId,
+    query: normalizeOptionQuery(query),
+    includeInterviewId: includeInterviewId && isValidInt4Id(includeInterviewId) ? includeInterviewId : null,
+  })
+  return { ok: true, data: options }
 }
