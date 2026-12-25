@@ -62,6 +62,44 @@ describe("customer schema, options, and update sync logic rules", () => {
     })
   })
 
+  describe("customerSchema ค่าปรับ", () => {
+    const validCustomer = {
+      ...emptyCustomer,
+      name: "หน่วยงานทดสอบ",
+      penaltyUnit: "บาท" as const,
+      dailyPenalty: "1,000",
+    }
+
+    it("ยอมรับค่าปรับบาทและตัวเลขจำนวนเต็มเงิน", () => {
+      expect(customerSchema.safeParse(validCustomer).success).toBe(true)
+    })
+
+    it("ไม่ยอมรับค่าปรับเปอร์เซ็นต์เกิน 100", () => {
+      const result = customerSchema.safeParse({
+        ...validCustomer,
+        penaltyUnit: "%",
+        dailyPenalty: "",
+        dailyPenaltyPercent: "101",
+      })
+      expect(result.success).toBe(false)
+    })
+
+    it("ไม่ยอมรับตัวอักษรหรือค่าติดลบในค่าปรับ", () => {
+      expect(
+        customerSchema.safeParse({
+          ...validCustomer,
+          dailyPenalty: "-100",
+        }).success,
+      ).toBe(false)
+      expect(
+        customerSchema.safeParse({
+          ...validCustomer,
+          dailyPenalty: "หนึ่งพัน",
+        }).success,
+      ).toBe(false)
+    })
+  })
+
   describe("findCustomerInterviewOptions & PDPA verification", () => {
     it("is an async function taking customerId and filtering strictly by customerId", () => {
       expect(typeof findCustomerInterviewOptions).toBe("function")

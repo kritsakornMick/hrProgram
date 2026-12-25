@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { updateCustomer } from "./actions"
+import { emptyCustomer } from "./schema"
 import { findCustomerInterviewOptions } from "./options"
 
 vi.mock("@/lib/db", () => ({
@@ -58,23 +59,13 @@ vi.mock("next/cache", () => ({
 describe("Customer Actions & Options unit tests with mocked db", () => {
   it("updateCustomer syncs workers (updates existing with id, creates new without id, deletes removed ones)", async () => {
     const input = {
+      ...emptyCustomer,
       status: "อยู่ในสัญญา" as const,
       name: "หน่วยงานทดสอบ",
-      jobName: "",
-      address: "",
-      phone: "",
-      email: "",
       companyId: "1",
       startDate: "2026-01-01",
       endDate: "2026-12-31",
       awardedYear: "2569",
-      awardedMonth: "",
-      contractValue: "",
-      dailyPenalty: "",
-      headcount: "",
-      reserveHeadcount: "",
-      note: "",
-      contacts: [],
       workers: [
         { id: 1, interviewId: "", name: "สมชาย อัปเดต", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "เสื้อ 1 ตัว", note: "" },
         { id: undefined, interviewId: "10", name: "สมหญิง เพิ่มใหม่", position: "แม่บ้าน", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "หมวก 1 ใบ", note: "" },
@@ -87,23 +78,13 @@ describe("Customer Actions & Options unit tests with mocked db", () => {
 
   it("updateCustomer rejects when selecting an interview belonging to another customer", async () => {
     const input = {
+      ...emptyCustomer,
       status: "อยู่ในสัญญา" as const,
       name: "หน่วยงานทดสอบ",
-      jobName: "",
-      address: "",
-      phone: "",
-      email: "",
       companyId: "1",
       startDate: "2026-01-01",
       endDate: "2026-12-31",
       awardedYear: "2569",
-      awardedMonth: "",
-      contractValue: "",
-      dailyPenalty: "",
-      headcount: "",
-      reserveHeadcount: "",
-      note: "",
-      contacts: [],
       workers: [
         { id: undefined, interviewId: "99", name: "คนข้ามหน่วยงาน", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "" },
       ],
@@ -118,23 +99,13 @@ describe("Customer Actions & Options unit tests with mocked db", () => {
 
   it("updateCustomer without workers payload does not delete existing customer workers", async () => {
     const input = {
+      ...emptyCustomer,
       status: "อยู่ในสัญญา" as const,
       name: "หน่วยงานทดสอบ",
-      jobName: "",
-      address: "",
-      phone: "",
-      email: "",
       companyId: "1",
       startDate: "2026-01-01",
       endDate: "2026-12-31",
       awardedYear: "2569",
-      awardedMonth: "",
-      contractValue: "",
-      dailyPenalty: "",
-      headcount: "",
-      reserveHeadcount: "",
-      note: "",
-      contacts: [],
       workers: [
         { id: 1, interviewId: "", name: "สมชาย", position: "รปภ.", startDate: "2026-01-01", endDate: "2026-12-31", equipment: "", note: "" },
       ],
