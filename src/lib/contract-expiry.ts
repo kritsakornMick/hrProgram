@@ -1,4 +1,10 @@
 export const CONTRACT_EXPIRY_WINDOW_DAYS = 45
+
+/** การตลาดลบหน่วยงานที่ HR ใช้ไปแล้ว ระบบตั้งสถานะนี้แทนการลบ (การตลาดเลือกสถานะนี้เองไม่ได้) */
+export const CUSTOMER_CANCELLED_STATUS = "ยกเลิก"
+/** สถานะที่ไม่ต้องเตือนวันหมดสัญญาแล้ว */
+export const CLOSED_CONTRACT_STATUSES = ["หมดสัญญา", CUSTOMER_CANCELLED_STATUS]
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
 
@@ -40,7 +46,7 @@ export type ContractExpiryAlert =
 /**
  * คำนวณสถานะแจ้งเตือนวันหมดสัญญาหน่วยงานลูกค้า
  * - เฉพาะสถานะ "อยู่ในสัญญา" (รวมถึงค่า null ซึ่งเป็นค่าเริ่มต้นในหน้ารายการ)
- * - สถานะ "หมดสัญญา" หรือไม่มี endDate → ไม่แจ้งเตือน
+ * - สถานะ "หมดสัญญา", "ยกเลิก" หรือไม่มี endDate → ไม่แจ้งเตือน
  * - เหลือ 0–45 วัน → "เหลือ X วัน"
  * - เลยวัน (< 0 วัน) → "เลยกำหนด"
  */
@@ -51,7 +57,7 @@ export function getContractExpiryAlert(
   windowDays: number = CONTRACT_EXPIRY_WINDOW_DAYS,
 ): ContractExpiryAlert {
   if (!endDate) return null
-  if (status === "หมดสัญญา") return null
+  if (status && CLOSED_CONTRACT_STATUSES.includes(status)) return null
 
   const normalizedToday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   const normalizedEnd = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate())

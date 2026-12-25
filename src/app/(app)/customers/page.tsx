@@ -1,4 +1,4 @@
-import { Building, FileSpreadsheet, FileText, FolderOpen, Pencil, Plus, X } from "lucide-react"
+import { Building, FileSpreadsheet, FileText, FolderOpen, X } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Fragment } from "react"
@@ -10,16 +10,19 @@ import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
+  CLOSED_CONTRACT_STATUSES,
   CONTRACT_EXPIRY_WINDOW_DAYS,
+  CUSTOMER_CANCELLED_STATUS,
   getBangkokStartOfToday,
   getContractExpiryAlert,
 } from "@/lib/contract-expiry"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
-import { canEditMenu } from "@/lib/permissions"
+import { canEditMenu, hasRole } from "@/lib/permissions"
 import { requireMenuPage } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { deleteCustomer } from "./actions"
+import { customerCode } from "./customer-code"
 import { CustomerFilterForm } from "./customer-filter-form"
 import { customerOrderBy, customerWhere } from "./filter-query"
 import { customerFilterParams, parseCustomerFilters } from "./filter-schema"
@@ -30,6 +33,8 @@ export const metadata: Metadata = { title: "หน่วยงานลูกค
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const user = await requireMenuPage("/customers")
   const canEdit = canEditMenu(user, CUSTOMER_EDITORS, "/customers")
+  /** เปิดรายละเอียด รายงาน และไฟล์ได้ (ตรงกับสิทธิ์ของหน้านั้นๆ) */
+  const canOpen = hasRole(user.role, CUSTOMER_EDITORS)
   const params = await searchParams
   const filters = parseCustomerFilters(params)
   const filterParams = customerFilterParams(filters)
@@ -72,19 +77,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
       <PageHeader
         icon={Building}
         title="หน่วยงานลูกค้า"
-        description="ข้อมูลหน่วยงานลูกค้าในเครือ สัญญางาน และรายชื่อผู้ติดต่อ"
+        description="ข้อมูลมาจากระบบการตลาด เพิ่มหรือแก้ไขได้ที่ระบบการตลาดเท่านั้น"
         actions={
-          canEdit && (
-            <div className="flex flex-wrap gap-2">
-              <Link href="/customers/tor" className={buttonVariants({ variant: "outline" })}>
-                <FolderOpen />
-                ที่เก็บไฟล์ TOR
-              </Link>
-              <Link href="/customers/new" className={buttonVariants()}>
-                <Plus />
-                เพิ่มหน่วยงานลูกค้า
-              </Link>
-            </div>
+          canOpen && (
+            <Link href="/customers/tor" className={buttonVariants({ variant: "outline" })}>
+              <FolderOpen />
+              ที่เก็บไฟล์ TOR
+            </Link>
           )
         }
       />
@@ -127,13 +126,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                 <TableHead className="hidden md:table-cell">ระยะเวลาสัญญา</TableHead>
                 <TableHead className="hidden sm:table-cell text-right">พนักงาน (หลัก/สำรอง)</TableHead>
                 <TableHead>สถานะ</TableHead>
-                {canEdit && <TableHead className="w-32" />}
+                {canOpen && <TableHead className="w-24" />}
               </TableRow>
             </TableHeader>
             <TableBody>
               {customers.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={canEdit ? 7 : 6} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={canOpen ? 7 : 6} className="py-10 text-center text-muted-foreground">
                     {filterQuery ? "ไม่พบหน่วยงานลูกค้าตามเงื่อนไขที่เลือก" : "ยังไม่มีข้อมูลหน่วยงานลูกค้า"}
                   </TableCell>
                 </TableRow>
@@ -147,7 +146,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                   <Fragment key={c.id}>
                     {startsYearGroup && (
                       <TableRow>
-                        <TableCell colSpan={canEdit ? 7 : 6} className="bg-muted/50 font-semibold">
+                        <TableCell colSpan={canOpen ? 7 : 6} className="bg-muted/50 font-semibold">
                           {c.awardedYear ? `ปี ${c.awardedYear + 543}` : "ไม่ระบุปี"}
                         </TableCell>
                       </TableRow>
@@ -160,9 +159,15 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                             : "bg-amber-500/5 hover:bg-amber-500/10"),
                       )}
                     >
-                      <TableCell className="font-medium">CUST{String(c.id).padStart(3, "0")}</TableCell>
+                      <TableCell className="font-medium">{customerCode(c)}</TableCell>
                       <TableCell>
-                        <div className="font-medium">{c.name}</div>
+                        {canOpen ? (
+                          <Link href={`/customers/${c.id}`} className="font-medium text-primary hover:underline">
+                            {c.name}
+                          </Link>
+                        ) : (
+                          <div className="font-medium">{c.name}</div>
+                        )}
                         {c.jobName && <div className="text-xs text-muted-foreground">{c.jobName}</div>}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">{c.company?.nameTh ?? "-"}</TableCell>
@@ -176,9 +181,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={c.status === "หมดสัญญา" ? "destructive" : "secondary"}>
+                          <Badge variant={c.status && CLOSED_CONTRACT_STATUSES.includes(c.status) ? "destructive" : "secondary"}>
                             {c.status ?? "อยู่ในสัญญา"}
                           </Badge>
+                          {c.marketingId === null && <Badge variant="outline">ข้อมูลเดิมใน HR</Badge>}
                           {expiryAlert && (
                             <Badge
                               variant={isOverdue ? "destructive" : "secondary"}
@@ -194,7 +200,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                           )}
                         </div>
                       </TableCell>
-                      {canEdit && (
+                      {canOpen && (
                         <TableCell className="text-right">
                           <Link
                             href={`/customers/${c.id}/print`}
@@ -206,19 +212,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                           >
                             <FileText />
                           </Link>
-                          <Link
-                            href={`/customers/${c.id}/edit`}
-                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                            aria-label={`แก้ไข ${c.name}`}
-                          >
-                            <Pencil />
-                          </Link>
-                          <DeleteButton
-                            action={deleteCustomer.bind(null, c.id)}
-                            title="ลบหน่วยงานลูกค้า"
-                            subject={` “${c.name}” พร้อมผู้ติดต่อ รถ บันทึกอุบัติเหตุ ไฟล์ TOR และไฟล์แนบทั้งหมด`}
-                            ariaLabel={`ลบ ${c.name}`}
-                          />
+                          {canEdit && (c.marketingId === null || c.status === CUSTOMER_CANCELLED_STATUS) && (
+                            <DeleteButton
+                              action={deleteCustomer.bind(null, c.id)}
+                              title="ลบหน่วยงานลูกค้า"
+                              subject={` “${c.name}” พร้อมรายชื่อพนักงาน ผู้ติดต่อ รถ และไฟล์แนบทั้งหมด`}
+                              ariaLabel={`ลบ ${c.name}`}
+                            />
+                          )}
                         </TableCell>
                       )}
                     </TableRow>

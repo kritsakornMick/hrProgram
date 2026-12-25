@@ -1,6 +1,7 @@
 import "server-only"
 import type { SearchOption } from "@/components/form/fields"
 import type { Prisma } from "@/generated/prisma/client"
+import { CUSTOMER_CANCELLED_STATUS } from "@/lib/contract-expiry"
 import { formatThaiDate } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { RECENT_OPTION_LIMIT, SEARCH_OPTION_LIMIT } from "@/lib/options"
@@ -11,6 +12,17 @@ import { INTERVIEW_PASSED } from "./schema"
  * ตัวเลือก "การสัมภาษณ์" และ "ผู้สมัครที่ตรวจเอกสารแล้ว" สำหรับช่องเลือกในฟอร์มต่างๆ
  * ดึงทีละไม่กี่สิบรายการ (ล่าสุด หรือตามคำค้น) ไม่ส่งเลขบัตร/ที่อยู่ไป browser
  */
+
+/** หน่วยงานที่เลือกในใบสัมภาษณ์ได้: ไม่รวมที่การตลาดยกเลิกแล้ว (includeId = ที่บันทึกไว้เดิม ต้องยังแสดง) */
+export function selectableCustomers(includeId?: number | null): Prisma.CustomerWhereInput {
+  return {
+    OR: [
+      { status: null },
+      { status: { not: CUSTOMER_CANCELLED_STATUS } },
+      ...(includeId ? [{ id: includeId }] : []),
+    ],
+  }
+}
 
 export type InterviewOptionFilter = {
   /** เฉพาะผล "ผ่าน" (หนังสือส่งตัวเพื่อเข้าปฏิบัติงาน ตาม Access) */

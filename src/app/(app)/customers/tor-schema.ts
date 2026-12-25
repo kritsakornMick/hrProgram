@@ -29,8 +29,3 @@ export function toTorFileItem(file: {
     uploadedAt: file.uploadedAt,
   }
 }
-
-/** ตัดชื่อไฟล์เดิมให้สั้นและไม่มีอักขระแปลก (ตัดตามตัวอักษร ไม่ให้ emoji ขาดครึ่ง) */
-export function cleanTorFileName(name: string) {
-  return [...name.toWellFormed().replace(/[\\/\u0000-\u001f]/g, "_")].slice(0, 200).join("") || "file"
-}

@@ -1,6 +1,7 @@
 import "server-only"
 
 import {
+  CLOSED_CONTRACT_STATUSES,
   CONTRACT_EXPIRY_WINDOW_DAYS,
   getBangkokEndOfDayAfterDays,
   getBangkokStartOfToday,
@@ -59,7 +60,7 @@ export async function getDashboardStats() {
       not: null,
       lte: in45Days,
     },
-    OR: [{ status: null }, { status: { not: "หมดสัญญา" } }],
+    OR: [{ status: null }, { status: { notIn: CLOSED_CONTRACT_STATUSES } }],
   }
 
   const [

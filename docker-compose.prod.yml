@@ -50,6 +50,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?ต้องตั้งใน .env.production}
       BETTER_AUTH_URL: https://${APP_DOMAIN:?ต้องตั้งใน .env.production}
       OMP_THREAD_LIMIT: "1"
+      # รับข้อมูลหน่วยงานลูกค้าและเปิดไฟล์จากระบบการตลาด ผ่าน caddy ในเครื่อง (ไม่ตั้งรหัส = ปิดการเชื่อมต่อ)
+      MARKETING_INTERNAL_URL: http://caddy:8081
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
     volumes:
       - uploads:/data/uploads
     depends_on:

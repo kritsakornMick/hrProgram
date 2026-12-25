@@ -9,7 +9,7 @@ import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
 import { isValidInt4Id } from "@/lib/validators"
 import { InterviewForm } from "../../interview-form"
-import { findDocumentCheckOptions } from "../../options"
+import { findDocumentCheckOptions, selectableCustomers } from "../../options"
 
 export const metadata: Metadata = { title: "แก้ไขข้อมูลการสัมภาษณ์" }
 
@@ -40,6 +40,7 @@ export default async function EditInterviewPage({ params }: PageProps<"/intervie
       orderBy: { id: "asc" },
     }),
     db.customer.findMany({
+      where: selectableCustomers(interview.customerId),
       select: { id: true, name: true, jobName: true, companyId: true },
       orderBy: { name: "asc" },
     }),
