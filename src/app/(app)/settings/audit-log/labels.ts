@@ -31,6 +31,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   customer: "หน่วยงานลูกค้า",
   customer_vehicle_accident: "อุบัติเหตุของรถเช่า",
   customer_vehicle_file: "ไฟล์ของรถเช่า (สำเนาทะเบียน/รูปอุบัติเหตุ)",
+  customer_tor_file: "ไฟล์ TOR ของหน่วยงานลูกค้า",
   staff: "พนักงานบริษัท",
   user: "ผู้ใช้งานระบบ",
   department: "ฝ่ายและสิทธิ์การใช้งาน",

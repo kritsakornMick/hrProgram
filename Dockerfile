@@ -42,6 +42,7 @@ ENV NODE_ENV=production \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-tha poppler-utils \
+       qpdf libjpeg-turbo-progs \
     && rm -rf /var/lib/apt/lists/*
 
 # โฟลเดอร์ไฟล์อัปโหลดเป็นของ user node (volume ที่สร้างครั้งแรกจะได้เจ้าของตามนี้)

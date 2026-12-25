@@ -8,6 +8,10 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 /** ขนาดไฟล์แนบสูงสุดต่อไฟล์ หลังย่อรูปแล้ว (PDF ไม่ถูกย่อ จึงต้องไม่เกินเท่านี้ตั้งแต่ต้น) */
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 
+/** ขนาดไฟล์ TOR สูงสุดต่อไฟล์ (ก่อนย่อ) */
+export const MAX_TOR_FILE_BYTES = 20 * 1024 * 1024
+export const TOR_TYPE_ERROR = "รองรับเฉพาะไฟล์ PDF, DOCX หรือรูป JPG, PNG, WEBP, GIF, BMP"
+
 /** ขนาดไฟล์รวมต่อคำขอของฟอร์มใบสมัคร หลังย่อรูปและก่อนรวม multipart overhead */
 export const MAX_SUBMISSION_BYTES = 50 * 1024 * 1024
 export const MAX_SUBMISSION_LABEL = `${MAX_SUBMISSION_BYTES / (1024 * 1024)} MB`
@@ -105,6 +109,14 @@ export function checkAttachmentFile(file: File, allowPdf: boolean): string | nul
   return allowPdf
     ? "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF, BMP, PDF หรือ DOCX"
     : "รองรับเฉพาะรูป JPG, PNG, WEBP, GIF หรือ BMP"
+}
+
+/** ตรวจไฟล์ TOR ฝั่ง browser ก่อนส่ง (server ตรวจซ้ำจากเนื้อไฟล์จริง) */
+export function checkTorFile(file: File): string | null {
+  const isDocument = file.type === "application/pdf" || /\.(pdf|docx)$/i.test(file.name)
+  if (!isDocument && !isImageType(file.type)) return TOR_TYPE_ERROR
+  if (file.size === 0) return "ไฟล์ว่างเปล่า"
+  return file.size > MAX_TOR_FILE_BYTES ? "ไฟล์ต้องมีขนาดไม่เกิน 20 MB" : null
 }
 
 /** ตรวจขนาดและชนิดไฟล์บัตรประชาชน/เรซูเม่ก่อนส่ง (server ตรวจ signature ซ้ำ) */

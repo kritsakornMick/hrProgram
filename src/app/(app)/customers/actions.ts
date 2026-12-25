@@ -312,11 +312,12 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
   const user = access.user
   if (!isValidInt4Id(id)) return { ok: false, error: "รหัสหน่วยงานลูกค้าไม่ถูกต้อง" }
 
-  // เก็บ path ไฟล์ของรถไว้ก่อน (แถวในฐานข้อมูลจะถูกลบตามหน่วยงานด้วย onDelete: Cascade)
+  // เก็บ path ไฟล์ของรถและไฟล์ TOR ไว้ก่อน (แถวในฐานข้อมูลจะถูกลบตามหน่วยงานด้วย onDelete: Cascade)
   const vehicleFiles = await db.customerVehicleFile.findMany({
     where: { vehicle: { customerId: id } },
     select: { filePath: true },
   })
+  const torFiles = await db.customerTorFile.findMany({ where: { customerId: id }, select: { filePath: true } })
   const deletedCount = await db.$transaction(async (tx) => {
     const deleted = await tx.customer.deleteMany({ where: { id, interviews: { none: {} } } })
     if (deleted.count > 0) await audit(user, "delete", ENTITY, id, undefined, tx)
@@ -337,7 +338,7 @@ export async function deleteCustomer(id: number): Promise<ActionResult> {
     }
     return { ok: false, error: "ลบหน่วยงานลูกค้าไม่สำเร็จ กรุณาลองใหม่" }
   }
-  await Promise.all(vehicleFiles.map((file) => deleteUpload(file.filePath)))
+  await Promise.all([...vehicleFiles, ...torFiles].map((file) => deleteUpload(file.filePath)))
 
   revalidatePath("/customers")
   return { ok: true, message: "ลบหน่วยงานลูกค้าเรียบร้อย" }

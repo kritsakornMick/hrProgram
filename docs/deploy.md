@@ -52,6 +52,7 @@ npm run dev
 
 ระบบค้นหา Poppler ที่ติดตั้งผ่าน WinGet ให้อัตโนมัติบน Windows หากติดตั้งไว้ที่อื่น ให้กำหนด
 `PDFTOTEXT_CMD` และ `PDFTOPPM_CMD` เป็น path เต็มของ `pdftotext` และ `pdftoppm` ก่อนเริ่ม `npm run dev`
+การย่อไฟล์ PDF ของ TOR ใช้ `qpdf`, `djpeg`, `cjpeg` ซึ่งติดตั้งไว้ใน Docker image แล้ว เครื่องพัฒนาที่ไม่มีจะเก็บ PDF ขนาดเดิม
 ตัวแปร `$env:` มีผลเฉพาะ PowerShell หน้าต่างนั้น จึงต้องเริ่มเซิร์ฟเวอร์จากหน้าต่างที่กำหนดตัวแปรไว้
 
 ## 1. ติดตั้ง Docker Engine (ครั้งเดียว)

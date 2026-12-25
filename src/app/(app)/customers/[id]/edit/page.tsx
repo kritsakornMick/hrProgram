@@ -1,7 +1,8 @@
-import { Building } from "lucide-react"
+import { Building, FileText } from "lucide-react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import { buttonVariants } from "@/components/ui/button"
 import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { HR_ROLES } from "@/lib/permissions"
@@ -11,6 +12,8 @@ import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 import { findCustomerInterviewOptions } from "../../options"
 import { vehicleTypeOptions, type CustomerInput } from "../../schema"
+import { TorFiles } from "../../tor-files"
+import { torFileOrder, toTorFileItem } from "../../tor-schema"
 import type { VehicleFileItem, VehicleRecordItem } from "../../vehicle-record-schema"
 import { VehicleRecords } from "../../vehicle-records"
 import { parseWorkingHours } from "../../working-hours"
@@ -50,6 +53,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
       include: {
         contacts: { orderBy: { id: "asc" } },
         workers: { orderBy: { id: "asc" } },
+        torFiles: { orderBy: torFileOrder },
         vehicles: {
           orderBy: { id: "asc" },
           include: {
@@ -88,7 +92,14 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
 
   return (
     <>
-      <PageHeader icon={Building} title="แก้ไขหน่วยงานลูกค้า" description={customer.name} />
+      <PageHeader icon={Building} title="แก้ไขหน่วยงานลูกค้า" description={customer.name}
+        actions={
+          <a href="#tor" className={buttonVariants({ variant: "outline" })}>
+            <FileText />
+            ไฟล์ TOR ({customer.torFiles.length})
+          </a>
+        }
+      />
       <CustomerForm
         customerId={customer.id}
         vehicleRecords={vehicleRecords}
@@ -176,6 +187,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
         }}
       />
       {vehicleRecords.length > 0 && <VehicleRecords vehicles={vehicleRecords} />}
+      <TorFiles customerId={customer.id} jobName={customer.jobName} files={customer.torFiles.map(toTorFileItem)} canEdit />
     </>
   )
 }

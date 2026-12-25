@@ -4,10 +4,11 @@ import { requireUser, type CurrentUser } from "@/lib/session"
 import { readUpload } from "@/lib/storage"
 import { GET } from "./route"
 
-const { findSignature, findApplicant, findVehicleFile } = vi.hoisted(() => ({
+const { findSignature, findApplicant, findVehicleFile, findTorFile } = vi.hoisted(() => ({
   findSignature: vi.fn(),
   findApplicant: vi.fn(),
   findVehicleFile: vi.fn(),
+  findTorFile: vi.fn(),
 }))
 
 vi.mock("@/lib/audit", () => ({ auditView: vi.fn() }))
@@ -16,6 +17,7 @@ vi.mock("@/lib/db", () => ({
     staff: { findFirst: findSignature },
     applicant: { findFirst: findApplicant },
     customerVehicleFile: { findUnique: findVehicleFile },
+    customerTorFile: { findFirst: findTorFile },
   },
 }))
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }))
@@ -103,6 +105,27 @@ describe("GET /files/[...path]", () => {
     const response = await getUpload(["applicants", "photo.jpg"])
     expect(response.status).toBe(404)
     expect(findApplicant).not.toHaveBeenCalled()
+    expect(readUpload).not.toHaveBeenCalled()
+  })
+
+  it("HR เปิดไฟล์ TOR ได้ บันทึก audit และใช้ชื่อไฟล์เดิม", async () => {
+    const hr: CurrentUser = { ...viewer, id: "test-hr", role: "hr" }
+    vi.mocked(requireUser).mockResolvedValue(hr)
+    findTorFile.mockResolvedValue({ id: 9, originalName: "งาน (1).pdf" })
+    vi.mocked(readUpload).mockResolvedValue({ ...file, contentType: "application/pdf" })
+
+    const response = await getUpload(["customer-tor", "3", "a.pdf"])
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Disposition")).toBe(
+      "inline; filename*=UTF-8''%E0%B8%87%E0%B8%B2%E0%B8%99%20%281%29.pdf",
+    )
+    expect(auditView).toHaveBeenCalledWith(hr, "customer_tor_file", 9)
+  })
+
+  it("viewer เปิดไฟล์ TOR จากลิงก์ตรงไม่ได้", async () => {
+    const response = await getUpload(["customer-tor", "3", "a.pdf"])
+    expect(response.status).toBe(404)
+    expect(findTorFile).not.toHaveBeenCalled()
     expect(readUpload).not.toHaveBeenCalled()
   })
 
