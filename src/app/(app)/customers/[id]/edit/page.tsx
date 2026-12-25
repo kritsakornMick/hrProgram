@@ -119,6 +119,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           workingDays: workingHours.days,
           workingStartTime: workingHours.start,
           workingEndTime: workingHours.end,
+          workingHoursRaw: customer.workingHours ?? "",
           address: customer.address ?? "",
           phone: customer.phone ?? "",
           email: customer.email ?? "",

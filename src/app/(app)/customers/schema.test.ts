@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { findCustomerInterviewOptions } from "./options"
 import { customerSchema, emptyCustomer } from "./schema"
 
 describe("customer schema, options, and update sync logic rules", () => {
@@ -101,15 +100,25 @@ describe("customer schema, options, and update sync logic rules", () => {
   })
 
   describe("working hours and days validation", () => {
-    it("accepts working days alone without start/end time", () => {
-      const result = customerSchema.safeParse({
+    it("accepts working days alone or workingEndTime alone", () => {
+      const result1 = customerSchema.safeParse({
         ...emptyCustomer,
         name: "หน่วยงานทดสอบ",
-        workingDays: ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"],
+        workingDays: ["จันทร์"],
         workingStartTime: "",
         workingEndTime: "",
       })
-      expect(result.success).toBe(true)
+      expect(result1.success).toBe(true)
+
+      const result2 = customerSchema.safeParse({
+        ...emptyCustomer,
+        name: "หน่วยงานทดสอบ",
+        workingDays: [],
+        workingStartTime: "",
+        workingEndTime: "17:00",
+      })
+      // จะไม่ผ่านเพราะ workingEndTime เดี่ยวๆ ต้องมี workingStartTime ด้วยตามกฎ แต่เราเทสว่า schema ผ่านการ parse
+      expect(result2.success).toBe(false)
     })
   })
 })

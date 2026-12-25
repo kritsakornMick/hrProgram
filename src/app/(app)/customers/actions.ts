@@ -40,10 +40,10 @@ function toCustomerData(data: CustomerInput) {
     data.jobType === "อื่นๆ" && data.jobTypeOther
       ? `อื่นๆ - ${data.jobTypeOther.trim()}`
       : data.jobType
-  const workingHours =
-    (data.workingStartTime || data.workingEndTime || data.workingDays.length > 0)
-      ? `${data.workingDays.length > 0 ? formatWorkingDays(data.workingDays) : ""}${data.workingStartTime && data.workingEndTime ? ` ${data.workingStartTime}-${data.workingEndTime}` : data.workingStartTime ? ` ${data.workingStartTime}` : ""}`.trim()
-      : null
+  const hasNewWorkingInput = data.workingStartTime || data.workingEndTime || data.workingDays.length > 0
+  const workingHours = hasNewWorkingInput
+    ? `${data.workingDays.length > 0 ? formatWorkingDays(data.workingDays) : ""}${data.workingStartTime && data.workingEndTime ? ` ${data.workingStartTime}-${data.workingEndTime}` : data.workingStartTime ? ` ${data.workingStartTime}` : data.workingEndTime ? ` ${data.workingEndTime}` : ""}`.trim()
+    : (data.workingHoursRaw ? data.workingHoursRaw.trim() : null)
   const cleaned = emptyToNull({
     status: data.status,
     jobName: data.jobName,
