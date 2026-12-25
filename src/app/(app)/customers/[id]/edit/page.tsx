@@ -21,7 +21,27 @@ function toDateInputValue(date: Date | null): string {
 function parseWorkingHours(value: string | null) {
   if (!value) return { days: [] as WorkingDay[], start: "", end: "" }
   const match = /^(.+?)\s(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(value)
-  if (!match) return { days: [] as WorkingDay[], start: "", end: "" }
+  if (!match) {
+    // ถ้า format ไม่ตรง pattern มาตรฐาน (เช่น มีแต่วันทำงาน หรือข้อความดิบ) ให้ลองแยกวันหรือเก็บเป็น raw fallback เพื่อไม่ให้ข้อมูลเดิมหาย
+    const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
+    let days: WorkingDay[] = []
+    if (value.includes("จ.-ศ.")) days = weekdaySet
+    else if (value.includes("จ.-ส.")) days = [...weekdaySet, "เสาร์"]
+    else if (value.includes("ส.-อา.")) days = ["เสาร์", "อาทิตย์"]
+    else {
+      const abbreviations: Record<string, WorkingDay> = {
+        "จ.": "จันทร์",
+        "อ.": "อังคาร",
+        "พ.": "พุธ",
+        "พฤ.": "พฤหัสบดี",
+        "ศ.": "ศุกร์",
+        "ส.": "เสาร์",
+        "อา.": "อาทิตย์",
+      }
+      days = value.split(/[,/\s]+/).map((part) => abbreviations[part]).filter((day): day is WorkingDay => Boolean(day))
+    }
+    return { days, start: "", end: "" }
+  }
   const [, dayPart, start, end] = match
   const weekdaySet: WorkingDay[] = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"]
   let days: WorkingDay[] = []

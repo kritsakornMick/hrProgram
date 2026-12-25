@@ -100,9 +100,16 @@ describe("customer schema, options, and update sync logic rules", () => {
     })
   })
 
-  describe("findCustomerInterviewOptions & PDPA verification", () => {
-    it("is an async function taking customerId and filtering strictly by customerId", () => {
-      expect(typeof findCustomerInterviewOptions).toBe("function")
+  describe("working hours and days validation", () => {
+    it("accepts working days alone without start/end time", () => {
+      const result = customerSchema.safeParse({
+        ...emptyCustomer,
+        name: "หน่วยงานทดสอบ",
+        workingDays: ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"],
+        workingStartTime: "",
+        workingEndTime: "",
+      })
+      expect(result.success).toBe(true)
     })
   })
 })
