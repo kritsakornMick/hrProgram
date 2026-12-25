@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Building, CarFront, Plus, Save, Trash2, Users, X } from "lucide-react"
+import { Building, CarFront, FileText, Plus, Save, Trash2, Users, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
@@ -15,6 +15,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import type { ActionResult } from "@/lib/action-result"
 import { runAction } from "@/lib/run-action"
 import { createCustomer, updateCustomer } from "./actions"
 import { formatContractDuration } from "./contract-duration"
@@ -30,6 +31,7 @@ import {
   workingDayOptions,
   type CustomerInput,
 } from "./schema"
+import type { VehicleRecordItem } from "./vehicle-record-schema"
 import { sortWorkingDays, type WorkingDay } from "./working-hours"
 
 type CompanyOption = {
@@ -40,6 +42,8 @@ type CompanyOption = {
 type Props = {
   customerId?: number
   companies: CompanyOption[]
+  /** สำเนาทะเบียนและอุบัติเหตุของรถที่บันทึกแล้ว ใช้เตือนก่อนเอารถออก */
+  vehicleRecords?: VehicleRecordItem[]
   defaultValues: CustomerInput
 }
 
@@ -48,7 +52,7 @@ const SELECT_CLASS =
 
 const EMPTY_CONTACT = { name: "", department: "", phone: "", email: "", note: "" }
 
-export function CustomerForm({ customerId, companies, defaultValues }: Props) {
+export function CustomerForm({ customerId, companies, vehicleRecords = [], defaultValues }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const form = useForm<CustomerInput>({
@@ -101,6 +105,14 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     name: "vehicles",
   })
   const showVehicles = isRentalJob || vehicleFields.length > 0
+  const isUnsaved = form.formState.isDirty
+
+  /** รถที่เอาออกจากฟอร์มแล้วแต่ยังมีสำเนาทะเบียนหรืออุบัติเหตุในระบบ จะถูกลบถาวรเมื่อกดบันทึก */
+  const removedVehiclesWithRecords = vehicleRecords.filter(
+    (record) =>
+      (record.registrationFiles.length > 0 || record.accidents.length > 0) &&
+      !vehicleTypes.some((vehicle) => vehicle.id === record.id),
+  )
 
   const [newContact, setNewContact] = useState(EMPTY_CONTACT)
   const newContactNameRef = useRef<HTMLInputElement>(null)
@@ -132,7 +144,9 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
 
   function onSubmit(values: CustomerInput) {
     startTransition(async () => {
-      const result = await runAction(() => (customerId ? updateCustomer(customerId, values) : createCustomer(values)))
+      const result: ActionResult<{ id: number } | undefined> = await runAction<{ id: number } | undefined>(() =>
+        customerId ? updateCustomer(customerId, values) : createCustomer(values),
+      )
       if (!result.ok) {
         toast.error(result.error)
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -141,7 +155,9 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
         return
       }
       toast.success(result.message)
-      router.push("/customers")
+      // เพิ่มใหม่: ไปหน้าแก้ไขเพื่อออกรายงาน แนบสำเนาทะเบียน และบันทึกอุบัติเหตุต่อได้ทันที
+      const createdId = customerId ? undefined : result.data?.id
+      router.push(createdId ? `/customers/${createdId}/edit` : "/customers")
     })
   }
 
@@ -800,8 +816,16 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
         </CardContent>
       </Card>
 
+      {removedVehiclesWithRecords.length > 0 && (
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          เมื่อกดบันทึก สำเนาทะเบียนและบันทึกอุบัติเหตุของรถ{" "}
+          {removedVehiclesWithRecords.map((record) => record.plate).join(", ")} จะถูกลบถาวรไปพร้อมกับรถ
+          ถ้าไม่ต้องการลบ ให้กดยกเลิก
+        </p>
+      )}
+
       {/* ปุ่มบันทึกข้อมูล */}
-      <div className="flex items-center justify-center gap-4 pb-6">
+      <div className="flex flex-wrap items-center justify-center gap-4 pb-6">
         <Button type="submit" disabled={pending} size="lg" className="min-w-36 rounded-xl">
           <Save />
           {pending ? "กำลังบันทึก..." : "บันทึก"}
@@ -817,6 +841,23 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
           <X />
           ยกเลิก
         </Link>
+        {customerId &&
+          (isUnsaved ? (
+            <Button type="button" variant="outline" size="lg" disabled className="min-w-36 rounded-xl">
+              <FileText />
+              บันทึกก่อนออกรายงาน
+            </Button>
+          ) : (
+            <Link
+              href={`/customers/${customerId}/print`}
+              target="_blank"
+              prefetch={false}
+              className={buttonVariants({ variant: "outline", size: "lg", className: "min-w-36 rounded-xl" })}
+            >
+              <FileText />
+              ออกรายงาน
+            </Link>
+          ))}
       </div>
     </form>
   )

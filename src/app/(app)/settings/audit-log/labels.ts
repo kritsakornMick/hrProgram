@@ -29,6 +29,8 @@ export const ENTITY_LABELS: Record<string, string> = {
   guarantee_contract: "สัญญาค้ำประกัน",
   company: "บริษัท/องค์กร",
   customer: "หน่วยงานลูกค้า",
+  customer_vehicle_accident: "อุบัติเหตุของรถเช่า",
+  customer_vehicle_file: "ไฟล์ของรถเช่า (สำเนาทะเบียน/รูปอุบัติเหตุ)",
   staff: "พนักงานบริษัท",
   user: "ผู้ใช้งานระบบ",
   department: "ฝ่ายและสิทธิ์การใช้งาน",

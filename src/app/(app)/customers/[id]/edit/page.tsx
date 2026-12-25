@@ -2,15 +2,35 @@ import { Building } from "lucide-react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/page-header"
+import { toDateInput } from "@/lib/dates"
 import { db } from "@/lib/db"
 import { HR_ROLES } from "@/lib/permissions"
 import { requirePageRole } from "@/lib/session"
+import { uploadUrl } from "@/lib/storage"
 import { isValidInt4Id } from "@/lib/validators"
 import { CustomerForm } from "../../customer-form"
 import { vehicleTypeOptions, type CustomerInput } from "../../schema"
+import type { VehicleFileItem, VehicleRecordItem } from "../../vehicle-record-schema"
+import { VehicleRecords } from "../../vehicle-records"
 import { parseWorkingHours } from "../../working-hours"
 
 export const metadata: Metadata = { title: "แก้ไขหน่วยงานลูกค้า" }
+
+function toFileItem(file: {
+  id: number
+  filePath: string
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+}): VehicleFileItem {
+  return {
+    id: file.id,
+    url: uploadUrl(file.filePath) ?? "",
+    name: file.originalName,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+  }
+}
 
 function toDateInputValue(date: Date | null): string {
   if (!date) return ""
@@ -28,7 +48,16 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
       where: { id: customerId },
       include: {
         contacts: { orderBy: { id: "asc" } },
-        vehicles: { orderBy: { id: "asc" } },
+        vehicles: {
+          orderBy: { id: "asc" },
+          include: {
+            files: { where: { accidentId: null }, orderBy: { id: "asc" } },
+            accidents: {
+              orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+              include: { files: { orderBy: { id: "asc" } } },
+            },
+          },
+        },
       },
     }),
     db.company.findMany({
@@ -39,12 +68,27 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
 
   if (!customer) notFound()
   const workingHours = parseWorkingHours(customer.workingHours)
+  const vehicleRecords: VehicleRecordItem[] = customer.vehicles.map((vehicle) => ({
+    id: vehicle.id,
+    plate: [vehicle.plateNo, vehicle.plateProvince].filter(Boolean).join(" "),
+    detail: [vehicle.brand, vehicle.model, vehicle.color].filter(Boolean).join(" "),
+    registrationFiles: vehicle.files.map(toFileItem),
+    accidents: vehicle.accidents.map((accident) => ({
+      id: accident.id,
+      occurredAt: toDateInput(accident.occurredAt),
+      location: accident.location ?? "",
+      driverName: accident.driverName ?? "",
+      description: accident.description,
+      photos: accident.files.map(toFileItem),
+    })),
+  }))
 
   return (
     <>
       <PageHeader icon={Building} title="แก้ไขหน่วยงานลูกค้า" description={customer.name} />
       <CustomerForm
         customerId={customer.id}
+        vehicleRecords={vehicleRecords}
         companies={companies}
         defaultValues={{
           status: customer.status ?? "อยู่ในสัญญา",
@@ -117,6 +161,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/customers
           })),
         }}
       />
+      {vehicleRecords.length > 0 && <VehicleRecords vehicles={vehicleRecords} />}
     </>
   )
 }

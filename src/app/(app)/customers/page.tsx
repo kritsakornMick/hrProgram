@@ -1,4 +1,4 @@
-import { Building, Pencil, Plus, Search } from "lucide-react"
+import { Building, FileText, Pencil, Plus, Search } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Fragment } from "react"
@@ -193,7 +193,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                 <TableHead className="hidden md:table-cell">ระยะเวลาสัญญา</TableHead>
                 <TableHead className="hidden sm:table-cell text-right">พนักงาน (หลัก/สำรอง)</TableHead>
                 <TableHead>สถานะ</TableHead>
-                {canEdit && <TableHead className="w-24" />}
+                {canEdit && <TableHead className="w-32" />}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -267,6 +267,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       {canEdit && (
                         <TableCell className="text-right">
                           <Link
+                            href={`/customers/${c.id}/print`}
+                            target="_blank"
+                            prefetch={false}
+                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                            aria-label={`ออกรายงาน ${c.name}`}
+                            title="ออกรายงาน"
+                          >
+                            <FileText />
+                          </Link>
+                          <Link
                             href={`/customers/${c.id}/edit`}
                             className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
                             aria-label={`แก้ไข ${c.name}`}
@@ -276,7 +286,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                           <DeleteButton
                             action={deleteCustomer.bind(null, c.id)}
                             title="ลบหน่วยงานลูกค้า"
-                            subject={` “${c.name}” และรายชื่อผู้ติดต่อทั้งหมด`}
+                            subject={` “${c.name}” พร้อมผู้ติดต่อ รถ บันทึกอุบัติเหตุ และไฟล์แนบทั้งหมด`}
                             ariaLabel={`ลบ ${c.name}`}
                           />
                         </TableCell>

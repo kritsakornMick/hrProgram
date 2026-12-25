@@ -212,10 +212,57 @@ model CustomerVehicle {
   createdAt                    DateTime  @default(now())
   updatedAt                    DateTime  @updatedAt
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer  Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  accidents CustomerVehicleAccident[]
+  files     CustomerVehicleFile[]
 
   @@index([customerId])
   @@map("customer_vehicle")
+}
+
+/// บันทึกอุบัติเหตุของรถเช่า (หนึ่งคันมีได้หลายครั้ง)
+model CustomerVehicleAccident {
+  id          Int      @id @default(autoincrement())
+  vehicleId   Int
+  /// วันที่เกิดเหตุ
+  occurredAt  DateTime @db.Date
+  /// สถานที่เกิดเหตุ
+  location    String?
+  /// ผู้ขับขี่ขณะเกิดเหตุ
+  driverName  String?
+  /// เหตุการณ์และความเสียหาย
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  vehicle CustomerVehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  files   CustomerVehicleFile[]
+
+  @@index([vehicleId])
+  @@map("customer_vehicle_accident")
+}
+
+/// ไฟล์ของรถเช่า: accidentId ว่าง = สำเนาทะเบียนรถ, มี accidentId = รูปความเสียหายของอุบัติเหตุครั้งนั้น
+/// ลบแถวแล้วต้องลบไฟล์บน disk ด้วย deleteUpload เอง ฐานข้อมูลลบให้แค่แถว
+model CustomerVehicleFile {
+  id           Int      @id @default(autoincrement())
+  vehicleId    Int
+  accidentId   Int?
+  /// path สัมพัทธ์ใต้ UPLOAD_DIR
+  filePath     String   @unique
+  /// ชื่อไฟล์เดิม (แสดงบนหน้าจอเท่านั้น)
+  originalName String
+  mimeType     String
+  /// ขนาดหลังย่อ (byte)
+  sizeBytes    Int
+  uploadedAt   DateTime @default(now())
+
+  vehicle  CustomerVehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  accident CustomerVehicleAccident? @relation(fields: [accidentId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId])
+  @@index([accidentId])
+  @@map("customer_vehicle_file")
 }
 
 /// ไฟล์ TOR ของหน่วยงานลูกค้า (หนึ่งหน่วยงานมีได้หลายไฟล์)
