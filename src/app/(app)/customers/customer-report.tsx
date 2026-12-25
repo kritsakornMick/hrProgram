@@ -33,7 +33,7 @@ function withUnit(value: string | null, unit: string) {
   return value === null ? null : `${value} ${unit}`
 }
 
-function formatAwarded(year: number | null, month: number | null) {
+export function formatAwarded(year: number | null, month: number | null) {
   const monthName = month ? THAI_MONTH.format(new Date(Date.UTC(2000, month - 1, 1))) : null
   return [monthName, year ? `พ.ศ. ${year + 543}` : null].filter(Boolean).join(" ") || null
 }
