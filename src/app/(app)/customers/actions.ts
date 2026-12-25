@@ -37,10 +37,14 @@ function toCustomerData(data: CustomerInput) {
     data.jobType === "อื่นๆ" && data.jobTypeOther
       ? `อื่นๆ - ${data.jobTypeOther.trim()}`
       : data.jobType
+  const isRentalJob = jobType === "เช่ารถพร้อมคนขับ" || jobType === "เช่ารถอย่างเดียว"
+  const workingDayPart = data.workingDaysOther.trim() || (data.workingDays.length > 0 ? formatWorkingDays(data.workingDays) : "")
   const workingHours =
-    data.workingStartTime && data.workingEndTime && data.workingDays.length > 0
-      ? `${formatWorkingDays(data.workingDays)} ${data.workingStartTime}-${data.workingEndTime}`
-      : null
+    workingDayPart && data.workingStartTime && data.workingEndTime
+      ? `${workingDayPart} ${data.workingStartTime}-${data.workingEndTime}`
+      : isRentalJob && workingDayPart
+        ? workingDayPart
+        : null
   const cleaned = emptyToNull({
     status: data.status,
     jobName: data.jobName,
@@ -76,6 +80,46 @@ function toContactsData(data: CustomerInput) {
   }))
 }
 
+function toVehicleData(vehicle: CustomerInput["vehicles"][number]) {
+  const cleaned = emptyToNull({
+    plateProvince: vehicle.plateProvince,
+    brand: vehicle.brand,
+    model: vehicle.model,
+    color: vehicle.color,
+    chassisNo: vehicle.chassisNo,
+    engineNo: vehicle.engineNo,
+    driverName: vehicle.driverName,
+    vatType: vehicle.vatType,
+    insuranceCompany: vehicle.insuranceCompany,
+    insurancePolicyNo: vehicle.insurancePolicyNo,
+    note: vehicle.note,
+  })
+  return {
+    ...cleaned,
+    plateNo: vehicle.plateNo.trim(),
+    vehicleType:
+      vehicle.vehicleType === "อื่น ๆ"
+        ? vehicle.vehicleTypeOther?.trim()
+          ? `อื่น ๆ - ${vehicle.vehicleTypeOther.trim()}`
+          : "อื่น ๆ"
+        : vehicle.vehicleType || null,
+    modelYear: toInt(vehicle.modelYear),
+    withDriver:
+      vehicle.withDriver === "พร้อม" ? true : vehicle.withDriver === "ไม่พร้อม" ? false : null,
+    monthlyRent: toDecimal(vehicle.monthlyRent),
+    taxExpiresAt: parseDateInput(vehicle.taxExpiresAt),
+    compulsoryInsuranceExpiresAt: parseDateInput(vehicle.compulsoryInsuranceExpiresAt),
+    insuranceExpiresAt: parseDateInput(vehicle.insuranceExpiresAt),
+  }
+}
+
+function toVehiclesData(data: CustomerInput) {
+  return data.vehicles.map((vehicle) => ({
+    id: vehicle.id,
+    data: toVehicleData(vehicle),
+  }))
+}
+
 /** ตรวจ schema และตรวจว่าบริษัทที่เลือกมีอยู่จริง คืนข้อมูลพร้อมบันทึก หรือ ActionResult ที่เป็น error */
 async function parseCustomer(input: CustomerInput) {
   const parsed = customerSchema.safeParse(input)
@@ -104,7 +148,12 @@ async function parseCustomer(input: CustomerInput) {
       }
     }
   }
-  return { ok: true as const, data, contacts: toContactsData(parsed.data) }
+  return {
+    ok: true as const,
+    data,
+    contacts: toContactsData(parsed.data),
+    vehicles: toVehiclesData(parsed.data),
+  }
 }
 
 export async function createCustomer(input: CustomerInput): Promise<ActionResult<{ id: number }>> {
@@ -120,6 +169,10 @@ export async function createCustomer(input: CustomerInput): Promise<ActionResult
       data: {
         ...parsed.data,
         contacts: parsed.contacts.length > 0 ? { create: parsed.contacts } : undefined,
+        vehicles:
+          parsed.vehicles.length > 0
+            ? { create: parsed.vehicles.map((vehicle) => vehicle.data) }
+            : undefined,
       },
     })
     await audit(user, "create", ENTITY, created.id, undefined, tx)
@@ -148,6 +201,32 @@ export async function updateCustomer(id: number, input: CustomerInput): Promise<
       await tx.customerContact.createMany({
         data: parsed.contacts.map((contact) => ({ ...contact, customerId: id })),
       })
+    }
+
+    const existingVehicles = await tx.customerVehicle.findMany({
+      where: { customerId: id },
+      select: { id: true },
+    })
+    const existingIds = new Set(existingVehicles.map((vehicle) => vehicle.id))
+    const submittedExistingIds = new Set(
+      parsed.vehicles
+        .map((vehicle) => vehicle.id)
+        .filter((vehicleId): vehicleId is number => vehicleId !== undefined && existingIds.has(vehicleId)),
+    )
+    const vehicleIdsToDelete = existingVehicles
+      .map((vehicle) => vehicle.id)
+      .filter((vehicleId) => !submittedExistingIds.has(vehicleId))
+    if (vehicleIdsToDelete.length > 0) {
+      await tx.customerVehicle.deleteMany({
+        where: { customerId: id, id: { in: vehicleIdsToDelete } },
+      })
+    }
+    for (const vehicle of parsed.vehicles) {
+      if (vehicle.id !== undefined && submittedExistingIds.has(vehicle.id)) {
+        await tx.customerVehicle.update({ where: { id: vehicle.id }, data: vehicle.data })
+      } else {
+        await tx.customerVehicle.create({ data: { ...vehicle.data, customerId: id } })
+      }
     }
     await audit(user, "update", ENTITY, id, undefined, tx)
     return updated.count

@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Building, Plus, Save, Trash2, Users, X } from "lucide-react"
+import { Building, CarFront, Plus, Save, Trash2, Users, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
@@ -23,6 +23,9 @@ import {
   customerStatusOptions,
   customerTypeOptions,
   penaltyUnitOptions,
+  vehicleDriverOptions,
+  vehicleTypeOptions,
+  vehicleVatOptions,
   workingDayOptions,
   type CustomerInput,
 } from "./schema"
@@ -38,6 +41,9 @@ type Props = {
   defaultValues: CustomerInput
 }
 
+const SELECT_CLASS =
+  "h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+
 const EMPTY_CONTACT = { name: "", department: "", phone: "", email: "", note: "" }
 
 export function CustomerForm({ customerId, companies, defaultValues }: Props) {
@@ -48,21 +54,25 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     defaultValues,
   })
   const startDate = useWatch({ control: form.control, name: "startDate" })
+  const endDate = useWatch({ control: form.control, name: "endDate" })
   const jobType = useWatch({ control: form.control, name: "jobType" })
   const workingDays = useWatch({ control: form.control, name: "workingDays" })
   const workingStartTime = useWatch({ control: form.control, name: "workingStartTime" })
   const workingEndTime = useWatch({ control: form.control, name: "workingEndTime" })
+  const vehicleTypes = useWatch({ control: form.control, name: "vehicles" })
   const workingScheduleSummary =
     Array.isArray(workingDays) && workingDays.length > 0
       ? `${workingDayOptions
           .filter((day) => workingDays.includes(day))
           .join(", ")}${workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : ""}`
       : ""
+  const workingDaysOther = useWatch({ control: form.control, name: "workingDaysOther" })
+  const isRentalJob = jobType === "เช่ารถพร้อมคนขับ" || jobType === "เช่ารถอย่างเดียว"
+  const contractDuration = formatContractDuration(startDate, endDate)
+
   /** ปี/เดือนที่ได้งานชุดล่าสุดที่ระบบเติมให้ ใช้แยกจากค่าที่ผู้ใช้กรอกเองหรือบันทึกไว้แล้ว */
   const autoFilledAwardRef = useRef<{ year: string; month: string } | null>(null)
 
-  // เติมปี/เดือนที่ได้งานจากวันเริ่มงาน เฉพาะตอนที่ว่างทั้งคู่ หรือยังเป็นค่าที่ระบบเติมให้
-  // ถ้าผู้ใช้กรอกเองแม้แค่ช่องเดียวจะไม่แตะอีกช่อง ไม่อย่างนั้นจะได้ปีกับเดือนที่ไม่ตรงกัน
   useEffect(() => {
     const match = /^(\d{4})-(\d{2})/.exec(startDate)
     if (!match) return
@@ -82,13 +92,21 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
     control: form.control,
     name: "contacts",
   })
+  const {
+    fields: vehicleFields,
+    append: appendVehicle,
+    remove: removeVehicle,
+  } = useFieldArray({
+    control: form.control,
+    name: "vehicles",
+  })
+  const showVehicles = isRentalJob || vehicleFields.length > 0
 
   const [newContact, setNewContact] = useState(EMPTY_CONTACT)
   const newContactNameRef = useRef<HTMLInputElement>(null)
   const hasNewContact = Object.values(newContact).some((value) => value.trim() !== "")
   const contactErrors = form.formState.errors.contacts
 
-  /** ย้ายผู้ติดต่อจากแถวกรอกลงตาราง คืน false ถ้ายังไม่ได้กรอกชื่อ */
   function handleAddContact() {
     if (!newContact.name.trim()) {
       toast.error("กรุณาระบุชื่อผู้ติดต่อก่อนเพิ่มรายการ")
@@ -108,7 +126,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    // พิมพ์ผู้ติดต่อไว้แต่ลืมกด "เพิ่มผู้ติดต่อ" ให้เพิ่มลงตารางก่อน ไม่อย่างนั้นข้อมูลจะหายโดยไม่มีใครรู้
     if (hasNewContact && !handleAddContact()) return
     void form.handleSubmit(onSubmit, () => toast.error("กรุณาตรวจสอบช่องที่มีข้อความสีแดง"))()
   }
@@ -131,8 +148,9 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
   return (
     <form method="post" onSubmit={handleSubmit} noValidate className="space-y-6">
       <UnsavedChangesGuard when={form.formState.isDirty || hasNewContact} />
+
       {/* การ์ดที่ 1: รายละเอียดหน่วยงานลูกค้าในเครือ */}
-      <Card className="overflow-hidden pt-0">
+      <Card className="overflow-hidden pt-0 shadow-sm">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
           <CardTitle className="flex items-center gap-2 text-base">
             <Building className="size-4" />
@@ -140,9 +158,9 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
           </CardTitle>
         </CardHeader>
 
-        <CardContent className="pt-6">
-          <FieldGroup className="grid gap-5 md:grid-cols-12">
-            {/* แถวที่ 1: ID Customer | สถานะ | ภายใต้บริษัท */}
+        <CardContent className="space-y-6 pt-6">
+          {/* ข้อมูลพื้นฐาน */}
+          <FieldGroup className="grid gap-4 md:grid-cols-12">
             <Field className="md:col-span-4">
               <FieldLabel htmlFor="customerCode">ID Customer</FieldLabel>
               <Input
@@ -161,12 +179,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                   <FieldLabel htmlFor="status">
                     สถานะ <span className="text-destructive">*</span>
                   </FieldLabel>
-                  <select
-                    id="status"
-                    aria-invalid={fieldState.invalid}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    {...field}
-                  >
+                  <select id="status" aria-invalid={fieldState.invalid} className={SELECT_CLASS} {...field}>
                     {customerStatusOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -186,12 +199,7 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                   <FieldLabel htmlFor="companyId">
                     ภายใต้บริษัท <span className="text-destructive">*</span>
                   </FieldLabel>
-                  <select
-                    id="companyId"
-                    aria-invalid={fieldState.invalid}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    {...field}
-                  >
+                  <select id="companyId" aria-invalid={fieldState.invalid} className={SELECT_CLASS} {...field}>
                     <option value="">-- เลือกบริษัทในเครือ --</option>
                     {companies.map((company) => (
                       <option key={company.id} value={String(company.id)}>
@@ -204,7 +212,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               )}
             />
 
-            {/* แถวที่ 2: ชื่อหน่วยงาน | ชื่องาน */}
             <TextField form={form} name="name" label="ชื่อหน่วยงาน" required className="md:col-span-7" />
             <TextField form={form} name="jobName" label="ชื่องาน" className="md:col-span-5" />
 
@@ -212,14 +219,12 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               control={form.control}
               name="jobType"
               render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
+                <Field
+                  data-invalid={fieldState.invalid}
+                  className={jobType === "อื่นๆ" ? "md:col-span-4" : "md:col-span-6"}
+                >
                   <FieldLabel htmlFor="jobType">ประเภทงาน</FieldLabel>
-                  <select
-                    id="jobType"
-                    aria-invalid={fieldState.invalid}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    {...field}
-                  >
+                  <select id="jobType" aria-invalid={fieldState.invalid} className={SELECT_CLASS} {...field}>
                     <option value="">-- เลือกประเภทงาน --</option>
                     {customerJobTypeOptions.map((option) => (
                       <option key={option} value={option}>
@@ -232,20 +237,18 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
               )}
             />
             {jobType === "อื่นๆ" && (
-              <TextField form={form} name="jobTypeOther" label="ระบุประเภทงานอื่นๆ" className="md:col-span-6" />
+              <TextField form={form} name="jobTypeOther" label="ระบุประเภทงานอื่นๆ" className="md:col-span-4" />
             )}
             <Controller
               control={form.control}
               name="customerType"
               render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-6">
+                <Field
+                  data-invalid={fieldState.invalid}
+                  className={jobType === "อื่นๆ" ? "md:col-span-4" : "md:col-span-6"}
+                >
                   <FieldLabel htmlFor="customerType">ประเภทลูกค้า</FieldLabel>
-                  <select
-                    id="customerType"
-                    aria-invalid={fieldState.invalid}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    {...field}
-                  >
+                  <select id="customerType" aria-invalid={fieldState.invalid} className={SELECT_CLASS} {...field}>
                     <option value="">-- เลือกประเภทลูกค้า --</option>
                     {customerTypeOptions.map((option) => (
                       <option key={option} value={option}>
@@ -257,55 +260,98 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                 </Field>
               )}
             />
+          </FieldGroup>
 
-            <div className="grid items-end gap-3 md:col-span-12 md:grid-cols-[minmax(0,1fr)_7rem_7rem]">
-              <div className="text-sm font-medium md:col-span-3">วันและเวลาทำงาน</div>
+          {/* วันและเวลาทำงาน */}
+          <div className="space-y-4 rounded-lg border bg-muted/25 p-4">
+            <div className="text-sm font-semibold text-foreground">วันและเวลาทำงาน</div>
+            <div className="grid items-end gap-4 md:grid-cols-12">
               <Controller
                 control={form.control}
                 name="workingDays"
                 render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
+                  <Field data-invalid={fieldState.invalid} className="md:col-span-3">
                     <FieldLabel>วันทำงาน</FieldLabel>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 xl:grid-cols-4">
-                      {workingDayOptions.map((day) => {
-                        const selectedDays = Array.isArray(field.value) ? field.value : []
-                        const checked = selectedDays.includes(day)
-                        return (
-                          <label key={day} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(event) => {
-                                field.onChange(
-                                  event.target.checked
-                                    ? [...selectedDays, day]
-                                    : selectedDays.filter((value) => value !== day),
-                                )
-                              }}
-                            />
-                            {day}
-                          </label>
-                        )
-                      })}
-                    </div>
+                    <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={workingDayOptions.every((day) =>
+                          (Array.isArray(field.value) ? field.value : []).includes(day)
+                        )}
+                        onChange={(event) => {
+                          field.onChange(event.target.checked ? [...workingDayOptions] : [])
+                          if (event.target.checked) form.setValue("workingDaysOther", "", { shouldDirty: true })
+                        }}
+                      />
+                      <span>ทุกวัน</span>
+                    </label>
                     <FieldError errors={[fieldState.error]} />
                   </Field>
                 )}
               />
-              <TextField form={form} name="workingStartTime" label="เวลาเริ่มงาน" type="time" />
-              <TextField form={form} name="workingEndTime" label="เวลาออกงาน" type="time" />
-              <Field className="md:col-span-3">
+
+              <Controller
+                control={form.control}
+                name="workingDaysOther"
+                render={({ field, fieldState }) => (
+                  <Field
+                    data-invalid={fieldState.invalid}
+                    className="md:col-span-5"
+                  >
+                    <FieldLabel htmlFor="workingDaysOther">ระบุวันทำงานเอง</FieldLabel>
+                    <Input
+                      id="workingDaysOther"
+                      placeholder="เช่น จันทร์ พุธ ศุกร์"
+                      aria-invalid={fieldState.invalid}
+                      {...field}
+                      onChange={(event) => {
+                        field.onChange(event.target.value)
+                        if (event.target.value.trim()) form.setValue("workingDays", [], { shouldDirty: true })
+                      }}
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+
+              <TextField
+                form={form}
+                name="workingStartTime"
+                label="เวลาเริ่มงาน"
+                type="time"
+                className="md:col-span-2"
+              />
+              <TextField
+                form={form}
+                name="workingEndTime"
+                label="เวลาออกงาน"
+                type="time"
+                className="md:col-span-2"
+              />
+
+              <Field className="md:col-span-12">
                 <FieldLabel htmlFor="workingScheduleSummary">สรุปวันทำงานและเวลาเข้าออก</FieldLabel>
                 <Input
                   id="workingScheduleSummary"
-                  value={workingScheduleSummary || "ยังไม่ได้เลือกวันทำงานและเวลา"}
+                  value={
+                    isRentalJob
+                      ? workingDaysOther ||
+                        (Array.isArray(workingDays) && workingDays.length > 0
+                          ? workingDayOptions.filter((day) => workingDays.includes(day)).join(", ")
+                          : "ยังไม่ได้เลือกวันทำงาน")
+                        + (workingStartTime && workingEndTime ? ` เวลา ${workingStartTime}-${workingEndTime} น.` : "")
+                      : workingDaysOther || workingScheduleSummary || "ยังไม่ได้เลือกวันทำงานและเวลา"
+                  }
                   readOnly
                   className="bg-muted"
                 />
               </Field>
             </div>
+          </div>
 
-            {/* แถวที่ 3: ที่อยู่หน่วยงาน */}
+          {/* ที่อยู่และการติดต่อ */}
+          <FieldGroup className="grid gap-4 md:grid-cols-12">
             <Controller
               control={form.control}
               name="address"
@@ -317,81 +363,311 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
                 </Field>
               )}
             />
-
-            {/* แถวที่ 4: โทรศัพท์ | อีเมล | วันเริ่มงาน | วันสิ้นสุดงาน */}
-            <TextField form={form} name="phone" label="โทรศัพท์หน่วยงาน" inputMode="tel" className="md:col-span-3" />
-            <TextField form={form} name="email" label="อีเมล์หน่วยงาน" type="email" className="md:col-span-3" />
-            <DateField control={form.control} name="startDate" label="วันเริ่มงาน" className="md:col-span-3" />
-            <DateField control={form.control} name="endDate" label="วันสิ้นสุดงาน" className="md:col-span-3" />
-
-            {/* แถวที่ 5: ปี/เดือนที่ได้งาน (แสดง พ.ศ.; บันทึก ค.ศ.) */}
-            <TextField form={form} name="awardedYear" label="ปีที่ได้งาน (พ.ศ.)" type="number" className="md:col-span-3" />
-            <Controller
-              control={form.control}
-              name="awardedMonth"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-3">
-                  <FieldLabel htmlFor="awardedMonth">เดือนที่ได้งาน</FieldLabel>
-                  <select
-                    id="awardedMonth"
-                    aria-invalid={fieldState.invalid}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    {...field}
-                  >
-                    <option value="">-- ไม่ระบุ --</option>
-                    {[
-                      "มกราคม",
-                      "กุมภาพันธ์",
-                      "มีนาคม",
-                      "เมษายน",
-                      "พฤษภาคม",
-                      "มิถุนายน",
-                      "กรกฎาคม",
-                      "สิงหาคม",
-                      "กันยายน",
-                      "ตุลาคม",
-                      "พฤศจิกายน",
-                      "ธันวาคม",
-                    ].map((month, index) => (
-                      <option key={month} value={String(index + 1)}>
-                        {month}
-                      </option>
-                    ))}
-                  </select>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-
-            {/* แถวที่ 6: มูลค่าของงาน | ค่าปรับ | จำนวนพนักงาน | พนักงานสำรอง */}
-            <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-4" />
-            <PenaltyField form={form} className="md:col-span-4" />
-            <IntegerField form={form} name="headcount" label="จำนวนพนักงาน (คน)" className="md:col-span-2" />
-            <IntegerField
-              form={form}
-              name="reserveHeadcount"
-              label="พนักงานสำรอง (คน)"
-              className="md:col-span-2"
-            />
-
-            {/* แถวที่ 6: หมายเหตุ */}
-            <Controller
-              control={form.control}
-              name="note"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} className="md:col-span-12">
-                  <FieldLabel htmlFor="note">หมายเหตุอื่น ๆ (เช่น ค่าครองชีพ)</FieldLabel>
-                  <Textarea id="note" rows={2} aria-invalid={fieldState.invalid} {...field} />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
+            <TextField form={form} name="phone" label="โทรศัพท์หน่วยงาน" inputMode="tel" className="md:col-span-6" />
+            <TextField form={form} name="email" label="อีเมล์หน่วยงาน" type="email" className="md:col-span-6" />
           </FieldGroup>
+
+          {/* ข้อมูลสัญญาและงบประมาณ */}
+          <div className="space-y-4 border-t pt-5">
+            <div className="text-sm font-semibold text-foreground">ข้อมูลสัญญาและงบประมาณ</div>
+            <FieldGroup className="grid gap-4 md:grid-cols-12">
+              <DateField control={form.control} name="startDate" label="วันเริ่มงาน" className="md:col-span-4" />
+              <DateField control={form.control} name="endDate" label="วันสิ้นสุดงาน" className="md:col-span-4" />
+              <Field className="md:col-span-4">
+                <FieldLabel htmlFor="contractDuration">ระยะเวลาสัญญา</FieldLabel>
+                <Input id="contractDuration" value={contractDuration} readOnly className="bg-muted font-medium" />
+              </Field>
+
+              <TextField form={form} name="awardedYear" label="ปีที่ได้งาน (พ.ศ.)" type="number" className="md:col-span-3" />
+              <Controller
+                control={form.control}
+                name="awardedMonth"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                    <FieldLabel htmlFor="awardedMonth">เดือนที่ได้งาน</FieldLabel>
+                    <select id="awardedMonth" aria-invalid={fieldState.invalid} className={SELECT_CLASS} {...field}>
+                      <option value="">-- ไม่ระบุ --</option>
+                      {[
+                        "มกราคม",
+                        "กุมภาพันธ์",
+                        "มีนาคม",
+                        "เมษายน",
+                        "พฤษภาคม",
+                        "มิถุนายน",
+                        "กรกฎาคม",
+                        "สิงหาคม",
+                        "กันยายน",
+                        "ตุลาคม",
+                        "พฤศจิกายน",
+                        "ธันวาคม",
+                      ].map((month, index) => (
+                        <option key={month} value={String(index + 1)}>
+                          {month}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              <MoneyField form={form} name="contractValue" label="มูลค่าของงาน (บาท)" className="md:col-span-6" />
+
+              <PenaltyField form={form} className="md:col-span-6" />
+              <IntegerField form={form} name="headcount" label="จำนวนพนักงาน (คน)" className="md:col-span-3" />
+              <IntegerField form={form} name="reserveHeadcount" label="พนักงานสำรอง (คน)" className="md:col-span-3" />
+
+              <Controller
+                control={form.control}
+                name="note"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid} className="md:col-span-12">
+                    <FieldLabel htmlFor="note">หมายเหตุอื่น ๆ (เช่น ค่าครองชีพ)</FieldLabel>
+                    <Textarea id="note" rows={2} aria-invalid={fieldState.invalid} {...field} />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+            </FieldGroup>
+          </div>
         </CardContent>
       </Card>
 
+      {/* การ์ดข้อมูลรถ */}
+      {showVehicles && (
+        <Card className="overflow-hidden pt-0 shadow-sm">
+          <CardHeader className="bg-primary py-3.5 text-primary-foreground">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CarFront className="size-4" />
+              รถ
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-6">
+            {vehicleFields.map((item, index) => {
+              const errors = form.formState.errors.vehicles?.[index]
+              const isOtherVehicleType = vehicleTypes?.[index]?.vehicleType === "อื่น ๆ"
+              return (
+                <div key={item.id} className="space-y-5 rounded-xl border bg-card p-5 shadow-xs">
+                  <div className="flex items-center justify-between border-b pb-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <CarFront className="size-4 text-primary" />
+                      รถคันที่ {index + 1}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => removeVehicle(index)}
+                      aria-label={`ลบรถคันที่ ${index + 1}`}
+                    >
+                      <Trash2 className="text-destructive" />
+                    </Button>
+                  </div>
+
+                  {/* ข้อมูลตัวรถ */}
+                  <FieldGroup className="grid gap-4 md:grid-cols-12">
+                    <VehicleTextField form={form} index={index} name="plateNo" label="ทะเบียน" required className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="plateProvince" label="จังหวัด" className="md:col-span-3" />
+                    <Controller
+                      control={form.control}
+                      name={`vehicles.${index}.vehicleType`}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid} className={isOtherVehicleType ? "md:col-span-3" : "md:col-span-6"}>
+                          <FieldLabel htmlFor={`vehicles.${index}.vehicleType`}>ประเภทรถ</FieldLabel>
+                          <select
+                            id={`vehicles.${index}.vehicleType`}
+                            aria-invalid={fieldState.invalid}
+                            className={SELECT_CLASS}
+                            {...field}
+                          >
+                            <option value="">-- เลือกประเภทรถ --</option>
+                            {vehicleTypeOptions.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                          <FieldError errors={[fieldState.error]} />
+                        </Field>
+                      )}
+                    />
+                    {isOtherVehicleType && (
+                      <VehicleTextField
+                        form={form}
+                        index={index}
+                        name="vehicleTypeOther"
+                        label="ระบุประเภทรถ"
+                        required
+                        className="md:col-span-3"
+                      />
+                    )}
+                    <VehicleTextField form={form} index={index} name="brand" label="ยี่ห้อ" className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="model" label="รุ่น" className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="color" label="สี" className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="modelYear" label="ปีรถ" inputMode="numeric" className="md:col-span-3" />
+                    <VehicleTextField form={form} index={index} name="chassisNo" label="เลขตัวถัง" className="md:col-span-6" />
+                    <VehicleTextField form={form} index={index} name="engineNo" label="เลขเครื่อง" className="md:col-span-6" />
+                  </FieldGroup>
+
+                  {/* คนขับและค่าเช่า */}
+                  <div className="space-y-4 border-t pt-4">
+                    <FieldGroup className="grid gap-4 md:grid-cols-12">
+                      <Controller
+                        control={form.control}
+                        name={`vehicles.${index}.withDriver`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid} className="md:col-span-3">
+                            <FieldLabel htmlFor={`vehicles.${index}.withDriver`}>พร้อมคนขับหรือไม่</FieldLabel>
+                            <select
+                              id={`vehicles.${index}.withDriver`}
+                              aria-invalid={fieldState.invalid}
+                              className={SELECT_CLASS}
+                              {...field}
+                            >
+                              <option value="">-- ไม่ระบุ --</option>
+                              {vehicleDriverOptions.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                      <VehicleTextField form={form} index={index} name="driverName" label="ชื่อคนขับ" className="md:col-span-5" />
+                      <Controller
+                        control={form.control}
+                        name={`vehicles.${index}.monthlyRent`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid} className="md:col-span-2">
+                            <FieldLabel htmlFor={`vehicles.${index}.monthlyRent`}>ค่าเช่า/เดือน (บาท)</FieldLabel>
+                            <Input
+                              id={`vehicles.${index}.monthlyRent`}
+                              inputMode="decimal"
+                              className="text-right"
+                              aria-invalid={fieldState.invalid}
+                              value={formatMoneyInput(field.value ?? "")}
+                              onChange={(event) => field.onChange(formatMoneyInput(event.target.value))}
+                              onBlur={field.onBlur}
+                              name={field.name}
+                              ref={field.ref}
+                            />
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                      <Controller
+                        control={form.control}
+                        name={`vehicles.${index}.vatType`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid} className="md:col-span-2">
+                            <FieldLabel htmlFor={`vehicles.${index}.vatType`}>VAT</FieldLabel>
+                            <select
+                              id={`vehicles.${index}.vatType`}
+                              aria-invalid={fieldState.invalid}
+                              className={SELECT_CLASS}
+                              {...field}
+                            >
+                              <option value="">-- ไม่ระบุ --</option>
+                              {vehicleVatOptions.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                    </FieldGroup>
+                  </div>
+
+                  {/* วันหมดอายุ พ.ร.บ. / ภาษี / ประกัน */}
+                  <div className="space-y-4 border-t pt-4">
+                    <FieldGroup className="grid gap-4 md:grid-cols-12">
+                      <VehicleDateField
+                        form={form}
+                        index={index}
+                        name="compulsoryInsuranceExpiresAt"
+                        label="วันหมดอายุ พ.ร.บ."
+                        className="md:col-span-4"
+                      />
+                      <VehicleDateField
+                        form={form}
+                        index={index}
+                        name="taxExpiresAt"
+                        label="วันหมดอายุภาษีรถ"
+                        className="md:col-span-4"
+                      />
+                      <VehicleDateField
+                        form={form}
+                        index={index}
+                        name="insuranceExpiresAt"
+                        label="วันหมดอายุประกัน"
+                        className="md:col-span-4"
+                      />
+                      <VehicleTextField form={form} index={index} name="insuranceCompany" label="บริษัทประกัน" className="md:col-span-6" />
+                      <VehicleTextField form={form} index={index} name="insurancePolicyNo" label="เลขกรมธรรม์" className="md:col-span-6" />
+                      <Controller
+                        control={form.control}
+                        name={`vehicles.${index}.note`}
+                        render={({ field, fieldState }) => (
+                          <Field data-invalid={fieldState.invalid} className="md:col-span-12">
+                            <FieldLabel htmlFor={`vehicles.${index}.note`}>หมายเหตุ</FieldLabel>
+                            <Textarea id={`vehicles.${index}.note`} rows={2} aria-invalid={fieldState.invalid} {...field} />
+                            <FieldError errors={[fieldState.error]} />
+                          </Field>
+                        )}
+                      />
+                    </FieldGroup>
+                  </div>
+
+                  {errors?.plateNo && <div className="mt-2 text-sm text-destructive">{errors.plateNo.message}</div>}
+                </div>
+              )
+            })}
+            {vehicleFields.length === 0 && (
+              <div className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
+                ยังไม่มีข้อมูลรถ
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                appendVehicle({
+                  plateNo: "",
+                  plateProvince: "",
+                  vehicleType: "",
+                  vehicleTypeOther: "",
+                  brand: "",
+                  model: "",
+                  color: "",
+                  modelYear: "",
+                  chassisNo: "",
+                  engineNo: "",
+                  withDriver: "",
+                  driverName: "",
+                  monthlyRent: "",
+                  vatType: "",
+                  taxExpiresAt: "",
+                  compulsoryInsuranceExpiresAt: "",
+                  insuranceCompany: "",
+                  insurancePolicyNo: "",
+                  insuranceExpiresAt: "",
+                  note: "",
+                })
+              }
+            >
+              <Plus />
+              เพิ่มรถ
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* การ์ดที่ 2: รายชื่อผู้ติดต่อ */}
-      <Card className="overflow-hidden pt-0">
+      <Card className="overflow-hidden pt-0 shadow-sm">
         <CardHeader className="bg-primary py-3.5 text-primary-foreground">
           <CardTitle className="flex items-center gap-2 text-base">
             <Users className="size-4" />
@@ -400,7 +676,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
         </CardHeader>
 
         <CardContent className="space-y-4 pt-6">
-          {/* แถวกรอกเพิ่มผู้ติดต่อ */}
           <div className="grid gap-3 md:grid-cols-12">
             <div className="md:col-span-3">
               <Input
@@ -445,7 +720,6 @@ export function CustomerForm({ customerId, companies, defaultValues }: Props) {
             </div>
           </div>
 
-          {/* ตารางรายชื่อผู้ติดต่อ */}
           <Table>
             <TableHeader>
               <TableRow>
@@ -551,7 +825,7 @@ function TextField({
   ...inputProps
 }: {
   form: ReturnType<typeof useForm<CustomerInput>>
-  name: Exclude<keyof CustomerInput, "contacts">
+  name: Exclude<keyof CustomerInput, "contacts" | "vehicles">
   label: string
   required?: boolean
 } & Omit<React.ComponentProps<typeof Input>, "form" | "name">) {
@@ -563,9 +837,95 @@ function TextField({
         <Field data-invalid={fieldState.invalid} className={className}>
           <FieldLabel htmlFor={name}>
             {label}
-            {required && <span className="text-destructive">*</span>}
+            {required && <span className="text-destructive"> *</span>}
           </FieldLabel>
           <Input id={name} aria-invalid={fieldState.invalid} {...inputProps} {...field} />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+type VehicleFieldName =
+  | "plateNo"
+  | "plateProvince"
+  | "vehicleTypeOther"
+  | "brand"
+  | "model"
+  | "color"
+  | "modelYear"
+  | "chassisNo"
+  | "engineNo"
+  | "driverName"
+  | "insuranceCompany"
+  | "insurancePolicyNo"
+
+function VehicleTextField({
+  form,
+  index,
+  name,
+  label,
+  required,
+  className,
+  ...inputProps
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  index: number
+  name: VehicleFieldName
+  label: string
+  required?: boolean
+  className?: string
+} & Omit<React.ComponentProps<typeof Input>, "form" | "name">) {
+  return (
+    <Controller
+      control={form.control}
+      name={`vehicles.${index}.${name}`}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={`vehicles.${index}.${name}`}>
+            {label}
+            {required && <span className="text-destructive"> *</span>}
+          </FieldLabel>
+          <Input
+            id={`vehicles.${index}.${name}`}
+            aria-invalid={fieldState.invalid}
+            {...inputProps}
+            {...field}
+          />
+          <FieldError errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
+  )
+}
+
+function VehicleDateField({
+  form,
+  index,
+  name,
+  label,
+  className,
+}: {
+  form: ReturnType<typeof useForm<CustomerInput>>
+  index: number
+  name: "taxExpiresAt" | "compulsoryInsuranceExpiresAt" | "insuranceExpiresAt"
+  label: string
+  className?: string
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={`vehicles.${index}.${name}`}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid} className={className}>
+          <FieldLabel htmlFor={`vehicles.${index}.${name}`}>{label}</FieldLabel>
+          <Input
+            id={`vehicles.${index}.${name}`}
+            type="date"
+            aria-invalid={fieldState.invalid}
+            {...field}
+          />
           <FieldError errors={[fieldState.error]} />
         </Field>
       )}
@@ -630,7 +990,7 @@ function PenaltyField({
               <select
                 id="penaltyUnit"
                 aria-invalid={fieldState.invalid}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className={SELECT_CLASS}
                 value={field.value}
                 onBlur={field.onBlur}
                 name={field.name}
@@ -695,6 +1055,21 @@ function formatMoneyInput(value: string) {
   const [integer = "", decimal] = cleaned.split(".")
   const formattedInteger = integer.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")
   return decimal === undefined ? formattedInteger : `${formattedInteger}.${decimal.replace(/\D/g, "").slice(0, 2)}`
+}
+
+function formatContractDuration(startDate: string, endDate: string) {
+  if (!startDate || !endDate) return "กรุณากรอกวันเริ่มงานและวันสิ้นสุดงาน"
+  const start = new Date(`${startDate}T00:00:00`)
+  const end = new Date(`${endDate}T00:00:00`)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return "ไม่สามารถคำนวณได้"
+  }
+  let months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth()
+  if (end.getDate() < start.getDate()) months -= 1
+  if (months < 0) months = 0
+  const years = Math.floor(months / 12)
+  const remainingMonths = months % 12
+  return `${years} ปี ${remainingMonths} เดือน`
 }
 
 function MoneyField({

@@ -30,6 +30,26 @@ export const customerJobTypeOptions = [
 export const penaltyUnitOptions = ["บาท", "%"] as const
 export const customerTypeOptions = ["รัฐวิสาหกิจ", "เอกชน", "ภาครัฐ"] as const
 export const workingDayOptions = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"] as const
+export const vehicleVatOptions = ["รวม", "ไม่รวม", "ไม่มี"] as const
+export const vehicleDriverOptions = ["พร้อม", "ไม่พร้อม"] as const
+export const vehicleTypeOptions = [
+  "รถจักรยานยนต์",
+  "รถเก๋ง (Sedan / Hatchback)",
+  "รถอเนกประสงค์ (SUV / PPV / MPV)",
+  "รถตู้ (Van)",
+  "รถกระบะตอนเดียว",
+  "รถกระบะแค็บ",
+  "รถกระบะ 4 ประตู",
+  "รถกระบะตู้ทึบ / คอก",
+  "รถบรรทุก 4 ล้อ (จัมโบ้)",
+  "รถบรรทุก 6 ล้อ",
+  "รถบรรทุก 10 ล้อ",
+  "รถหัวลาก / รถพ่วง / เทรลเลอร์",
+  "รถเครน / รถเฮี๊ยบ",
+  "รถโฟล์คลิฟท์",
+  "รถไฟฟ้า",
+  "อื่น ๆ",
+] as const
 
 /** จำนวนผู้ติดต่อสูงสุดต่อหน่วยงาน (กันส่งรายการยาวผิดปกติมาที่ server) */
 export const MAX_CUSTOMER_CONTACTS = 50
@@ -41,6 +61,30 @@ export const customerContactSchema = z.object({
   phone: optionalPhone,
   email: optionalEmail,
   note: optionalText(300),
+})
+
+export const customerVehicleSchema = z.object({
+  id: z.number().optional(),
+  plateNo: requiredText("ทะเบียน", 30),
+  plateProvince: optionalText(100),
+  vehicleType: z.enum(["", ...vehicleTypeOptions]).optional(),
+  vehicleTypeOther: optionalText(100),
+  brand: optionalText(100),
+  model: optionalText(100),
+  color: optionalText(50),
+  modelYear: optionalInteger(3000),
+  chassisNo: optionalText(100),
+  engineNo: optionalText(100),
+  withDriver: z.enum(["", ...vehicleDriverOptions]).optional(),
+  driverName: optionalText(150),
+  monthlyRent: optionalDecimal(10, 2),
+  vatType: z.enum(["", ...vehicleVatOptions]).optional(),
+  taxExpiresAt: optionalDateInput,
+  compulsoryInsuranceExpiresAt: optionalDateInput,
+  insuranceCompany: optionalText(150),
+  insurancePolicyNo: optionalText(100),
+  insuranceExpiresAt: optionalDateInput,
+  note: optionalText(1000),
 })
 
 /*
@@ -57,6 +101,7 @@ export const customerSchema = z
     jobTypeOther: optionalText(255),
     customerType: optionalChoice(customerTypeOptions, "ประเภทลูกค้าไม่ถูกต้อง"),
     workingDays: z.array(z.enum(workingDayOptions)),
+    workingDaysOther: optionalText(255),
     workingStartTime: z.string().trim(),
     workingEndTime: z.string().trim(),
     address: optionalText(500),
@@ -81,6 +126,7 @@ export const customerSchema = z
     reserveHeadcount: optionalInteger(100_000),
     note: optionalText(1000),
     contacts: z.array(customerContactSchema).max(MAX_CUSTOMER_CONTACTS, `ผู้ติดต่อได้ไม่เกิน ${MAX_CUSTOMER_CONTACTS} คน`),
+    vehicles: z.array(customerVehicleSchema).max(200, "รถได้ไม่เกิน 200 คัน"),
   })
   .superRefine((data, ctx) => {
     if (data.startDate && data.endDate && data.endDate < data.startDate) {
@@ -91,6 +137,11 @@ export const customerSchema = z
     }
     if (data.jobType === "อื่นๆ" && !data.jobTypeOther) {
       ctx.addIssue({ code: "custom", path: ["jobTypeOther"], message: "กรุณาระบุประเภทงานเพิ่มเติม" })
+    }
+    for (const vehicle of data.vehicles) {
+      if (vehicle.vehicleType === "อื่น ๆ" && !vehicle.vehicleTypeOther) {
+        ctx.addIssue({ code: "custom", path: ["vehicles"], message: "กรุณาระบุประเภทรถเพิ่มเติม" })
+      }
     }
     for (const [field, value] of [
       ["workingStartTime", data.workingStartTime],
@@ -107,8 +158,8 @@ export const customerSchema = z
         message: "กรุณาระบุทั้งเวลาเริ่มงานและเวลาออกงาน",
       })
     }
-    if ((data.workingStartTime || data.workingEndTime) && data.workingDays.length === 0) {
-      ctx.addIssue({ code: "custom", path: ["workingDays"], message: "กรุณาเลือกวันทำงาน" })
+    if ((data.workingStartTime || data.workingEndTime) && data.workingDays.length === 0 && !data.workingDaysOther) {
+      ctx.addIssue({ code: "custom", path: ["workingDays"], message: "กรุณาเลือกทุกวันหรือระบุวันทำงาน" })
     }
     if (data.penaltyUnit === "%" && data.dailyPenaltyPercent) {
       const percent = Number(data.dailyPenaltyPercent.replaceAll(",", ""))
@@ -125,6 +176,7 @@ export const customerSchema = z
   })
 
 export type CustomerContactInput = z.infer<typeof customerContactSchema>
+export type CustomerVehicleInput = z.infer<typeof customerVehicleSchema>
 export type CustomerInput = z.infer<typeof customerSchema>
 
 export const emptyCustomer: CustomerInput = {
@@ -135,6 +187,7 @@ export const emptyCustomer: CustomerInput = {
   jobTypeOther: "",
   customerType: "",
   workingDays: [],
+  workingDaysOther: "",
   workingStartTime: "",
   workingEndTime: "",
   address: "",
@@ -153,4 +206,5 @@ export const emptyCustomer: CustomerInput = {
   reserveHeadcount: "",
   note: "",
   contacts: [],
+  vehicles: [],
 }

@@ -38,3 +38,67 @@ describe("customerSchema ค่าปรับ", () => {
     ).toBe(false)
   })
 })
+
+describe("customerSchema ข้อมูลรถ", () => {
+  it("บังคับทะเบียนรถแต่ฟิลด์อื่นกรอกได้หรือว่างได้", () => {
+    const result = customerSchema.safeParse({
+      ...validCustomer,
+      vehicles: [
+        {
+          plateNo: "",
+          plateProvince: "",
+          vehicleType: "",
+          vehicleTypeOther: "",
+          brand: "",
+          model: "",
+          color: "",
+          modelYear: "",
+          chassisNo: "",
+          engineNo: "",
+          withDriver: "",
+          driverName: "",
+          monthlyRent: "",
+          vatType: "",
+          taxExpiresAt: "",
+          compulsoryInsuranceExpiresAt: "",
+          insuranceCompany: "",
+          insurancePolicyNo: "",
+          insuranceExpiresAt: "",
+          note: "",
+        },
+      ],
+    })
+    expect(result.success).toBe(false)
+  })
+
+  it("ยอมรับทะเบียนและค่าเช่าที่มีคอมมา", () => {
+    const result = customerSchema.safeParse({
+      ...validCustomer,
+      vehicles: [
+        {
+          plateNo: "กข 1234",
+          plateProvince: "",
+          vehicleType: "",
+          vehicleTypeOther: "",
+          brand: "",
+          model: "",
+          color: "",
+          modelYear: "",
+          chassisNo: "",
+          engineNo: "",
+          withDriver: "พร้อม",
+          driverName: "",
+          monthlyRent: "15,000",
+          vatType: "รวม",
+          taxExpiresAt: "",
+          compulsoryInsuranceExpiresAt: "",
+          insuranceCompany: "",
+          insurancePolicyNo: "",
+          insuranceExpiresAt: "",
+          note: "",
+        },
+      ],
+    })
+    expect(result.success).toBe(true)
+  })
+})
