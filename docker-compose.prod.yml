@@ -71,6 +71,12 @@ services:
       - "443:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
+      # ยังไม่ตั้ง = ใช้ชื่อ .localhost ซึ่ง caddy ไม่ขอใบรับรองจากภายนอก และเข้าจากนอกเครื่องไม่ได้
+      MARKETING_DOMAIN: ${MARKETING_DOMAIN:-marketing.localhost}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-portal.localhost}
+    networks:
+      - default
+      - edge
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -94,6 +100,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+networks:
+  # ทางเชื่อมจาก caddy ไประบบอื่นบน server เดียวกัน (การตลาด หน้ารวม)
+  # ใส่เฉพาะ caddy ห้ามใส่ db และ app ของระบบ HR ระบบอื่นจึงเข้าฐานข้อมูล HR ไม่ได้
+  edge:
+    name: speedy-edge
 
 volumes:
   dbdata:

@@ -1,5 +1,10 @@
 # reverse proxy หน้าเว็บ + HTTPS อัตโนมัติ (ใช้กับ docker-compose.prod.yml)
-# APP_DOMAIN มาจาก .env.production เช่น hr.บริษัท.co.th
+# caddy ตัวนี้รับทุกเว็บบน server (พอร์ต 80/443 ใช้ได้ตัวเดียวต่อเครื่อง) โดเมนมาจาก .env.production
+# - APP_DOMAIN        ระบบ HR (repo นี้)
+# - MARKETING_DOMAIN  ระบบการตลาด (repo Marketting ที่ /opt/marketing)
+# - PORTAL_DOMAIN     หน้ารวมระบบ (repo speedy-portal ที่ /opt/portal)
+# ระบบที่ยังไม่ได้เปิด เว็บนั้นตอบ 502 อย่างเดียว ไม่กระทบระบบอื่น
+# แก้ไฟล์นี้แล้วต้องรัน: hr up -d --force-recreate caddy
 
 {$APP_DOMAIN} {
 	encode zstd gzip
@@ -18,4 +23,36 @@
 	respond @internal_health 404
 
 	reverse_proxy app:3000
+}
+
+{$MARKETING_DOMAIN} {
+	encode zstd gzip
+
+	# ไฟล์แนบขนาดเท่ากับระบบ HR
+	request_body {
+		max_size 55MB
+	}
+
+	header {
+		-Server
+	}
+
+	@internal_health path /api/health /api/health/
+	respond @internal_health 404
+
+	reverse_proxy marketing:3000
+}
+
+{$PORTAL_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	reverse_proxy portal:3000
 }
