@@ -7,7 +7,7 @@ import { type CustomerWorkerInput, emptyCustomerWorker } from "./schema"
 const { db, tx } = vi.hoisted(() => {
   const tx = {
     customer: { updateMany: vi.fn(), deleteMany: vi.fn() },
-    customerWorker: { findMany: vi.fn(), deleteMany: vi.fn(), update: vi.fn(), createMany: vi.fn() },
+    customerWorker: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn(), createMany: vi.fn() },
   }
   const db = {
     $transaction: vi.fn((run: (client: typeof tx) => unknown) => run(tx)),
@@ -31,31 +31,52 @@ const withWorkers = (...workers: Partial<CustomerWorkerInput>[]) => ({
 })
 
 describe("พนักงานของหน่วยงานลูกค้า", () => {
+  const now = new Date("2026-01-01T00:00:00.000Z")
+
   beforeEach(() => {
     vi.clearAllMocks()
     const saved = [
-      { id: 1, interviewId: 10 },
-      { id: 2, interviewId: null },
+      { id: 1, interviewId: 10, updatedAt: now },
+      { id: 2, interviewId: null, updatedAt: now },
     ]
     db.customerWorker.findMany.mockResolvedValue(saved)
-    tx.customerWorker.findMany.mockResolvedValue(saved)
+    // รอบแรกใน transaction ดึง existing ทั้งหมด, รอบสองดึง deletedWorkers
+    tx.customerWorker.findMany.mockResolvedValueOnce(saved).mockResolvedValueOnce([])
     tx.customer.updateMany.mockResolvedValue({ count: 1 })
+    tx.customerWorker.updateMany.mockResolvedValue({ count: 1 })
   })
 
   it("แก้คนเดิม เพิ่มคนใหม่ และลบคนที่เอาออก", async () => {
     db.interview.findMany.mockResolvedValue([{ id: 11 }])
     const result = await saveCustomerWorkers(
       7,
-      withWorkers({ id: 1, interviewId: "10", name: "คนเดิม", equipment: "เสื้อ 1 ตัว" }, { interviewId: "11", name: "คนใหม่" }),
+      withWorkers(
+        { id: 1, updatedAt: now.toISOString(), interviewId: "10", name: "คนเดิม", equipment: "เสื้อ 1 ตัว" },
+        { interviewId: "11", name: "คนใหม่" },
+      ),
     )
 
     expect(result.ok).toBe(true)
     expect(tx.customerWorker.deleteMany).toHaveBeenCalledWith({ where: { customerId: 7, id: { notIn: [1] } } })
-    expect(tx.customerWorker.update).toHaveBeenCalledTimes(1)
-    expect(tx.customerWorker.update.mock.calls[0][0]).toMatchObject({ where: { id: 1 }, data: { equipment: "เสื้อ 1 ตัว" } })
+    expect(tx.customerWorker.updateMany).toHaveBeenCalledTimes(1)
+    expect(tx.customerWorker.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: 1, customerId: 7, updatedAt: now },
+      data: { equipment: "เสื้อ 1 ตัว" },
+    })
     expect(tx.customerWorker.createMany.mock.calls[0][0].data).toMatchObject([
       { customerId: 7, interviewId: 11, name: "คนใหม่" },
     ])
+  })
+
+  it("ถ้ามีคนแก้ไปก่อน ไม่ให้บันทึกและแจ้งเตือนให้โหลดใหม่", async () => {
+    tx.customerWorker.updateMany.mockResolvedValueOnce({ count: 0 })
+    const result = await saveCustomerWorkers(
+      7,
+      withWorkers({ id: 1, updatedAt: now.toISOString(), interviewId: "10", name: "คนเดิม", equipment: "หมวก 1 ใบ" }),
+    )
+
+    expect(result).toEqual({ ok: false, error: "มีคนแก้ไปก่อน กรุณาโหลดใหม่" })
+    expect(tx.customerWorker.createMany).not.toHaveBeenCalled()
   })
 
   it("คนใหม่ต้องผ่านสัมภาษณ์ของหน่วยงานนี้ ไม่งั้นไม่บันทึกอะไรเลย", async () => {
@@ -75,14 +96,14 @@ describe("พนักงานของหน่วยงานลูกค้�
     const result = await saveCustomerWorkers(7, withWorkers({ id: 1, interviewId: "10", name: "คนเดิม" }))
 
     expect(result.ok).toBe(true)
-    expect(tx.customerWorker.update.mock.calls[0][0].data).not.toHaveProperty("interviewId")
+    expect(tx.customerWorker.updateMany.mock.calls[0][0].data).not.toHaveProperty("interviewId")
   })
 
   it("เลข id ของหน่วยงานอื่นถือเป็นคนใหม่ ไม่ไปแก้ข้อมูลของหน่วยงานอื่น", async () => {
     const result = await saveCustomerWorkers(7, withWorkers({ id: 999, name: "ทดสอบ" }))
 
     expect(result.ok).toBe(true)
-    expect(tx.customerWorker.update).not.toHaveBeenCalled()
+    expect(tx.customerWorker.updateMany).not.toHaveBeenCalled()
     expect(tx.customerWorker.createMany).toHaveBeenCalledTimes(1)
   })
 
@@ -117,3 +138,4 @@ describe("ลบหน่วยงานลูกค้าใน HR", () => {
     expect(deleteUpload).not.toHaveBeenCalled()
   })
 })
+

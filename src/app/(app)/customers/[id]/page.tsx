@@ -64,6 +64,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           defaultValues={{
             workers: customer.workers.map((worker) => ({
               id: worker.id,
+              updatedAt: worker.updatedAt.toISOString(),
               interviewId: worker.interviewId ? String(worker.interviewId) : "",
               name: worker.name,
               position: worker.position ?? "",

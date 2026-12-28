@@ -11,6 +11,7 @@ import { emptyToNull, isValidInt4Id } from "@/lib/validators"
 import { interviewSchema, type InterviewInput } from "./schema"
 
 const CAN_MANAGE_INTERVIEW = HR_ROLES
+const CONFLICT_MESSAGE = "มีคนแก้ไปก่อน กรุณาโหลดใหม่"
 
 function parseInterviewPayload(data: InterviewInput) {
   const cleaned = emptyToNull({
@@ -132,21 +133,49 @@ export async function updateInterview(id: number, input: InterviewInput): Promis
     return { ok: false, error: fkError }
   }
 
-  // updateMany ไม่ throw ถ้าข้อมูลถูกลบไประหว่างที่กำลังแก้ (update จะ error P2025 เป็นหน้า 500)
+  // updateMany ไม่ throw ถ้าข้อมูลถูกลบไประหว่างที่กำลังแก้ หรือถ้า updatedAt ไม่ตรง (Optimistic Locking)
   // เงินได้อื่น ๆ ลบของเดิมแล้วใส่ตามฟอร์มใหม่ทั้งชุด ใน transaction เดียวกัน
   const allowances = parseAllowances(parsed.data)
-  const updatedCount = await db.$transaction(async (tx) => {
-    const updated = await tx.interview.updateMany({ where: { id }, data: payload })
-    if (updated.count === 0) return 0
+  let clientUpdatedAt: Date | undefined
+  if (parsed.data.updatedAt) {
+    const parsedDate = new Date(parsed.data.updatedAt)
+    if (Number.isNaN(parsedDate.getTime())) {
+      return { ok: false, error: "ข้อมูลเวอร์ชันไม่ถูกต้อง กรุณาโหลดใหม่" }
+    }
+    clientUpdatedAt = parsedDate
+  }
+  const now = new Date()
+
+  const status = await db.$transaction(async (tx) => {
+    const updated = await tx.interview.updateMany({
+      where: {
+        id,
+        ...(clientUpdatedAt ? { updatedAt: clientUpdatedAt } : {}),
+      },
+      data: {
+        ...payload,
+        updatedAt: now,
+      },
+    })
+
+    if (updated.count === 0) {
+      const stillExists = await tx.interview.findUnique({ where: { id }, select: { id: true } })
+      return stillExists ? "conflict" : "not_found"
+    }
+
     await tx.interviewAllowance.deleteMany({ where: { interviewId: id } })
     if (allowances.length > 0) {
       await tx.interviewAllowance.createMany({
         data: allowances.map((item) => ({ ...item, interviewId: id })),
       })
     }
-    return updated.count
+    return "ok"
   })
-  if (updatedCount === 0) {
+
+  if (status === "conflict") {
+    return { ok: false, error: CONFLICT_MESSAGE }
+  }
+  if (status === "not_found") {
     return { ok: false, error: "ไม่พบข้อมูลการสัมภาษณ์ที่ต้องการแก้ไข อาจถูกลบไปแล้ว" }
   }
 

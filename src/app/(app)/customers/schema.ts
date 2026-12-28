@@ -7,6 +7,7 @@ export const MAX_CUSTOMER_WORKERS = 300
 /** พนักงานประจำหน่วยงาน 1 คน พร้อมอุปกรณ์ที่แจก (interviewId ว่าง = พิมพ์ชื่อเอง) */
 const customerWorkerSchema = z.object({
   id: z.number().optional(),
+  updatedAt: z.string().optional(),
   interviewId: optionalIdString("รายการสัมภาษณ์ไม่ถูกต้อง"),
   name: requiredText("ชื่อพนักงาน", 150),
   position: optionalText(150),
@@ -49,8 +50,8 @@ export const customerWorkersSchema = z
 
 export type CustomerWorkerInput = z.infer<typeof customerWorkerSchema>
 export type CustomerWorkersInput = z.infer<typeof customerWorkersSchema>
-
 export const emptyCustomerWorker: CustomerWorkerInput = {
+  updatedAt: undefined,
   interviewId: "",
   name: "",
   position: "",

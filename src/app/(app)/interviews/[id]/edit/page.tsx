@@ -67,6 +67,7 @@ export default async function EditInterviewPage({ params }: PageProps<"/intervie
         customers={customers}
         staffList={staffList}
         defaultValues={{
+          updatedAt: interview.updatedAt.toISOString(),
           documentCheckId: String(interview.documentCheckId),
           companyFilterId: interview.customer?.companyId ? String(interview.customer.companyId) : "",
           customerId: interview.customerId ? String(interview.customerId) : "",
