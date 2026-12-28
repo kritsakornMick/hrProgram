@@ -14,13 +14,14 @@ import { emptyToNull, isValidInt4Id, toInt } from "@/lib/validators"
 import { INTERVIEW_PASSED } from "../interviews/schema"
 import { type CustomerInterviewOption, findCustomerInterviewOptions } from "./options"
 import { CUSTOMER_EDITORS } from "./permissions"
-import { customerWorkersSchema, type CustomerWorkersInput } from "./schema"
+import { customerWorkersSchema, type CustomerWorkersInput, workersVersion } from "./schema"
 
 /*
  * ข้อมูลหน่วยงานลูกค้ากรอกที่ระบบการตลาดที่เดียว แล้วส่งเข้ามาทาง /api/internal/customers (ดู sync.ts)
  * ฝั่ง HR จึงมีแค่ รายชื่อพนักงานประจำหน่วยงาน และการลบข้อมูลที่ไม่ผูกกับระบบการตลาดแล้ว
  */
 const ENTITY = "customer"
+const CONFLICT_MESSAGE = "มีคนแก้ไปก่อน กรุณาโหลดใหม่"
 
 function toWorkersData(data: CustomerWorkersInput) {
   return data.workers.map((worker) => ({
@@ -65,7 +66,11 @@ async function checkNewWorkers(customerId: number, workers: ReturnType<typeof to
     : null
 }
 
-export async function saveCustomerWorkers(customerId: number, input: CustomerWorkersInput): Promise<ActionResult> {
+export async function saveCustomerWorkers(
+  customerId: number,
+  input: CustomerWorkersInput,
+  expectedVersion: string,
+): Promise<ActionResult> {
   const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
   const user = access.user
@@ -79,12 +84,14 @@ export async function saveCustomerWorkers(customerId: number, input: CustomerWor
   const workerError = await checkNewWorkers(customerId, workers)
   if (workerError) return { ok: false, error: workerError }
 
-  const found = await db.$transaction(async (tx) => {
+  const status = await db.$transaction(async (tx) => {
     // แตะแถวหน่วยงานก่อน เพื่อล็อกไม่ให้การลบจากระบบการตลาดเข้ามาพร้อมกัน
     const touched = await tx.customer.updateMany({ where: { id: customerId }, data: { updatedAt: new Date() } })
-    if (touched.count === 0) return false
+    if (touched.count === 0) return "not_found"
 
-    const existing = await tx.customerWorker.findMany({ where: { customerId }, select: { id: true } })
+    const existing = await tx.customerWorker.findMany({ where: { customerId }, select: { id: true, updatedAt: true } })
+    // มีคนเพิ่ม แก้ หรือลบไปหลังจากเปิดหน้านี้ ไม่บันทึกทับ
+    if (workersVersion(existing) !== expectedVersion) return "conflict"
     const existingIds = new Set(existing.map((worker) => worker.id))
     const kept = workers.filter((worker) => worker.id !== undefined && existingIds.has(worker.id))
     const added = workers.filter((worker) => !kept.includes(worker))
@@ -95,9 +102,10 @@ export async function saveCustomerWorkers(customerId: number, input: CustomerWor
       data: added.map((worker) => ({ ...worker.data, interviewId: worker.interviewId, customerId })),
     })
     await audit(user, "update", ENTITY, customerId, { workers: workers.length }, tx)
-    return true
+    return "ok"
   })
-  if (!found) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
+  if (status === "conflict") return { ok: false, error: CONFLICT_MESSAGE }
+  if (status === "not_found") return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
 
   revalidatePath(`/customers/${customerId}`)
   return { ok: true, message: "บันทึกรายชื่อพนักงานเรียบร้อย" }

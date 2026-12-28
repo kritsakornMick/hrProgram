@@ -68,6 +68,7 @@ export const allowanceSchema = z.object({
 export type AllowanceInput = z.infer<typeof allowanceSchema>
 
 const interviewObject = z.object({
+  updatedAt: z.string().optional(),
   documentCheckId: z
     .string()
     .trim()
@@ -145,6 +146,7 @@ export const interviewSchema = interviewObject.superRefine((data, ctx) => {
 export type InterviewInput = z.infer<typeof interviewSchema>
 
 export const emptyInterview: InterviewInput = {
+  updatedAt: undefined,
   documentCheckId: "",
   companyFilterId: "",
   customerId: "",

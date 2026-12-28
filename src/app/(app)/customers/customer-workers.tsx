@@ -22,6 +22,8 @@ type Props = {
   headcount: number | null
   interviewOptions: CustomerInterviewOption[]
   canEdit: boolean
+  /** เวอร์ชันของรายชื่อตอนเปิดหน้า */
+  version: string
   defaultValues: CustomerWorkersInput
 }
 
@@ -73,7 +75,7 @@ function WorkersList({ headcount, defaultValues: { workers } }: Omit<Props, "can
   )
 }
 
-function WorkersForm({ customerId, headcount, interviewOptions, defaultValues }: Omit<Props, "canEdit">) {
+function WorkersForm({ customerId, version, headcount, interviewOptions, defaultValues }: Omit<Props, "canEdit">) {
   const [pending, startTransition] = useTransition()
   const form = useForm<CustomerWorkersInput>({ resolver: zodResolver(customerWorkersSchema), defaultValues })
   const { control } = form
@@ -108,7 +110,7 @@ function WorkersForm({ customerId, headcount, interviewOptions, defaultValues }:
 
   function onSubmit(values: CustomerWorkersInput) {
     startTransition(async () => {
-      const result = await runAction(() => saveCustomerWorkers(customerId, values))
+      const result = await runAction(() => saveCustomerWorkers(customerId, values, version))
       if (!result.ok) {
         toast.error(result.error)
         return

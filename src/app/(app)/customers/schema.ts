@@ -47,6 +47,17 @@ export const customerWorkersSchema = z
     })
   })
 
+/**
+ * เวอร์ชันของรายชื่อทั้งชุด เปลี่ยนเมื่อมีคนเพิ่ม แก้ หรือลบ ใช้กันบันทึกทับกัน
+ * ต้องเทียบทั้งชุด เพราะเทียบทีละคนจะไม่เห็นคนที่อีกแท็บเพิ่มหรือลบไป
+ */
+export function workersVersion(workers: { id: number; updatedAt: Date }[]) {
+  return workers
+    .map((worker) => `${worker.id}-${worker.updatedAt.getTime()}`)
+    .sort()
+    .join()
+}
+
 export type CustomerWorkerInput = z.infer<typeof customerWorkerSchema>
 export type CustomerWorkersInput = z.infer<typeof customerWorkersSchema>
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { deleteUpload } from "@/lib/storage"
 import { requireRole } from "@/lib/session"
 import { deleteCustomer, saveCustomerWorkers } from "./actions"
-import { type CustomerWorkerInput, emptyCustomerWorker } from "./schema"
+import { type CustomerWorkerInput, emptyCustomerWorker, workersVersion } from "./schema"
 
 const { db, tx } = vi.hoisted(() => {
   const tx = {
@@ -31,11 +31,17 @@ const withWorkers = (...workers: Partial<CustomerWorkerInput>[]) => ({
 })
 
 describe("พนักงานของหน่วยงานลูกค้า", () => {
+  const savedAt = new Date("2026-01-01T00:00:00.000Z")
+  const version = workersVersion([
+    { id: 1, updatedAt: savedAt },
+    { id: 2, updatedAt: savedAt },
+  ])
+
   beforeEach(() => {
     vi.clearAllMocks()
     const saved = [
-      { id: 1, interviewId: 10 },
-      { id: 2, interviewId: null },
+      { id: 1, interviewId: 10, updatedAt: savedAt },
+      { id: 2, interviewId: null, updatedAt: savedAt },
     ]
     db.customerWorker.findMany.mockResolvedValue(saved)
     tx.customerWorker.findMany.mockResolvedValue(saved)
@@ -47,6 +53,7 @@ describe("พนักงานของหน่วยงานลูกค้�
     const result = await saveCustomerWorkers(
       7,
       withWorkers({ id: 1, interviewId: "10", name: "คนเดิม", equipment: "เสื้อ 1 ตัว" }, { interviewId: "11", name: "คนใหม่" }),
+      version,
     )
 
     expect(result.ok).toBe(true)
@@ -58,9 +65,21 @@ describe("พนักงานของหน่วยงานลูกค้�
     ])
   })
 
+  it.each([
+    ["มีคนแก้ข้อมูลพนักงาน", [{ id: 1, updatedAt: new Date(savedAt.getTime() - 1000) }, { id: 2, updatedAt: savedAt }]],
+    ["มีคนเพิ่มพนักงานในรายชื่อที่ว่าง", []],
+    ["มีคนเพิ่มพนักงาน", [{ id: 1, updatedAt: savedAt }]],
+    ["มีคนลบพนักงาน", [{ id: 1, updatedAt: savedAt }, { id: 2, updatedAt: savedAt }, { id: 3, updatedAt: savedAt }]],
+  ])("%s หลังเปิดหน้า ไม่บันทึกทับ", async (_name, opened) => {
+    const result = await saveCustomerWorkers(7, withWorkers({ name: "ทดสอบ" }), workersVersion(opened))
+    expect(result).toEqual({ ok: false, error: "มีคนแก้ไปก่อน กรุณาโหลดใหม่" })
+    expect(tx.customerWorker.deleteMany).not.toHaveBeenCalled()
+    expect(tx.customerWorker.createMany).not.toHaveBeenCalled()
+  })
+
   it("คนใหม่ต้องผ่านสัมภาษณ์ของหน่วยงานนี้ ไม่งั้นไม่บันทึกอะไรเลย", async () => {
     db.interview.findMany.mockResolvedValue([])
-    const result = await saveCustomerWorkers(7, withWorkers({ interviewId: "99", name: "คนหน่วยงานอื่น" }))
+    const result = await saveCustomerWorkers(7, withWorkers({ interviewId: "99", name: "คนหน่วยงานอื่น" }), version)
 
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining("คนหน่วยงานอื่น") })
     expect(db.interview.findMany).toHaveBeenCalledWith({
@@ -72,14 +91,14 @@ describe("พนักงานของหน่วยงานลูกค้�
 
   it("คนที่บันทึกไว้แล้วบันทึกต่อได้ แม้การสัมภาษณ์ถูกย้ายหรือแก้ผล", async () => {
     db.interview.findMany.mockResolvedValue([])
-    const result = await saveCustomerWorkers(7, withWorkers({ id: 1, interviewId: "10", name: "คนเดิม" }))
+    const result = await saveCustomerWorkers(7, withWorkers({ id: 1, interviewId: "10", name: "คนเดิม" }), version)
 
     expect(result.ok).toBe(true)
     expect(tx.customerWorker.update.mock.calls[0][0].data).not.toHaveProperty("interviewId")
   })
 
   it("เลข id ของหน่วยงานอื่นถือเป็นคนใหม่ ไม่ไปแก้ข้อมูลของหน่วยงานอื่น", async () => {
-    const result = await saveCustomerWorkers(7, withWorkers({ id: 999, name: "ทดสอบ" }))
+    const result = await saveCustomerWorkers(7, withWorkers({ id: 999, name: "ทดสอบ" }), version)
 
     expect(result.ok).toBe(true)
     expect(tx.customerWorker.update).not.toHaveBeenCalled()
@@ -88,12 +107,12 @@ describe("พนักงานของหน่วยงานลูกค้�
 
   it("ไม่มีสิทธิ์หรือหน่วยงานถูกลบไปแล้ว ไม่บันทึก", async () => {
     tx.customer.updateMany.mockResolvedValue({ count: 0 })
-    expect((await saveCustomerWorkers(7, withWorkers({ name: "ทดสอบ" }))).ok).toBe(false)
+    expect((await saveCustomerWorkers(7, withWorkers({ name: "ทดสอบ" }), version)).ok).toBe(false)
     expect(tx.customerWorker.deleteMany).not.toHaveBeenCalled()
 
     db.$transaction.mockClear()
     vi.mocked(requireRole).mockResolvedValueOnce({ ok: false, error: "ไม่มีสิทธิ์" })
-    expect((await saveCustomerWorkers(7, withWorkers({ name: "ทดสอบ" }))).ok).toBe(false)
+    expect((await saveCustomerWorkers(7, withWorkers({ name: "ทดสอบ" }), version)).ok).toBe(false)
     expect(db.$transaction).not.toHaveBeenCalled()
   })
 })
