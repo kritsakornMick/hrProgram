@@ -7,7 +7,6 @@ export const MAX_CUSTOMER_WORKERS = 300
 /** พนักงานประจำหน่วยงาน 1 คน พร้อมอุปกรณ์ที่แจก (interviewId ว่าง = พิมพ์ชื่อเอง) */
 const customerWorkerSchema = z.object({
   id: z.number().optional(),
-  updatedAt: z.string().optional(),
   interviewId: optionalIdString("รายการสัมภาษณ์ไม่ถูกต้อง"),
   name: requiredText("ชื่อพนักงาน", 150),
   position: optionalText(150),
@@ -48,10 +47,21 @@ export const customerWorkersSchema = z
     })
   })
 
+/**
+ * เวอร์ชันของรายชื่อทั้งชุด เปลี่ยนเมื่อมีคนเพิ่ม แก้ หรือลบ ใช้กันบันทึกทับกัน
+ * ต้องเทียบทั้งชุด เพราะเทียบทีละคนจะไม่เห็นคนที่อีกแท็บเพิ่มหรือลบไป
+ */
+export function workersVersion(workers: { id: number; updatedAt: Date }[]) {
+  return workers
+    .map((worker) => `${worker.id}-${worker.updatedAt.getTime()}`)
+    .sort()
+    .join()
+}
+
 export type CustomerWorkerInput = z.infer<typeof customerWorkerSchema>
 export type CustomerWorkersInput = z.infer<typeof customerWorkersSchema>
+
 export const emptyCustomerWorker: CustomerWorkerInput = {
-  updatedAt: undefined,
   interviewId: "",
   name: "",
   position: "",

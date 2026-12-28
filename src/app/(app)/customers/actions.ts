@@ -14,7 +14,7 @@ import { emptyToNull, isValidInt4Id, toInt } from "@/lib/validators"
 import { INTERVIEW_PASSED } from "../interviews/schema"
 import { type CustomerInterviewOption, findCustomerInterviewOptions } from "./options"
 import { CUSTOMER_EDITORS } from "./permissions"
-import { customerWorkersSchema, type CustomerWorkersInput } from "./schema"
+import { customerWorkersSchema, type CustomerWorkersInput, workersVersion } from "./schema"
 
 /*
  * ข้อมูลหน่วยงานลูกค้ากรอกที่ระบบการตลาดที่เดียว แล้วส่งเข้ามาทาง /api/internal/customers (ดู sync.ts)
@@ -26,7 +26,6 @@ const CONFLICT_MESSAGE = "มีคนแก้ไปก่อน กรุณ�
 function toWorkersData(data: CustomerWorkersInput) {
   return data.workers.map((worker) => ({
     id: worker.id,
-    updatedAt: worker.updatedAt,
     interviewId: toInt(worker.interviewId),
     data: {
       ...emptyToNull({ position: worker.position, equipment: worker.equipment, note: worker.note }),
@@ -67,7 +66,11 @@ async function checkNewWorkers(customerId: number, workers: ReturnType<typeof to
     : null
 }
 
-export async function saveCustomerWorkers(customerId: number, input: CustomerWorkersInput): Promise<ActionResult> {
+export async function saveCustomerWorkers(
+  customerId: number,
+  input: CustomerWorkersInput,
+  expectedVersion: string,
+): Promise<ActionResult> {
   const access = await requireRole(CUSTOMER_EDITORS, "/customers")
   if (!access.ok) return access
   const user = access.user
@@ -81,79 +84,28 @@ export async function saveCustomerWorkers(customerId: number, input: CustomerWor
   const workerError = await checkNewWorkers(customerId, workers)
   if (workerError) return { ok: false, error: workerError }
 
-  const clientUpdatedAtById = new Map(
-    input.workers
-      .filter((worker): worker is typeof worker & { id: number; updatedAt: string } =>
-        worker.id !== undefined && Boolean(worker.updatedAt),
-      )
-      .map((worker) => [worker.id, new Date(worker.updatedAt).getTime()]),
-  )
+  const status = await db.$transaction(async (tx) => {
+    // แตะแถวหน่วยงานก่อน เพื่อล็อกไม่ให้การลบจากระบบการตลาดเข้ามาพร้อมกัน
+    const touched = await tx.customer.updateMany({ where: { id: customerId }, data: { updatedAt: new Date() } })
+    if (touched.count === 0) return "not_found"
 
-  try {
-    const found = await db.$transaction(async (tx) => {
-      // แตะแถวหน่วยงานก่อน เพื่อล็อกไม่ให้การลบจากระบบการตลาดเข้ามาพร้อมกัน
-      const touched = await tx.customer.updateMany({ where: { id: customerId }, data: { updatedAt: new Date() } })
-      if (touched.count === 0) return false
-
-      const existing = await tx.customerWorker.findMany({
-        where: { customerId },
-        select: { id: true, updatedAt: true },
-      })
-      const existingMap = new Map(existing.map((worker) => [worker.id, worker.updatedAt]))
-
-      const kept = workers.filter((worker) => worker.id !== undefined && existingMap.has(worker.id))
-      const added = workers.filter((worker) => !kept.includes(worker))
-      const keptIds = kept.map((worker) => worker.id!)
-
-      // ตรวจแถวที่กำลังจะถูกลบ: ถ้าถูกคนอื่นแก้ไปแล้วให้แจ้ง conflict
-      const deletedWorkers = await tx.customerWorker.findMany({
-        where: { customerId, ...(keptIds.length > 0 ? { id: { notIn: keptIds } } : {}) },
-        select: { id: true, updatedAt: true },
-      })
-      for (const del of deletedWorkers) {
-        const expectedTime = clientUpdatedAtById.get(del.id)
-        if (expectedTime !== undefined && expectedTime !== del.updatedAt.getTime()) {
-          throw new Error("OPTIMISTIC_LOCK_CONFLICT")
-        }
-      }
-
-      // ตรวจและอัปเดตแถวเดิมก่อน (Optimistic Locking ใน transaction เดียวกัน)
-      const now = new Date()
-      for (const worker of kept) {
-        const expectedUpdatedAt = worker.updatedAt ? new Date(worker.updatedAt) : existingMap.get(worker.id!)!
-        const updated = await tx.customerWorker.updateMany({
-          where: {
-            id: worker.id!,
-            customerId,
-            updatedAt: expectedUpdatedAt,
-          },
-          data: {
-            ...worker.data,
-            updatedAt: now,
-          },
-        })
-        if (updated.count === 0) {
-          throw new Error("OPTIMISTIC_LOCK_CONFLICT")
-        }
-      }
-
-      await tx.customerWorker.deleteMany({
-        where: { customerId, ...(keptIds.length > 0 ? { id: { notIn: keptIds } } : {}) },
-      })
-
-      await tx.customerWorker.createMany({
-        data: added.map((worker) => ({ ...worker.data, interviewId: worker.interviewId, customerId })),
-      })
-      await audit(user, "update", ENTITY, customerId, { workers: workers.length }, tx)
-      return true
+    const existing = await tx.customerWorker.findMany({ where: { customerId }, select: { id: true, updatedAt: true } })
+    // มีคนเพิ่ม แก้ หรือลบไปหลังจากเปิดหน้านี้ ไม่บันทึกทับ
+    if (workersVersion(existing) !== expectedVersion) return "conflict"
+    const existingIds = new Set(existing.map((worker) => worker.id))
+    const kept = workers.filter((worker) => worker.id !== undefined && existingIds.has(worker.id))
+    const added = workers.filter((worker) => !kept.includes(worker))
+    await tx.customerWorker.deleteMany({ where: { customerId, id: { notIn: kept.map((worker) => worker.id!) } } })
+    // คนเดิมแก้ได้ทุกช่อง ยกเว้นการสัมภาษณ์ที่ผูกไว้
+    for (const worker of kept) await tx.customerWorker.update({ where: { id: worker.id }, data: worker.data })
+    await tx.customerWorker.createMany({
+      data: added.map((worker) => ({ ...worker.data, interviewId: worker.interviewId, customerId })),
     })
-    if (!found) return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
-  } catch (err) {
-    if (err instanceof Error && err.message === "OPTIMISTIC_LOCK_CONFLICT") {
-      return { ok: false, error: CONFLICT_MESSAGE }
-    }
-    throw err
-  }
+    await audit(user, "update", ENTITY, customerId, { workers: workers.length }, tx)
+    return "ok"
+  })
+  if (status === "conflict") return { ok: false, error: CONFLICT_MESSAGE }
+  if (status === "not_found") return { ok: false, error: "ไม่พบข้อมูลหน่วยงานลูกค้า อาจถูกลบไปแล้ว" }
 
   revalidatePath(`/customers/${customerId}`)
   return { ok: true, message: "บันทึกรายชื่อพนักงานเรียบร้อย" }

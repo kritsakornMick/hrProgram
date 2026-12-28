@@ -16,6 +16,7 @@ import { CustomerVehicles } from "../customer-vehicles"
 import { CustomerWorkers } from "../customer-workers"
 import { findCustomerInterviewOptions } from "../options"
 import { CUSTOMER_EDITORS } from "../permissions"
+import { workersVersion } from "../schema"
 import { TorFiles } from "../tor-files"
 import { toTorFileItem } from "../tor-schema"
 
@@ -33,6 +34,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
     canEdit ? findCustomerInterviewOptions({ customerId }) : [],
   ])
   if (!customer) notFound()
+  const version = workersVersion(customer.workers)
 
   return (
     <>
@@ -56,7 +58,8 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         <CustomerDetail customer={customer} />
         <CustomerWorkers
           // บันทึกแล้วได้ฟอร์มใหม่จากข้อมูลล่าสุดในฐานข้อมูล (แถวที่เพิ่มมี id แล้ว)
-          key={customer.workers.map((worker) => `${worker.id}-${worker.updatedAt.getTime()}`).join()}
+          key={version}
+          version={version}
           customerId={customer.id}
           headcount={customer.headcount}
           interviewOptions={interviewOptions}
@@ -64,7 +67,6 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           defaultValues={{
             workers: customer.workers.map((worker) => ({
               id: worker.id,
-              updatedAt: worker.updatedAt.toISOString(),
               interviewId: worker.interviewId ? String(worker.interviewId) : "",
               name: worker.name,
               position: worker.position ?? "",
