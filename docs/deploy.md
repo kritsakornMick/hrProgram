@@ -332,7 +332,7 @@ hr ps && hr logs --tail 50 app
 
 log ของ Docker จำกัดขนาดไว้แล้ว (กล่องละไม่เกิน 50 MB) ไม่ต้องลบเอง
 
-## 8. ระบบอื่นบน server เดียวกัน (การตลาด และหน้ารวมระบบ)
+## 8. ระบบอื่นบน server เดียวกัน (การตลาด หน้ารวมระบบ และสต็อคสินค้า)
 
 แต่ละระบบมี repo, โฟลเดอร์ และฐานข้อมูลของตัวเอง แต่ใช้ `caddy` ของระบบ HR ตัวเดียวรับทุกเว็บ
 เชื่อมกันผ่าน network ชื่อ `speedy-edge` ซึ่ง `hr up -d` เป็นคนสร้าง จึงต้องเปิดระบบ HR ก่อนเสมอ
@@ -341,6 +341,7 @@ log ของ Docker จำกัดขนาดไว้แล้ว (กล่
 | --- | --- | --- | --- |
 | การตลาด | `/opt/marketing` | `MARKETING_DOMAIN` | `docs/deploy.md` ใน repo Marketting |
 | หน้ารวม | `/opt/portal` | `PORTAL_DOMAIN` | `README.md` ใน repo speedy-portal |
+| สต็อคสินค้า | `/opt/stock` | `STOCK_DOMAIN` | `docs/INSTALL-HR-SERVER.md` ใน repo stockProgram |
 
 ทำทีละระบบตามลำดับนี้:
 
