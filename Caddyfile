@@ -3,6 +3,7 @@
 # - APP_DOMAIN        ระบบ HR (repo นี้)
 # - MARKETING_DOMAIN  ระบบการตลาด (repo Marketting ที่ /opt/marketing)
 # - PORTAL_DOMAIN     หน้ารวมระบบ (repo speedy-portal ที่ /opt/portal)
+# - STOCK_DOMAIN      ระบบสต็อคสินค้า (repo stockProgram ที่ /opt/stock)
 # ระบบที่ยังไม่ได้เปิด เว็บนั้นตอบ 502 อย่างเดียว ไม่กระทบระบบอื่น
 # แก้ไฟล์นี้แล้วต้องรัน: hr up -d --force-recreate caddy
 
@@ -55,6 +56,25 @@
 	}
 
 	reverse_proxy portal:3000
+}
+
+{$STOCK_DOMAIN} {
+	encode zstd gzip
+
+	# ไฟล์ Excel ไม่เกิน 5 MB ตั้งให้สูงกว่า serverActions.bodySizeLimit (6 MiB) ใน next.config.ts ของระบบสต็อค
+	request_body {
+		max_size 7MB
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	@internal_only path /api/health /api/health/
+	respond @internal_only 404
+
+	reverse_proxy stock:3000
 }
 
 # ทางที่ระบบ HR กับระบบการตลาดคุยกันเอง พอร์ต 8080/8081 ไม่ได้เปิดออกนอกเครื่อง (ไม่มีใน ports: ของ compose)

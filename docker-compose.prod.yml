@@ -77,6 +77,7 @@ services:
       # ยังไม่ตั้ง = ใช้ชื่อ .localhost ซึ่ง caddy ไม่ขอใบรับรองจากภายนอก และเข้าจากนอกเครื่องไม่ได้
       MARKETING_DOMAIN: ${MARKETING_DOMAIN:-marketing.localhost}
       PORTAL_DOMAIN: ${PORTAL_DOMAIN:-portal.localhost}
+      STOCK_DOMAIN: ${STOCK_DOMAIN:-stock.localhost}
     networks:
       - default
       - edge
@@ -105,7 +106,7 @@ services:
         condition: service_healthy
 
 networks:
-  # ทางเชื่อมจาก caddy ไประบบอื่นบน server เดียวกัน (การตลาด หน้ารวม)
+  # ทางเชื่อมจาก caddy ไประบบอื่นบน server เดียวกัน (การตลาด หน้ารวม สต็อค)
   # ใส่เฉพาะ caddy ห้ามใส่ db และ app ของระบบ HR ระบบอื่นจึงเข้าฐานข้อมูล HR ไม่ได้
   edge:
     name: speedy-edge
